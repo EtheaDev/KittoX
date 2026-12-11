@@ -237,6 +237,35 @@ UserFormats:
   Currency: €
   Decimal: ,
   Thousand: .
+  # By session language: only the keys written here change, the others come
+  # from the defaults above. Date and time fields show and accept these
+  # formats whatever the language of the browser.
+  Languages:
+    it:
+      Date: dd/mm/yyyy
+      Time: hh:nn
+      Decimal: ','
+      Thousand: .
+    en:
+      Date: mm/dd/yyyy
+      Time: h:nn ampm
+      Decimal: .
+      Thousand: ','
+    de:
+      Date: dd.mm.yyyy
+      Time: hh:nn
+      Decimal: ','
+      Thousand: .
+    es:
+      Date: dd/mm/yyyy
+      Time: hh:nn
+      Decimal: ','
+      Thousand: .
+    pt:
+      Date: dd/mm/yyyy
+      Time: hh:nn
+      Decimal: ','
+      Thousand: .
 
 Log:
   # low, medium, high, detailed, debug

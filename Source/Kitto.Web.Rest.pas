@@ -249,6 +249,12 @@ begin
       LField := ARecord.Fields[I];
       if not LField.DataType.SupportsJSON then
         Continue;
+      // Password fields are write-only: never serialized. IsPassword used to mask
+      // the value only in the "for display" rendering, so the raw value read here
+      // went out to any caller with VIEW permission on the view. ParseInto still
+      // accepts the field, so a client can set it without ever reading it back.
+      if ARecord.Fields[I].HeaderField.ViewFieldIsPassword then
+        Continue;
       if LField.IsNull then
         Result.AddPair(LField.FieldName, TJSONNull.Create)
       else if LField.DataType.IsBoolean then
@@ -373,7 +379,11 @@ begin
           LControllerNode.GetString('Filters/Connector', 'and'),
           function(AIndex: Integer): string
           begin
-            Result := TKWebRequest.Current.GetField('f_' + IntToStr(AIndex));
+            Result := GetPostedFilterValue(AIndex,
+              function(AName: string): string
+              begin
+                Result := TKWebRequest.Current.GetField(AName);
+              end);
           end);
     end;
   end;

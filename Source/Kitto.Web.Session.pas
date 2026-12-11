@@ -43,6 +43,7 @@ uses
   EF.ObserverIntf,
   Kitto.Html.Base,
   Kitto.Config,
+  Kitto.Config.UserFormats,
   Kitto.Metadata.Views,
   Kitto.Metadata.DataView,
   Kitto.Web.Request;
@@ -84,8 +85,17 @@ type
     // only under its lock: see TKWebSessions.ReleaseSession.
     FRequestCount: Integer;
     FIsRetired: Boolean;
+    // The formats of this session. Immutable object: RefreshUserFormats
+    // replaces the reference, under the session monitor (LockAuthData), and
+    // readers take a copy of it under the same monitor. See KittoX_SessionRace.md.
+    FUserFormats: IKUserFormats;
     class threadvar FCurrent: TKWebSession;
+    // Formats of a thread that runs without a session on behalf of one (a
+    // background job): see SetThreadUserFormats. A managed type in a
+    // threadvar is not finalized by the compiler: the setter clears it.
+    class threadvar FThreadUserFormats: IKUserFormats;
     function GetDisplayName: string;
+    function GetUserFormats: IKUserFormats;
     procedure SetLanguage(const AValue: string);
     class function GetCurrent: TKWebSession; static;
     class procedure SetCurrent(const Value: TKWebSession); static;
@@ -119,8 +129,45 @@ type
     property SessionId: string read FSessionId;
     /// <summary>The session timeout in minutes.</summary>
     property Timeout: Double read FTimeout;
-    /// <summary>The active language id; setting it re-applies localization.</summary>
+    /// <summary>The active language id; setting it re-applies localization
+    /// and the formats of the language.</summary>
     property Language: string read FLanguage write SetLanguage;
+
+    /// <summary>
+    ///  Resolves the session formats again (user preference in AuthData,
+    ///  language, defaults: see Kitto.Config.UserFormats) and replaces the
+    ///  reference. Called when the language changes, after login and logout,
+    ///  after a JWT rehydration. A config reload does not reach the existing
+    ///  sessions: they keep their formats until the next of these events.
+    /// </summary>
+    procedure RefreshUserFormats;
+
+    /// <summary>The formats of this session; nil until the first
+    /// RefreshUserFormats (then the config defaults apply, see
+    /// CurrentFormatSettings).</summary>
+    property UserFormats: IKUserFormats read GetUserFormats;
+
+    /// <summary>
+    ///  The single access point to the formats for the code that renders text
+    ///  for the user: those of the current session, or the config defaults
+    ///  (TKConfig.UserFormatSettings) where there is no session (jobs,
+    ///  services). Exchange formats (ISO, JSON, SQL) must not use it.
+    /// </summary>
+    class function CurrentFormatSettings: TFormatSettings; static;
+
+    /// <summary>The formats of the current session, or formats built from the
+    /// config defaults where there is no session or it has none yet.</summary>
+    class function CurrentUserFormats: IKUserFormats; static;
+
+    /// <summary>
+    ///  Gives the current thread, which has no session, the formats of the
+    ///  session it works for: a background job takes them when it is
+    ///  submitted (on the request thread) and sets them here while it runs, so
+    ///  that what it produces (an export, a report) is in the formats of the
+    ///  user who asked for it. nil clears them; the caller must clear them in a
+    ///  finally block, a pooled thread outlives the job.
+    /// </summary>
+    class procedure SetThreadUserFormats(const AFormats: IKUserFormats); static;
 
     /// <summary>
     ///  Name of the database connection currently active for this session.
@@ -609,6 +656,75 @@ begin
   FLanguage := AValue;
   TEFLocalizationToolRegistry.CurrentTool.ForceLanguage(FLanguage);
   TEFLogger.Instance.LogFmt('Language %s set.', [FLanguage], TEFLogger.LOG_DETAILED);
+  RefreshUserFormats;
+end;
+
+function TKWebSession.GetUserFormats: IKUserFormats;
+begin
+  LockAuthData;
+  try
+    Result := FUserFormats;
+  finally
+    UnlockAuthData;
+  end;
+end;
+
+procedure TKWebSession.RefreshUserFormats;
+var
+  LPrevious: TKWebSession;
+  LDatePattern: string;
+  LFormats: IKUserFormats;
+begin
+  // The placeholder letters come from the translation in THIS session's
+  // language: _() translates with the current session's catalog.
+  LPrevious := FCurrent;
+  FCurrent := Self;
+  try
+    // Translators: the letters for day, month and year, in this order
+    // (day-month-year). Only the letters matter: the order, the number of
+    // digits and the separators of a date field come from the date format.
+    LDatePattern := _('dd/mm/yyyy');
+  finally
+    FCurrent := LPrevious;
+  end;
+  LockAuthData;
+  try
+    LFormats := TKConfig.Instance.UserFormats.CreateUserFormats(FLanguage, FAuthData, LDatePattern);
+    FUserFormats := LFormats;
+  finally
+    UnlockAuthData;
+  end;
+end;
+
+class procedure TKWebSession.SetThreadUserFormats(const AFormats: IKUserFormats);
+begin
+  FThreadUserFormats := AFormats;
+end;
+
+class function TKWebSession.CurrentUserFormats: IKUserFormats;
+begin
+  Result := nil;
+  if Assigned(FCurrent) then
+    Result := FCurrent.UserFormats
+  else
+    Result := FThreadUserFormats;
+  if not Assigned(Result) then
+    Result := TKConfig.Instance.UserFormats.CreateUserFormats('', nil, _('dd/mm/yyyy'));
+end;
+
+class function TKWebSession.CurrentFormatSettings: TFormatSettings;
+var
+  LFormats: IKUserFormats;
+begin
+  LFormats := nil;
+  if Assigned(FCurrent) then
+    LFormats := FCurrent.UserFormats
+  else
+    LFormats := FThreadUserFormats;
+  if Assigned(LFormats) then
+    Result := LFormats.FormatSettings
+  else
+    Result := TKConfig.Instance.UserFormatSettings;
 end;
 
 procedure TKWebSession.SetLanguageFromQueriesOrConfig(const AConfig: TKConfig);
@@ -854,6 +970,8 @@ begin
       Result.FIsAuthenticated := LSource.FIsAuthenticated;
       if Result.FIsAuthenticated then
         Result.FAuthData.Assign(LSource.FAuthData);
+      // Same formats: the object is immutable, so the reference is shared.
+      Result.FUserFormats := LSource.FUserFormats;
     finally
       LSource.UnlockAuthData;
     end;
@@ -1075,8 +1193,15 @@ end;
 
 initialization
   TEFLocalizationToolRegistry.RegisterTool(TKWebSessionLocalizationTool.Create);
+  // AsString of dates and times (EF.Tree) in the formats of the session.
+  EFUserFormatSettingsProvider :=
+    function: TFormatSettings
+    begin
+      Result := TKWebSession.CurrentFormatSettings;
+    end;
 
 finalization
+  EFUserFormatSettingsProvider := nil;
   TEFLocalizationToolRegistry.UnregisterTool;
 
 end.

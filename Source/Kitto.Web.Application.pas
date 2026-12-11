@@ -1195,6 +1195,9 @@ begin
     begin
       LViewField := AViewTable.FindField(LFields[I].Trim);
       if not Assigned(LViewField) then Continue; // invalid → drop (anti SQL injection)
+      // Sorting on a password field would leak it through the row order: a caller
+      // who can set his own password could compare it against everyone else's.
+      if LViewField.IsPassword then Continue;
       if LSB.Length > 0 then LSB.Append(', ');
       LSB.Append(LViewField.QualifiedDBNameOrExpression);
       if (I <= High(LDirs)) and SameText(LDirs[I].Trim, 'desc') then
@@ -1321,10 +1324,13 @@ begin
       ARecord.FieldByName(LFieldName).SetToNull(True)
     else
     begin
-      if (AViewField.DataType is TEFCurrencyDataType) and (FormatSettings.CurrencyString <> '') then
-        LPostValue := Trim(ReplaceStr(LPostValue, FormatSettings.CurrencyString, ''));
+      // The form wrote the value in the session formats (see
+      // TKXFormPanel field value): read it back with the same ones.
+      var LPostFmt := TKWebSession.CurrentFormatSettings;
+      if (AViewField.DataType is TEFCurrencyDataType) and (LPostFmt.CurrencyString <> '') then
+        LPostValue := Trim(ReplaceStr(LPostValue, LPostFmt.CurrencyString, ''));
       ARecord.FieldByName(LFieldName).Value :=
-        StrToFloatDef(ReplaceStr(LPostValue, FormatSettings.DecimalSeparator, '.'), 0,
+        StrToFloatDef(ReplaceStr(LPostValue, LPostFmt.DecimalSeparator, '.'), 0,
           TFormatSettings.Invariant);
     end;
   end

@@ -1165,3 +1165,48 @@ msgstr "Devi aver effettuato l'accesso per cambiare la password."
 msgid "The view does not host a form."
 msgstr "La vista non ospita una form."
 
+# ===== Kitto.Rules: server-side field validation =====
+#: Kitto.Rules.pas
+msgid "%s is required."
+msgstr "%s: campo obbligatorio."
+
+#: Kitto.Rules.pas
+msgid "%s must be less than or equal to %s."
+msgstr "%s deve essere minore o uguale a %s."
+
+#: Kitto.Rules.pas
+msgid "%s must be at least %s characters long."
+msgstr "%s deve avere almeno %s caratteri."
+
+#: Kitto.Rules.pas
+msgid "%s must be at most %s characters long."
+msgstr "%s deve avere al massimo %s caratteri."
+
+#: Kitto.Rules.pas
+msgid "%s: \"%s\" is not one of the allowed values."
+msgstr "%s: \"%s\" non è fra i valori ammessi."
+
+# ===== Kitto.Web.Session =====
+#. Letters for day, month, year, in this order; only the letters matter, keep
+#. the order day-month-year. The placeholder of a date field is built from them
+#. and from the date format of the session (order, digits and separators).
+#: Kitto.Web.Session.pas
+msgid "dd/mm/yyyy"
+msgstr "gg/mm/aaaa"
+
+# ===== Kitto.Html.CalendarPanel =====
+#: Kitto.Html.CalendarPanel.pas
+msgid "Today"
+msgstr "Oggi"
+
+#: Kitto.Html.CalendarPanel.pas
+msgid "Month"
+msgstr "Mese"
+
+#: Kitto.Html.CalendarPanel.pas
+msgid "Week"
+msgstr "Settimana"
+
+#: Kitto.Html.CalendarPanel.pas
+msgid "Day"
+msgstr "Giorno"

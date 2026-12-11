@@ -149,7 +149,8 @@ uses
   EF.Macros,
   Kitto.Web.Application,
   Kitto.Metadata.Models,
-  Kitto.Config;
+  Kitto.Config,
+  Kitto.Web.Session;
 
 { TKMergePDFEngine }
 
@@ -499,7 +500,7 @@ var
 begin
   LDateStr := GetNodeValue('CreationDate');
   try
-    Result := StrToDateTime(LDateStr, TKConfig.Instance.UserFormatSettings);
+    Result := StrToDateTime(LDateStr, TKWebSession.CurrentFormatSettings);
   except
     Result := 0;
   end;

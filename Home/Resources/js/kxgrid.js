@@ -1692,6 +1692,8 @@ var kxForm = {
         if (inp.type === 'checkbox') inp.checked = false;
         else inp.value = '';
       });
+      // Date/time fields keep their value in a hidden input (kxdate.js).
+      if (window.kxDate) kxDate.clearWithin(form);
       // Clear bottom detail panels (new master record has no details yet)
       form.querySelectorAll('.kx-detail-bottom-panel').forEach(function(p) {
         p.innerHTML = '';
@@ -1834,6 +1836,10 @@ var kxForm = {
         inp.dataset.origReadonly = inp.readOnly ? 'true' : 'false';
       }
       if (inp.dataset.origReadonly === 'true') return;
+      // Read-only by design (IsReadOnly, CanUpdate/CanInsert, MODIFY denied):
+      // the server renders it disabled and marks the field kx-form-locked; it
+      // stays so in edit mode too.
+      if (inp.closest('.kx-form-locked')) return;
       inp.disabled = !isEdit;
     });
 
@@ -2120,6 +2126,9 @@ var kxForm = {
           if (!el) return;
           if (el.type === 'checkbox') {
             el.checked = !!v;
+          } else if (window.kxDate) {
+            // Updates the visible input of a date/time field too.
+            kxDate.setValue(el, v);
           } else {
             el.value = (v === null || v === undefined) ? '' : v;
           }
@@ -2162,10 +2171,12 @@ var kxForm = {
     if (!el || !el.type) return true;
     var v = el.value;
     if (v === '' || v == null) return true;
-    if (el.type === 'date')
+    // Date and time fields (kxdate.js) hold yyyy-mm-dd / hh:nn in the input
+    // with the name, whatever the format shown to the user.
+    if (el.type === 'date' || (el.classList && el.classList.contains('kx-input-date')))
       return /^[1-9]\d{3}-\d{2}-\d{2}$/.test(v);
-    if (el.type === 'time')
-      return v.length >= 5;
+    if (el.type === 'time' || (el.classList && el.classList.contains('kx-input-time')))
+      return /^\d{2}:\d{2}/.test(v);
     if (el.type === 'datetime-local')
       return /^[1-9]\d{3}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v);
     return true;
@@ -2247,6 +2258,9 @@ var kxForm = {
           if (!el) return;
           if (el.type === 'checkbox') {
             el.checked = !!v;
+          } else if (window.kxDate) {
+            // Updates the visible input of a date/time field too.
+            kxDate.setValue(el, v);
           } else {
             el.value = (v === null || v === undefined) ? '' : v;
           }
@@ -3328,6 +3342,16 @@ var kxCalendar = {
       slotMinTime: options.slotMinTime || '00:00',
       slotMaxTime: options.slotMaxTime || '24:00',
       nowIndicator: true,
+      // Language, week start, button texts and 12/24 hours of the session,
+      // sent by the server (Kitto.Html.CalendarPanel), not the browser's.
+      locale: options.locale || undefined,
+      firstDay: options.firstDay !== undefined ? options.firstDay : 0,
+      // Function form: our labels merged into EventCalendar's defaults.
+      buttonText: options.buttonText ? function(text) {
+        return Object.assign({}, text, options.buttonText);
+      } : undefined,
+      slotLabelFormat: { hour: 'numeric', minute: '2-digit', hour12: !!options.hour12 },
+      eventTimeFormat: { hour: 'numeric', minute: '2-digit', hour12: !!options.hour12 },
       eventStartEditable: false,
       eventDurationEditable: false,
       selectable: false,

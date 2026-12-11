@@ -51,6 +51,7 @@ uses
   Kitto.AuthTests in '..\..\Source\Kitto.AuthTests.pas',
   Kitto.SessionTests in '..\..\Source\Kitto.SessionTests.pas',
   Kitto.UserFormatsTests in '..\..\Source\Kitto.UserFormatsTests.pas',
+  Kitto.FieldRulesTests in '..\..\Source\Kitto.FieldRulesTests.pas',
   Kitto.DBUtilsTests in '..\..\Source\Kitto.DBUtilsTests.pas',
   Kitto.ChatHtmlTests in '..\..\Source\Kitto.ChatHtmlTests.pas',
   Kitto.ChatStoreTests in '..\..\Source\Kitto.ChatStoreTests.pas',

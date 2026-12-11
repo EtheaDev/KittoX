@@ -652,7 +652,9 @@ begin
       begin
         SBCol.Append('<div class="kx-filter-row">');
         SBCol.Append('<label class="kx-filter-label" style="min-width:');
-        SBCol.Append(IntToStr(LCurrentLabelWidth));
+        // The filter's own LabelWidth, declared in the metadata, wins over the
+        // one of its column.
+        SBCol.Append(IntToStr(LNode.GetInteger('LabelWidth', LCurrentLabelWidth)));
         SBCol.Append('px">');
       end;
       SBCol.Append(TNetEncoding.HTML.Encode(LLabel));
@@ -823,7 +825,7 @@ begin
         LCtx.IsReadOnly := False;
         LCtx.IsRequired := False;
         LCtx.IsKey := False;
-        LCtx.TriggerWidthStyle := '';
+        LCtx.TriggerWidthStyle := FilterWidthStyle(LNode);
         if not LHasApplyButton then
           // Same rationale as DateSearch above: accept empty (cleared) or a
           // complete time ('HH:MM' is 5 chars); no 'blur' trigger to avoid
@@ -838,12 +840,18 @@ begin
       else if SameText(LFilterType, 'DateTimeSearch') then
       begin
         LDefaultValue := LNode.GetExpandedString('DefaultValue');
-        LDefaultValues[I] := LDefaultValue;
+        var LDefaultTime := LNode.GetExpandedString('DefaultTimeValue');
+        // The initial filter joins date and time as the posted value does
+        // (GetPostedFilterValue).
+        if LDefaultValue <> '' then
+          LDefaultValues[I] := LDefaultValue + 'T' + IfThen(LDefaultTime <> '', LDefaultTime, '00:00')
+        else
+          LDefaultValues[I] := '';
         var LCtx: TKXEditorContext;
         LCtx.InputId := 'kx-filter-' + AViewName + '-' + IntToStr(I);
         LCtx.InputName := 'f_' + IntToStr(I);
         LCtx.Value := LDefaultValue;
-        LCtx.TimeValue := LNode.GetExpandedString('DefaultTimeValue');
+        LCtx.TimeValue := LDefaultTime;
         LCtx.CssInputClass := 'kx-filter-input';
         LCtx.IsReadOnly := False;
         LCtx.IsRequired := False;
@@ -851,11 +859,12 @@ begin
         LCtx.TriggerWidthStyle := '';
         LCtx.EffWidth := LNode.GetInteger('Width', 10);
         if not LHasApplyButton then
-          // Same rationale as DateSearch above: accept empty (cleared) or a
-          // complete 'YYYY-MM-DDTHH:MM' (>=16 chars) datetime-local value
-          // with year >= 1000; no 'blur' trigger to avoid duplicate requests.
+          // Date and time are two fields with these attributes each: accept
+          // empty (cleared), a complete time ('HH:MM', 5 chars) or a complete
+          // date ('YYYY-MM-DD' with year >= 1000); the server joins the two
+          // (GetPostedFilterValue). No 'blur' trigger, as for DateSearch.
           LCtx.ExtraAttrs := LHxAttrs +
-            'hx-trigger="change[!this.value || (this.value.length>=16 && parseInt(this.value.substring(0,4))>=1000)]"'
+            'hx-trigger="change[!this.value || (this.value.length===5 && this.value.indexOf(''-'')<0) || (this.value.length===10 && parseInt(this.value.substring(0,4))>=1000)]"'
         else
           LCtx.ExtraAttrs := '';
         SBCol.Append(TKXEditorFactory.RenderDateTimeInput(LCtx));
@@ -1667,7 +1676,11 @@ begin
     AControllerNode.GetString('Filters/Connector', 'and'),
     function(AIndex: Integer): string
     begin
-      Result := TKWebRequest.Current.GetField('f_' + IntToStr(AIndex));
+      Result := GetPostedFilterValue(AIndex,
+        function(AName: string): string
+        begin
+          Result := TKWebRequest.Current.GetField(AName);
+        end);
     end);
 end;
 

@@ -1277,7 +1277,7 @@ type
     /// </summary>
     /// <param name="AValue">Value to parse, usually read from a Yaml stream.</param>
     /// <param name="AFormatSettings">Format settings to use to parse the
-    /// value. You can use Session.UserFormatSettings, or
+    /// value. You can use TKWebSession.CurrentFormatSettings, or
     /// Session.JSFormatSettings, or custom settings.</param>
     /// <returns>Returns Self to allow for fluent calls.</returns>
     function SetAsYamlValue(const AValue: string; const AFormatSettings: TFormatSettings): TEFNode;
@@ -1287,7 +1287,7 @@ type
     /// <param name="AValue">Value to parse, usually got from a web request.</param>
     /// <param name="AUseJSDateFormat">Set to True if date/times are specified in JS long format.</param>
     /// <param name="AFormatSettings">Format settings to use to parse the
-    /// value. You can use Session.UserFormatSettings, or
+    /// value. You can use TKWebSession.CurrentFormatSettings, or
     /// Session.JSFormatSettings, or custom settings.</param>
     /// <returns>Returns Self to allow for fluent calls.</returns>
     function SetAsJSONValue(const AValue: string; const AUseJSDateFormat: Boolean;
@@ -1522,6 +1522,20 @@ type
     function GetDataType(const ADataTypeClass: TEFDataTypeClass): TEFDataType; overload;
   end;
 
+var
+  /// <summary>
+  ///  Where the date, time and date-time data types take the formats that
+  ///  AsString writes and that a text is parsed with. nil = the global
+  ///  FormatSettings. A KittoX web application sets it (Kitto.Web.Session) to
+  ///  the formats of the current session, so that AsString shows a date as the
+  ///  user of that session reads it. Exchange formats (ISO) never come from here.
+  /// </summary>
+  EFUserFormatSettingsProvider: TFunc<TFormatSettings>;
+
+/// <summary>The formats of EFUserFormatSettingsProvider, or the global
+/// FormatSettings when it is not set.</summary>
+function EFUserFormatSettings: TFormatSettings;
+
 implementation
 
 uses
@@ -1536,6 +1550,14 @@ uses
   EF.StrUtils,
   EF.YAML,
   EF.VariantUtils;
+
+function EFUserFormatSettings: TFormatSettings;
+begin
+  if Assigned(EFUserFormatSettingsProvider) then
+    Result := EFUserFormatSettingsProvider()
+  else
+    Result := FormatSettings;
+end;
 
 var
   // Guards the data type dictionary against a type registered after startup
@@ -3489,6 +3511,10 @@ begin
   LISO.DateSeparator := '-';
   if TryStrToDate(LStr, LDate, LISO) then
     Exit(LDate);
+  // The formats AsString writes with (the session's, see
+  // EFUserFormatSettingsProvider), then the global ones.
+  if TryStrToDate(LStr, LDate, EFUserFormatSettings) then
+    Exit(LDate);
   if TryStrToDate(LStr, LDate, FormatSettings) then
     Exit(LDate);
 
@@ -3526,6 +3552,8 @@ begin
 
   // 2) Fall back to the current locale (e.g. '17/09/2022' in dd/mm/yyyy for a
   //    date-only value read from the store/UI — the AutoAdd Date field case).
+  if TryStrToDateTime(LStr, Result, EFUserFormatSettings) then
+    Exit;
   if TryStrToDateTime(LStr, Result, FormatSettings) then
     Exit;
 
@@ -3814,7 +3842,7 @@ begin
   else
     try
       // varDouble (produced by DateToValue) → format as date, not raw float.
-      Result := DateToStr(VarToDateTime(AValue));
+      Result := DateToStr(VarToDateTime(AValue), EFUserFormatSettings);
     except
       Result := EFVarToStr(AValue);
     end;
@@ -3880,7 +3908,7 @@ begin
   else
     try
       // See TEFDateDataType.ValueToString for the rationale.
-      Result := TimeToStr(VarToDateTime(AValue));
+      Result := TimeToStr(VarToDateTime(AValue), EFUserFormatSettings);
     except
       Result := EFVarToStr(AValue);
     end;
@@ -3954,7 +3982,7 @@ begin
   else
     try
       // See TEFDateDataType.ValueToString for the rationale.
-      Result := DateTimeToStr(VarToDateTime(AValue));
+      Result := DateTimeToStr(VarToDateTime(AValue), EFUserFormatSettings);
     except
       Result := EFVarToStr(AValue);
     end;

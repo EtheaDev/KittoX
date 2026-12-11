@@ -567,18 +567,21 @@ begin
   try
     if AField.IsNull then
       Exit;
+    // Date and time travel to the field in fixed formats (ISO date, hh:nn):
+    // the field shows them in the session formats. JSFormatSettings, so that
+    // a user time separator never ends up in the value.
     if AViewField.DataType is TEFDateDataType then
-      Result := FormatDateTime('yyyy-mm-dd', AField.AsDateTime)
+      Result := FormatDateTime('yyyy-mm-dd', AField.AsDateTime, TKConfig.JSFormatSettings)
     else if AViewField.DataType is TEFTimeDataType then
-      Result := FormatDateTime('hh:nn', AField.AsDateTime)
+      Result := FormatDateTime('hh:nn', AField.AsDateTime, TKConfig.JSFormatSettings)
     else if AViewField.DataType is TEFDateTimeDataType then
-      Result := FormatDateTime('yyyy-mm-dd', AField.AsDateTime) // date part
+      Result := FormatDateTime('yyyy-mm-dd', AField.AsDateTime, TKConfig.JSFormatSettings) // date part
     else if AViewField.DataType is TEFBooleanDataType then
       Result := IfThen(AField.AsBoolean, 'true', 'false')
     else if AViewField.DataType is TEFCurrencyDataType then
     begin
       // Format with user decimal separator, no thousand separator, with symbol
-      var LEditFmt := TKConfig.Instance.UserFormatSettings;
+      var LEditFmt := TKWebSession.CurrentFormatSettings;
       LEditFmt.ThousandSeparator := #0;
       Result := FormatFloat('0.' + DupeString('0',
         LEditFmt.CurrencyDecimals), AField.AsCurrency, LEditFmt);
@@ -756,7 +759,8 @@ begin
   LPreviewH := AViewField.GetInteger('PreviewWindow/Height', 400);
   LIsReadOnly := FIsViewMode or AViewField.IsReadOnly
     or (SameText(FOperation, 'add') and not AViewField.CanInsert)
-    or ((not SameText(FOperation, 'add')) and not AViewField.CanUpdate);
+    or ((not SameText(FOperation, 'add')) and not AViewField.CanUpdate)
+    or not AViewField.IsAccessGranted(ACM_MODIFY);
   // Preview window title: field's form display label (same as Kitto1 AViewField.DisplayLabel_Form)
   LPreviewTitle := AViewField.DisplayLabel_Form;
   if LPreviewTitle = '' then
@@ -1257,7 +1261,7 @@ var
   LFieldName, LInputName, LInputId: string;
   LValue, LLabel: string;
   LCharWidth, LEffWidth, LLines: Integer;
-  LIsRequired, LIsReadOnly: Boolean;
+  LIsRequired, LIsReadOnly, LIsLocked: Boolean;
   LRecordField: TKViewTableField;
   LAllowedValues: TEFPairs;
   LFieldCss, LWidthStyle, LTriggerWidthStyle: string;
@@ -1266,6 +1270,15 @@ var
   LCtx: TKXEditorContext;
   SB: TStringBuilder;
 begin
+  // A field the user may not read (ACM_READ denied by the access controller) is
+  // not rendered. The view table store leaves it out of the record
+  // (TKViewTableStore.SetupFields), so an editor here would show a blank and
+  // post a field the save cannot find ("Field ... not found"): the user could
+  // not save the record at all. Left out of the form, it is neither shown nor
+  // posted, and the update leaves its stored value alone.
+  if not AViewField.IsAccessGranted(ACM_READ) then
+    Exit('');
+
   LFieldName := AViewField.AliasedName;
   LInputName := AViewField.FieldNamesForUpdate;
   LInputId := 'kx-field-' + FViewName + '-' + LFieldName;
@@ -1298,10 +1311,15 @@ begin
   // CanUpdate may be denied in YAML — both must render as read-only,
   // regardless of the IsReadOnly flag. Mirrors Kitto1's Ext editor behavior
   // (TKExtFormPanelController honours CanInsert/CanUpdate at editor build).
-  LIsReadOnly := FIsViewMode or AViewField.IsReadOnly
+  // Read-only by design, whatever the view/edit mode: the field's flags, the
+  // FK of a detail, and the access controller denying MODIFY on the field (as
+  // TKViewField.CanEditField does).
+  LIsLocked := AViewField.IsReadOnly
     or ((FFKFieldName <> '') and SameText(AViewField.FieldName, FFKFieldName))
     or (SameText(FOperation, 'add') and not AViewField.CanInsert)
-    or ((not SameText(FOperation, 'add')) and not AViewField.CanUpdate);
+    or ((not SameText(FOperation, 'add')) and not AViewField.CanUpdate)
+    or not AViewField.IsAccessGranted(ACM_MODIFY);
+  LIsReadOnly := FIsViewMode or LIsLocked;
 
   // CharWidth calculation (aligned with ExtJS TKExtLayoutProcessor logic)
   LCharWidth := AViewField.DisplayWidth;
@@ -1324,6 +1342,10 @@ begin
     LFieldCss := LFieldCss + ' kx-form-field-top';
   if LIsReadOnly then
     LFieldCss := LFieldCss + ' kx-form-readonly';
+  // kx-form-locked: kxForm.setMode leaves it disabled when the form switches
+  // from view to edit.
+  if LIsLocked then
+    LFieldCss := LFieldCss + ' kx-form-locked';
 
   // Build label style for side-aligned labels (left or right)
   if SameText(FLabelAlign, 'left') then
@@ -1341,10 +1363,7 @@ begin
   LCtx.TriggerWidthStyle := LTriggerWidthStyle;
   LCtx.IsReadOnly := LIsReadOnly;
   // Read-only-by-design (vs only-for-current-mode): excludes FIsViewMode.
-  LCtx.IsIntrinsicallyReadOnly := AViewField.IsReadOnly
-    or ((FFKFieldName <> '') and SameText(AViewField.FieldName, FFKFieldName))
-    or (SameText(FOperation, 'add') and not AViewField.CanInsert)
-    or ((not SameText(FOperation, 'add')) and not AViewField.CanUpdate);
+  LCtx.IsIntrinsicallyReadOnly := LIsLocked;
   LCtx.IsRequired := LIsRequired;
   LCtx.IsKey := AViewField.IsKey;
   LCtx.ExtraAttrs := GetFieldRuleAttrs(AViewField);
@@ -1439,7 +1458,7 @@ begin
         if Assigned(LRecordField) and not LRecordField.IsNull then
         begin
           try
-            LTimeValue := FormatDateTime('hh:nn', LRecordField.AsDateTime);
+            LTimeValue := FormatDateTime('hh:nn', LRecordField.AsDateTime, TKConfig.JSFormatSettings);
           except
             LTimeValue := '';
           end;
@@ -1456,9 +1475,9 @@ begin
         AViewField.Size,
         AViewField.IsPassword,
         AViewField.UseSpeedButtons,
-        TKConfig.Instance.UserFormatSettings.CurrencyDecimals,
-        TKConfig.Instance.UserFormatSettings.DecimalSeparator,
-        TKConfig.Instance.UserFormatSettings.CurrencyString,
+        TKWebSession.CurrentFormatSettings.CurrencyDecimals,
+        TKWebSession.CurrentFormatSettings.DecimalSeparator,
+        TKWebSession.CurrentFormatSettings.CurrencyString,
         LLines,
         AViewField.FindNode('HTMLEditor'),
         'kxForm',

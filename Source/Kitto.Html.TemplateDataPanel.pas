@@ -96,7 +96,8 @@ uses
   Kitto.Html.Utils,
   Kitto.Metadata.Models,
   Kitto.Web.Application,
-  Kitto.Web.Request;
+  Kitto.Web.Request,
+  Kitto.Web.Session;
 
 { TKXTemplateDataPanelController }
 
@@ -223,7 +224,7 @@ var
   LExt, LMime: string;
 begin
   Result := ARowTemplate;
-  LUserFmt := TKConfig.Instance.UserFormatSettings;
+  LUserFmt := TKWebSession.CurrentFormatSettings;
 
   // Replace special placeholders
   Result := ReplaceStr(Result, '{_KEY}', TNetEncoding.HTML.Encode(AKeyString));

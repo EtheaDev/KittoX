@@ -192,7 +192,8 @@ uses
   EF.DB,
   Kitto.Metadata.Models,
   Kitto.Config,
-  EF.Macros;
+  EF.Macros,
+  Kitto.Web.Session;
 
 const
   ADO_EXCEL_2000 = 'Excel 8.0';
@@ -271,7 +272,11 @@ begin
 end;
 
 procedure TKFlexCelExportEngine.ImpostaFormatFlexCel(AExcelFile: TExcelFile);
+var
+  LFmt: TFormatSettings;
 begin
+  // Date and time cells in the formats of the session that exports.
+  LFmt := TKWebSession.CurrentFormatSettings;
   //recupera il default format
   FFmtFCString := AExcelFile.GetDefaultFormat;
 
@@ -292,15 +297,15 @@ begin
 
   FFmtFCDate := AExcelFile.GetDefaultFormat;
   //Modifica format campo data
-  FFmtFCDate.Format := FormatSettings.ShortDateFormat;
+  FFmtFCDate.Format := LFmt.ShortDateFormat;
 
   FFmtFCTime := AExcelFile.GetDefaultFormat;
   //Modifica format campo ora
-  FFmtFCTime.Format := FormatSettings.LongTimeFormat;
+  FFmtFCTime.Format := LFmt.LongTimeFormat;
 
   FFmtFCDateTime := AExcelFile.GetDefaultFormat;
   //Modifica format campo data-ora
-  FFmtFCDateTime.Format := FormatSettings.ShortDateFormat+' '+FormatSettings.LongTimeFormat;
+  FFmtFCDateTime.Format := LFmt.ShortDateFormat+' '+LFmt.LongTimeFormat;
 
 end;
 

@@ -169,6 +169,19 @@ pre.mermaid{
 <p>Visit <a href="https://ethea.it/Kitto-Demo/">this site</a> for online demos.</p>
 <hr />
 <h1 id="release-notes">Release Notes</h1>
+<h2 id="11-dec-2026-ver-440">11 Dec 2026: ver. 4.4.0</h2>
+<ul>
+<li><strong>Fixed</strong>: the 4.3.x packages did not compile with Delphi 10.4, 11 and 12. Before every release the packages are now built with all supported Delphi versions (<code>Packages\BuildAllPackages.ps1</code>)</li>
+<li><strong>Formats per session</strong>: date, time, separators and currency come from the user's preference, then from the session language (<code>UserFormats/Languages</code>), then from <code>UserFormats</code>; grids, forms, templates, PDF and Excel exports and background jobs follow them</li>
+<li><strong>Date and time fields</strong> with a calendar in the session's language and format; the calendar panel takes language, first day of the week and 12/24 hours from the session</li>
+<li><strong>Fixed filters</strong>: <code>DateTimeSearch</code> works, <code>TimeSearch</code> honours <code>Width</code>, a filter's own <code>LabelWidth</code> is honoured</li>
+<li><strong>Field rules on the server</strong>: <code>IsRequired</code>, <code>MinValue</code>/<code>MaxValue</code>, <code>MinLength</code>/<code>MaxLength</code>, <code>AllowedValues</code> and <code>Force*Case</code> are enforced on save, not only in the browser</li>
+<li><strong>Security</strong>: password fields are no longer returned by the REST API nor usable for sorting; a form no longer draws fields the user cannot read, and honours a <code>MODIFY</code> denied on a single field</li>
+<li><strong>Performance</strong>: a form with many detail tables opens about twice as fast</li>
+<li><strong>Fixed</strong> on PostgreSQL: <code>%DB.FROM_DUAL%</code> expands to nothing</li>
+<li><strong>MCP-KittoX</strong>: <code>layouts_create</code>; updates reread the files from disk; <code>--readonly</code> and <code>--workspace</code> are enforced; names containing a path are refused</li>
+<li><strong>Apache setup</strong>: one setup for the core and one for each application (<code>Setup\build_Apache_Setup.cmd</code>)</li>
+</ul>
 <h2 id="24-nov-2026-ver-431">24 Nov 2026: ver. 4.3.1</h2>
 <ul>
 <li><strong>Linux64 support reviewed</strong> (Ubuntu 24.04, <code>dcclinux64</code>): the same standalone <code>.dpr</code> runs headless and stops cleanly on SIGTERM/SIGINT, as a <strong>systemd service</strong> with its log in the journal. HelloKitto, TasKitto and KEmployee run on Linux against SQL Server and Firebird; the test suite is green on Linux64 and Win64. See <a href="https://ethea.it/docs/kittox/DeployLinux.html">Linux Deployment</a></li>

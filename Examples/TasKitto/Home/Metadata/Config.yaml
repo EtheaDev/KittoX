@@ -131,8 +131,13 @@ Auth: TasKitto
   .Defaults:
     UserName: admin
     Password: password
+  # DATE_FORMAT: the user's own date format (UserFormats/UserFields). KITTO_USERS
+  # has no such column: to show the mechanism without changing the schema the
+  # query produces it, and only user "two" gets one (ISO dates). A real
+  # application adds the column to its user table and reads it here.
   ReadUserCommandText: |
-    select USER_NAME, PASSWORD_HASH, EMAIL_ADDRESS, MUST_CHANGE_PASSWORD, FIRST_NAME, LAST_NAME
+    select USER_NAME, PASSWORD_HASH, EMAIL_ADDRESS, MUST_CHANGE_PASSWORD, FIRST_NAME, LAST_NAME,
+      case when USER_NAME = 'two' then 'yyyy-mm-dd' end as DATE_FORMAT
     from KITTO_USERS
     where IS_ACTIVE = %DB.TRUE% and UPPER(USER_NAME) = UPPER(:USER_NAME)
   ValidatePassword:
@@ -261,11 +266,45 @@ Charset: utf-8
 FOPEnginePath: %FOP1_1%
 
 UserFormats:
+  # Defaults, for every language not listed under Languages.
   Date: dd/mm/yyyy
   Time: hh:nn
   Currency: €
   Decimal: ,
   Thousand: .
+  # By session language: only the keys written here change, the others come
+  # from the defaults above. Date and time fields show and accept these
+  # formats whatever the language of the browser.
+  Languages:
+    it:
+      Date: dd/mm/yyyy
+      Time: hh:nn
+      Decimal: ','
+      Thousand: .
+    en:
+      Date: mm/dd/yyyy
+      Time: h:nn ampm
+      Decimal: .
+      Thousand: ','
+    de:
+      Date: dd.mm.yyyy
+      Time: hh:nn
+      Decimal: ','
+      Thousand: .
+    es:
+      Date: dd/mm/yyyy
+      Time: hh:nn
+      Decimal: ','
+      Thousand: .
+    pt:
+      Date: dd/mm/yyyy
+      Time: hh:nn
+      Decimal: ','
+      Thousand: .
+  # The user's own preference, read from the user record at login (see
+  # ReadUserCommandText): it wins over the language. Empty = not set.
+  UserFields:
+    Date: DATE_FORMAT
 
 Log:
   Level: medium

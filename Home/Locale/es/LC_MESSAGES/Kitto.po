@@ -983,3 +983,27 @@ msgstr "Debe haber iniciado sesión para cambiar su contraseña."
 msgid "The view does not host a form."
 msgstr "La vista no aloja ningún formulario."
 
+# ===== Kitto.Web.Session =====
+#. Letters for day, month, year, in this order; only the letters matter, keep
+#. the order day-month-year. The placeholder of a date field is built from them
+#. and from the date format of the session (order, digits and separators).
+#: Kitto.Web.Session.pas
+msgid "dd/mm/yyyy"
+msgstr "dd/mm/aaaa"
+
+# ===== Kitto.Html.CalendarPanel =====
+#: Kitto.Html.CalendarPanel.pas
+msgid "Today"
+msgstr "Hoy"
+
+#: Kitto.Html.CalendarPanel.pas
+msgid "Month"
+msgstr "Mes"
+
+#: Kitto.Html.CalendarPanel.pas
+msgid "Week"
+msgstr "Semana"
+
+#: Kitto.Html.CalendarPanel.pas
+msgid "Day"
+msgstr "Día"

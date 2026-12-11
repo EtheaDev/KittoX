@@ -441,7 +441,9 @@ type
     /// <summary>The macro-expansion engine for this config (expands %...% macros in config values).</summary>
     property MacroExpansionEngine: TEFMacroExpansionEngine read GetMacroExpansionEngine;
 
-    /// <summary>Format settings for the current user/session (dates, numbers, currency).</summary>
+    /// <summary>The DEFAULT format settings (root of UserFormats). Code that
+    /// renders text for the user uses TKWebSession.CurrentFormatSettings,
+    /// which returns these only where there is no session.</summary>
     property UserFormatSettings: TFormatSettings read FUserFormatSettings;
 
     [YamlNode('MultiFieldSeparator', '~', 'Separator for multi-field composite keys')]
@@ -631,43 +633,15 @@ begin
 end;
 
 procedure TKConfig.ApplyUserFormats;
-var
-  LDecimalSeparator: string;
-  LThousandSeparator: string;
 begin
-  { TODO : allow to change format settings on a per-user basis. }
-  // Start from the OS locale every time, so a value removed from the config
-  // on a reload goes back to the locale default.
-  FUserFormatSettings := TFormatSettings.Create;
+  // The ROOT of UserFormats (the defaults), from the OS locale every time, so
+  // a value removed from the config on a reload goes back to the locale
+  // default. The formats of a session (language, user preference) are built
+  // per session: see TKWebSession.RefreshUserFormats.
+  FUserFormatSettings := BuildUserFormatSettings(UserFormats.RootValues);
 
-  if UserFormats.Time <> '' then
-    FUserFormatSettings.ShortTimeFormat := UserFormats.Time;
-  if Pos('.', FUserFormatSettings.ShortTimeFormat) > 0 then
-    FUserFormatSettings.TimeSeparator := '.'
-  else
-    FUserFormatSettings.TimeSeparator := ':';
-
-  if UserFormats.Date <> '' then
-    FUserFormatSettings.ShortDateFormat := UserFormats.Date;
-  if Pos('.', FUserFormatSettings.ShortDateFormat) > 0 then
-    FUserFormatSettings.DateSeparator := '.'
-  else if Pos('-', FUserFormatSettings.ShortDateFormat) > 0 then
-    FUserFormatSettings.DateSeparator := '-'
-  else
-    FUserFormatSettings.DateSeparator := '/';
-
-  LDecimalSeparator := UserFormats.Decimal;
-  if LDecimalSeparator <> '' then
-    FUserFormatSettings.DecimalSeparator := LDecimalSeparator[1];
-
-  LThousandSeparator := UserFormats.Thousand;
-  if LThousandSeparator <> '' then
-    FUserFormatSettings.ThousandSeparator := LThousandSeparator[1];
-
-  if UserFormats.Currency <> '' then
-    FUserFormatSettings.CurrencyString := UserFormats.Currency;
-
-  //Set also global FormatSettings variable
+  // The global FormatSettings is shared by all threads: it is set here, at
+  // load, to the defaults, and NEVER per request or per session.
   FormatSettings := FUserFormatSettings;
 end;
 
@@ -883,7 +857,7 @@ begin
     FMacroExpansionEngine.OnGetFormatSettings :=
       function: TFormatSettings
       begin
-        Result := UserFormatSettings;
+        Result := TKWebSession.CurrentFormatSettings;
       end;
     AddStandardMacroExpanders(FMacroExpansionEngine);
     FMacroExpansionEngine.AddExpander(TKConfigMacroExpander.Create(Self));

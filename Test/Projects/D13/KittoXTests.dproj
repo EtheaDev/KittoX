@@ -94,6 +94,7 @@
         <DCCReference Include="..\..\Source\Kitto.AuthTests.pas"/>
         <DCCReference Include="..\..\Source\Kitto.SessionTests.pas"/>
         <DCCReference Include="..\..\Source\Kitto.UserFormatsTests.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.FieldRulesTests.pas"/>
         <DCCReference Include="..\..\Source\Kitto.DBUtilsTests.pas"/>
         <DCCReference Include="..\..\Source\Kitto.ChatHtmlTests.pas"/>
         <DCCReference Include="..\..\Source\Kitto.ChatStoreTests.pas"/>

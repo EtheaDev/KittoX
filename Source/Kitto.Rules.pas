@@ -433,12 +433,33 @@ type
     function InternalGetErrorMessage: string; override;
   end;
 
+/// <summary>
+///  Applies the case rules of a field (ForceUpperCase, ForceLowerCase,
+///  ForceCamelCaps) to AValue and returns the result. The browser applies the
+///  same rules while the user types; a request that did not come from the form
+///  gets them here. ARules may be nil.
+/// </summary>
+function ApplyFieldCaseRules(const AValue: string; const ARules: TKRules): string;
+
+/// <summary>
+///  Checks a field value against what the metadata declare for the field:
+///  IsRequired, the rules MinValue, MaxValue, MinLength and MaxLength, and
+///  AllowedValues. Returns the message of the first violation, or '' when the
+///  value is acceptable. The form sets the same constraints on its inputs, but
+///  only a browser honours those: this is the check the server can rely on.
+///  ARules may be nil; AAllowedValues may be empty. An empty value (null, or a
+///  string of blanks) only fails IsRequired.
+/// </summary>
+function ValidateFieldValue(const ALabel: string; const AValue: Variant;
+  const AIsRequired: Boolean; const ARules: TKRules; const AAllowedValues: TEFPairs): string;
+
 implementation
 
 uses
   System.SysUtils,
   System.StrUtils,
   System.Variants,
+  System.Character,
   EF.StrUtils,
   EF.Localization,
   EF.VariantUtils,
@@ -686,6 +707,102 @@ begin
   inherited;
   CheckRuleParam('From');
   CheckRuleParam('To');
+end;
+
+function ApplyFieldCaseRules(const AValue: string; const ARules: TKRules): string;
+var
+  I, J: Integer;
+  LName: string;
+  LWordStart: Boolean;
+begin
+  Result := AValue;
+  if not Assigned(ARules) or (Result = '') then
+    Exit;
+  for I := 0 to ARules.RuleCount - 1 do
+  begin
+    LName := ARules[I].Name;
+    if SameText(LName, 'ForceUpperCase') then
+      Result := AnsiUpperCase(Result)
+    else if SameText(LName, 'ForceLowerCase') then
+      Result := AnsiLowerCase(Result)
+    else if SameText(LName, 'ForceCamelCaps') then
+    begin
+      // Same as the form: the first letter of each word, the rest untouched.
+      LWordStart := True;
+      for J := 1 to Length(Result) do
+      begin
+        if LWordStart and Result[J].IsLetterOrDigit then
+          Result[J] := AnsiUpperCase(Result[J])[1];
+        LWordStart := not (Result[J].IsLetterOrDigit or (Result[J] = '_'));
+      end;
+    end;
+  end;
+end;
+
+function ValidateFieldValue(const ALabel: string; const AValue: Variant;
+  const AIsRequired: Boolean; const ARules: TKRules; const AAllowedValues: TEFPairs): string;
+var
+  I: Integer;
+  LName, LLimitText, LText: string;
+  LLimit: Double;
+  LLength: Integer;
+  LIsEmpty, LFound: Boolean;
+  LInvariant: TFormatSettings;
+begin
+  Result := '';
+  LIsEmpty := VarIsNull(AValue) or VarIsEmpty(AValue)
+    or (VarIsStr(AValue) and (Trim(VarToStr(AValue)) = ''));
+  if LIsEmpty then
+  begin
+    if AIsRequired then
+      Result := Format(_('%s is required.'), [ALabel]);
+    Exit;
+  end;
+
+  if Assigned(ARules) then
+  begin
+    LInvariant := TFormatSettings.Invariant;
+    for I := 0 to ARules.RuleCount - 1 do
+    begin
+      LName := ARules[I].Name;
+      LLimitText := Trim(ARules[I].AsString);
+      if LLimitText = '' then
+        Continue;
+      if SameText(LName, 'MinValue') or SameText(LName, 'MaxValue') then
+      begin
+        // Numbers only: the form sets min/max on numeric inputs.
+        if not VarIsNumeric(AValue) or not TryStrToFloat(LLimitText, LLimit, LInvariant) then
+          Continue;
+        if SameText(LName, 'MinValue') and (Double(AValue) < LLimit) then
+          Exit(Format(_('%s must be greater than or equal to %s.'), [ALabel, LLimitText]));
+        if SameText(LName, 'MaxValue') and (Double(AValue) > LLimit) then
+          Exit(Format(_('%s must be less than or equal to %s.'), [ALabel, LLimitText]));
+      end
+      else if SameText(LName, 'MinLength') or SameText(LName, 'MaxLength') then
+      begin
+        if not VarIsStr(AValue) or not TryStrToInt(LLimitText, LLength) then
+          Continue;
+        if SameText(LName, 'MinLength') and (Length(VarToStr(AValue)) < LLength) then
+          Exit(Format(_('%s must be at least %s characters long.'), [ALabel, LLimitText]));
+        if SameText(LName, 'MaxLength') and (Length(VarToStr(AValue)) > LLength) then
+          Exit(Format(_('%s must be at most %s characters long.'), [ALabel, LLimitText]));
+      end;
+    end;
+  end;
+
+  if Length(AAllowedValues) > 0 then
+  begin
+    LText := VarToStr(AValue);
+    LFound := False;
+    for I := 0 to High(AAllowedValues) do
+      if (AAllowedValues[I].Key = LText) or (Trim(AAllowedValues[I].Key) = Trim(LText)) then
+      begin
+        LFound := True;
+        Break;
+      end;
+    if not LFound then
+      Result := Format(_('%s: "%s" is not one of the allowed values.'), [ALabel, LText]);
+  end;
 end;
 
 initialization

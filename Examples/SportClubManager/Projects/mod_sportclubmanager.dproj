@@ -44,7 +44,7 @@
         <VerInfo_Keys>CompanyName=Ethea S.r.l.;FileDescription=Sport Club Manager;FileVersion=4.0.19.0;InternalName=Sport Club Manager;LegalCopyright=Copyright Ethea S.r.l.;LegalTrademarks=;OriginalFilename=;ProductName=Sport Club Manager;ProductVersion=4.0;Comments=</VerInfo_Keys>
         <Icon_MainIcon>SportClubManager.ico</Icon_MainIcon>
         <DCC_Namespace>System;Xml;Data;Datasnap;Web;Soap;Winapi;System.Win;Vcl;Vcl.Imaging;Vcl.Touch;Vcl.Samples;Vcl.Shell;$(DCC_Namespace)</DCC_Namespace>
-        <DCC_ExeOutput>D:\Apache24\htdocs\KittoX\App\SportClubManager\Home</DCC_ExeOutput>
+        <DCC_ExeOutput>..\Home</DCC_ExeOutput>
         <DCC_DcuOutput>..\Lib\$(Platform)</DCC_DcuOutput>
         <DCC_UnitSearchPath>..\Source;..\..\..\Source;..\..\..\Source\EF;..\..\..\Source\ThirdParty;..\..\..\Source\ThirdParty\delphi-jose-jwt\Source\Common;..\..\..\Source\ThirdParty\delphi-jose-jwt\Source\JOSE;..\..\..\Source\ThirdParty\MarkdownProcessor\source;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
         <DCC_E>false</DCC_E>

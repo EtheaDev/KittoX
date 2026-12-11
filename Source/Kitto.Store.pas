@@ -627,7 +627,8 @@ uses
   EF.JSON,
   EF.XML,
   Kitto.Types,
-  Kitto.Config;
+  Kitto.Config,
+  Kitto.Web.Session;
 
 { TKStore }
 
@@ -1727,7 +1728,7 @@ end;
 function TKField.GetAsXMLValue(const AForDisplay: Boolean;
   const AEmptyNulls: Boolean = False): string;
 begin
-  Result := DataType.NodeToXMLValue(AForDisplay, Self, TKConfig.Instance.UserFormatSettings, AEmptyNulls);
+  Result := DataType.NodeToXMLValue(AForDisplay, Self, TKWebSession.CurrentFormatSettings, AEmptyNulls);
 end;
 
 function TKField.GetDataType: TEFDataType;

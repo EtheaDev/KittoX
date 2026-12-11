@@ -439,6 +439,8 @@ begin
       TKWebSession.Current.IsAuthenticated := False;
       Exit(False);
     end;
+    // The user record is back: its format preferences apply again.
+    TKWebSession.Current.RefreshUserFormats;
   end;
   if (TKWebSession.Current.DatabaseName = '') and (LContext.DatabaseName <> '') then
     TKWebSession.Current.DatabaseName := LContext.DatabaseName;

@@ -145,6 +145,10 @@ begin
   // A key or a non-writable field is read-only from the client's point of view.
   if AField.IsKey or (not AField.CanInsert and not AField.CanUpdate) then
     Result.AddPair('readOnly', TJSONBool.Create(True));
+  // Password fields are accepted on write but never returned (see
+  // BuildRecordObject in Kitto.Web.Rest).
+  if AField.IsPassword then
+    Result.AddPair('writeOnly', TJSONBool.Create(True));
   if AField.DisplayLabel <> '' then
     Result.AddPair('description', AField.DisplayLabel);
 end;

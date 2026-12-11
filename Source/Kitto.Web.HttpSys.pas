@@ -48,6 +48,12 @@ uses
 
 type
   /// <summary>
+  ///  The type of the integer variables of TWebRequest and TWebResponse
+  ///  (ContentLength, ServerPort): Int64 from Delphi 11, Integer before.
+  /// </summary>
+  TKWebIntegerVariable = {$IF CompilerVersion >= 35}Int64{$ELSE}Integer{$IFEND};
+
+  /// <summary>
   ///  A request as the kernel delivered it, read into Delphi strings.
   /// </summary>
   TKHttpSysRequest = class(TWebRequest)
@@ -70,7 +76,7 @@ type
     function GetRawContent: TBytes; override;
     function GetStringVariable(Index: Integer): string; override;
     function GetDateVariable(Index: Integer): TDateTime; override;
-    function GetIntegerVariable(Index: Integer): Int64; override;
+    function GetIntegerVariable(Index: Integer): TKWebIntegerVariable; override;
   public
     /// <summary>
     ///  Reads everything this request is made of out of the kernel's buffer.
@@ -87,7 +93,9 @@ type
     function WriteString(const AString: string): Boolean; override;
     function WriteHeaders(StatusCode: Integer; const ReasonString, Headers: string): Boolean; override;
     function GetFieldByName(const Name: string): string; override;
+    {$IF CompilerVersion >= 37} // TWebRequest.ExtractAllHeaders is new in Delphi 13
     procedure ExtractAllHeaders(Strings: TStrings); override;
+    {$IFEND}
 
     /// <summary>The id the answer has to be sent against.</summary>
     property RequestId: HTTP_REQUEST_ID read FRequestId;
@@ -126,8 +134,8 @@ type
     procedure SetStringVariable(Index: Integer; const Value: string); override;
     function GetDateVariable(Index: Integer): TDateTime; override;
     procedure SetDateVariable(Index: Integer; const Value: TDateTime); override;
-    function GetIntegerVariable(Index: Integer): Int64; override;
-    procedure SetIntegerVariable(Index: Integer; Value: Int64); override;
+    function GetIntegerVariable(Index: Integer): TKWebIntegerVariable; override;
+    procedure SetIntegerVariable(Index: Integer; Value: TKWebIntegerVariable); override;
     function GetContent: string; override;
     procedure SetContent(const Value: string); override;
     function GetStatusCode: Integer; override;
@@ -151,6 +159,12 @@ type
     /// </summary>
     procedure SendResponse; override;
     procedure SendRedirect(const URI: string); override;
+    /// <summary>Takes the stream as the body of the answer, as the Indy
+    /// response of WebBroker does: the content is read at once (the stream
+    /// is not kept) and the stream is freed, since the response owns what it
+    /// is given. Like <see cref="SendResponse" />, it only notes the answer;
+    /// <see cref="Transmit" /> sends it.</summary>
+    procedure SendStream(AStream: TStream); override;
     function Sent: Boolean; override;
     /// <summary>Puts the answer on the wire. Called by the host, once, after
     /// everything that writes into the response has finished.</summary>
@@ -475,7 +489,7 @@ begin
   end;
 end;
 
-function TKHttpSysRequest.GetIntegerVariable(Index: Integer): Int64;
+function TKHttpSysRequest.GetIntegerVariable(Index: Integer): TKWebIntegerVariable;
 begin
   case Index of
     RV_CONTENTLENGTH: Result := Length(FContent);
@@ -490,10 +504,12 @@ begin
   Result := FHeaders.Values[Name];
 end;
 
+{$IF CompilerVersion >= 37}
 procedure TKHttpSysRequest.ExtractAllHeaders(Strings: TStrings);
 begin
   Strings.Assign(FHeaders);
 end;
+{$IFEND}
 
 function TKHttpSysRequest.ReadClient(var Buffer; Count: Integer): Integer;
 begin
@@ -589,7 +605,7 @@ begin
     FDateVars[Index] := Value;
 end;
 
-function TKHttpSysResponse.GetIntegerVariable(Index: Integer): Int64;
+function TKHttpSysResponse.GetIntegerVariable(Index: Integer): TKWebIntegerVariable;
 begin
   if Index = 0 then
     Result := FContentLength
@@ -597,7 +613,7 @@ begin
     Result := -1;
 end;
 
-procedure TKHttpSysResponse.SetIntegerVariable(Index: Integer; Value: Int64);
+procedure TKHttpSysResponse.SetIntegerVariable(Index: Integer; Value: TKWebIntegerVariable);
 begin
   if Index = 0 then
     FContentLength := Value;
@@ -686,7 +702,27 @@ begin
   SendResponse;
 end;
 
-
+procedure TKHttpSysResponse.SendStream(AStream: TStream);
+var
+  LSize: Int64;
+begin
+  // Read now: the caller does not wait for Transmit to let the stream go, and
+  // the response owns it (Indy's response frees it after writing it).
+  try
+    LSize := 0;
+    if Assigned(AStream) then
+    begin
+      AStream.Position := 0;
+      LSize := AStream.Size;
+    end;
+    SetLength(FContent, LSize);
+    if LSize > 0 then
+      AStream.ReadBuffer(FContent[0], LSize);
+  finally
+    AStream.Free;
+  end;
+  SendResponse;
+end;
 
 procedure TKHttpSysResponse.SendResponse;
 begin

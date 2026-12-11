@@ -87,6 +87,8 @@ uses
   EF.Tree,
   EF.Localization,
   Kitto.Config,
+  Kitto.Config.UserFormats,
+  Kitto.Web.Session,
   Kitto.Html.Base,
   Kitto.Html.Utils,
   Kitto.Web.Routing.Scripts;
@@ -332,6 +334,8 @@ function TKXCalendarPanelController.RenderContent: string;
 var
   LDefaultView, LSlotMinTime, LSlotMaxTime: string;
   LEventTypesJson: string;
+  LFormats: IKUserFormats;
+  LLanguage: string;
   SB: TStringBuilder;
 begin
   Result := '';
@@ -368,6 +372,20 @@ begin
     SB.Append(', allowEdit: ').Append(IfThen(IsActionAllowed('Edit'), 'true', 'false'));
     SB.Append(', allowView: ').Append(IfThen(IsActionAllowed('View'), 'true', 'false'));
     SB.Append(', eventTypes: ').Append(LEventTypesJson);
+    // Language, first day of the week, button texts and 12/24 hours of the
+    // SESSION: EventCalendar would otherwise take them from the browser.
+    LFormats := TKWebSession.CurrentUserFormats;
+    LLanguage := BaseLanguageId(LFormats.LanguageId);
+    if LLanguage <> '' then
+      SB.Append(', locale: ').Append(JSONStr(LLanguage));
+    // Weeks start on Sunday in English and Portuguese, on Monday elsewhere
+    // (the same choice as the date picker, see kxdate.js / flatpickr l10n).
+    SB.Append(', firstDay: ').Append(IfThen(MatchText(LLanguage, ['', 'en', 'pt']), '0', '1'));
+    SB.Append(', hour12: ').Append(IfThen(LFormats.Is24Hour, 'false', 'true'));
+    SB.Append(', buttonText: {today: ').Append(JSONStr(_('Today')))
+      .Append(', dayGridMonth: ').Append(JSONStr(_('Month')))
+      .Append(', timeGridWeek: ').Append(JSONStr(_('Week')))
+      .Append(', timeGridDay: ').Append(JSONStr(_('Day'))).Append('}');
     SB.Append('});</script>');
 
     Result := SB.ToString;

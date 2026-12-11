@@ -134,6 +134,16 @@ function TranslateString(const AString: string; const AIdString: string = ''): s
 ///	'_(' and ')', these characters are stripped.</param>
 function _(const AString: string; const AIdString: string = ''): string;
 
+///	<summary>
+///	 The base language of a language id: the part before the region,
+///	 lower case ('de_AT', 'de-AT' -> 'de'; 'it' -> 'it'). The same choice
+///	 gnugettext makes when a regional catalog is missing (it then loads the
+///	 base one, see TDomain.OpenMoFile in Kitto.gnugettext): whatever else is
+///	 chosen by language (formats, calendar language) falls back the same way
+///	 as the translations. A test keeps the two aligned (Kitto.UserFormatsTests).
+///	</summary>
+function BaseLanguageId(const ALanguageId: string): string;
+
 implementation
 
 uses
@@ -154,6 +164,16 @@ begin
     Result := EFLocalizationTool.TranslateString(StripPrefixAndSuffix(AString, '_(', ')'), AIdString)
   else
     Result := EFLocalizationTool.TranslateString(AString, AIdString);
+end;
+
+function BaseLanguageId(const ALanguageId: string): string;
+var
+  LPos: Integer;
+begin
+  Result := LowerCase(Trim(ALanguageId));
+  LPos := Result.IndexOfAny(['_', '-']);
+  if LPos > 0 then
+    Result := Result.Substring(0, LPos);
 end;
 
 function _(const AString: string; const AIdString: string = ''): string;

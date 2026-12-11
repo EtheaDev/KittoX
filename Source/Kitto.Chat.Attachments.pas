@@ -432,13 +432,23 @@ begin
 end;
 
 function TKXChatAttachment.Base64: string;
+var
+  LEncoding: TBase64Encoding;
 begin
   if Length(Data) = 0 then
     Result := ''
   else
-    // The one-line flavour: a line break inside the value would be a line
-    // break inside the JSON string the provider sends.
-    Result := TNetEncoding.Base64String.EncodeBytesToString(Data);
+  begin
+    // The one-line flavour (no line length): a line break inside the value
+    // would be a line break inside the JSON string the provider sends.
+    // TNetEncoding.Base64String does the same, but only from Delphi 11.
+    LEncoding := TBase64Encoding.Create(0);
+    try
+      Result := LEncoding.EncodeBytesToString(Data);
+    finally
+      LEncoding.Free;
+    end;
+  end;
 end;
 
 function TKXChatAttachment.Extension: string;

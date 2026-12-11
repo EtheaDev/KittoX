@@ -64,6 +64,19 @@ Visit [this site](https://ethea.it/Kitto-Demo/) for online demos.
 
 # Release Notes
 
+## 11 Dec 2026: ver. 4.4.0
+
+- **Fixed**: the 4.3.x packages did not compile with Delphi 10.4, 11 and 12. Before every release the packages are now built with all supported Delphi versions (`Packages\BuildAllPackages.ps1`)
+- **Formats per session**: date, time, separators and currency come from the user's preference, then from the session language (`UserFormats/Languages`), then from `UserFormats`; grids, forms, templates, PDF and Excel exports and background jobs follow them
+- **Date and time fields** with a calendar in the session's language and format; the calendar panel takes language, first day of the week and 12/24 hours from the session
+- **Fixed filters**: `DateTimeSearch` works, `TimeSearch` honours `Width`, a filter's own `LabelWidth` is honoured
+- **Field rules on the server**: `IsRequired`, `MinValue`/`MaxValue`, `MinLength`/`MaxLength`, `AllowedValues` and `Force*Case` are enforced on save, not only in the browser
+- **Security**: password fields are no longer returned by the REST API nor usable for sorting; a form no longer draws fields the user cannot read, and honours a `MODIFY` denied on a single field
+- **Performance**: a form with many detail tables opens about twice as fast
+- **Fixed** on PostgreSQL: `%DB.FROM_DUAL%` expands to nothing
+- **MCP-KittoX**: `layouts_create`; updates reread the files from disk; `--readonly` and `--workspace` are enforced; names containing a path are refused
+- **Apache setup**: one setup for the core and one for each application (`Setup\build_Apache_Setup.cmd`)
+
 ## 24 Nov 2026: ver. 4.3.1
 
 - **Linux64 support reviewed** (Ubuntu 24.04, `dcclinux64`): the same standalone `.dpr` runs headless and stops cleanly on SIGTERM/SIGINT, as a **systemd service** with its log in the journal. HelloKitto, TasKitto and KEmployee run on Linux against SQL Server and Firebird; the test suite is green on Linux64 and Win64. See [Linux Deployment](https://ethea.it/docs/kittox/DeployLinux.html)

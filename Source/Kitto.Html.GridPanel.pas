@@ -627,7 +627,7 @@ var
   end;
 
 begin
-  LUserFmt := TKConfig.Instance.UserFormatSettings;
+  LUserFmt := TKWebSession.CurrentFormatSettings;
   LCurrSymbol := LUserFmt.CurrencyString;
 
   if Assigned(ALayout) then

@@ -982,3 +982,27 @@ msgstr "Você precisa estar conectado para alterar sua senha."
 msgid "The view does not host a form."
 msgstr "A vista não hospeda nenhum formulário."
 
+# ===== Kitto.Web.Session =====
+#. Letters for day, month, year, in this order; only the letters matter, keep
+#. the order day-month-year. The placeholder of a date field is built from them
+#. and from the date format of the session (order, digits and separators).
+#: Kitto.Web.Session.pas
+msgid "dd/mm/yyyy"
+msgstr "dd/mm/aaaa"
+
+# ===== Kitto.Html.CalendarPanel =====
+#: Kitto.Html.CalendarPanel.pas
+msgid "Today"
+msgstr "Hoje"
+
+#: Kitto.Html.CalendarPanel.pas
+msgid "Month"
+msgstr "Mês"
+
+#: Kitto.Html.CalendarPanel.pas
+msgid "Week"
+msgstr "Semana"
+
+#: Kitto.Html.CalendarPanel.pas
+msgid "Day"
+msgstr "Dia"

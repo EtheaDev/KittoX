@@ -85,6 +85,17 @@ type
   {$RTTI EXPLICIT PROPERTIES([vcPublic])}
   TKViewField = class(TKMetadataItem)
   private
+    // What this field looked up in the model catalog, with the catalog
+    // generation (KMetadataCacheGeneration) it was looked up at. View objects
+    // are shared between request threads: only pointer-sized values are kept,
+    // the value is written before its generation, and two threads filling the
+    // same cache write the same thing.
+    FCachedModelField: TKModelField;
+    FCachedModelFieldGeneration: Integer;
+    FCachedHasModelField: Boolean;
+    FCachedHasModelFieldGeneration: Integer;
+    FCachedDataType: TEFDataType;
+    FCachedDataTypeGeneration: Integer;
     function GetAliasedName: string;
     function GetTable: TKViewTable;
     function GetIsVisible: Boolean;
@@ -516,6 +527,10 @@ type
   strict private
     FMasterRecord: TKViewTableRecord;
     FViewTable: TKViewTable;
+    // Field name -> database column name, as worked out by
+    // TKViewTableRecord.TranslateFieldName. It depends on the view table only,
+    // so it is the same for every record of the store.
+    FTranslatedFieldNames: TDictionary<string, string>;
     procedure SetupFields;
     function GetRecords: TKViewTableRecords;
     function GetHeader: TKViewTableHeader;
@@ -524,6 +539,11 @@ type
   public
     /// <summary>Creates a store bound to the given view table (builds its header).</summary>
     constructor Create(const AViewTable: TKViewTable); reintroduce;
+    destructor Destroy; override;
+    /// <summary>Cached result of a field name translation, if any.</summary>
+    function TryGetTranslatedFieldName(const AFieldName: string; out ATranslated: string): Boolean;
+    /// <summary>Stores the result of a field name translation.</summary>
+    procedure SetTranslatedFieldName(const AFieldName, ATranslated: string);
     /// <summary>The master record when this is a detail store (else nil); drives {MasterRecord.*}.</summary>
     property MasterRecord: TKViewTableRecord read FMasterRecord write FMasterRecord;
     /// <summary>The view table this store holds data for.</summary>
@@ -705,7 +725,9 @@ type
     /// <summary>Creates the detail stores (one per detail table) if not already present.</summary>
     procedure EnsureDetailStores;
     /// <summary>Loads the detail stores' rows from the database for this master record.</summary>
-    procedure LoadDetailStores;
+    /// <summary>Loads the detail stores of this record. With ARecursive (the
+    ///  default) the details of every detail record are loaded as well.</summary>
+    procedure LoadDetailStores(const ARecursive: Boolean = True);
     /// <summary>The detail (child) stores, by index (typed).</summary>
     property DetailStores[I: Integer]: TKViewTableStore read GetDetailsStore;
     /// <summary>Attaches a detail store to this record and returns it.</summary>
@@ -779,6 +801,15 @@ type
     procedure InitAsCloneOf(const ASource: TKViewTableRecord);
     /// <summary>Applies the BeforeAddOrUpdate rules (e.g. updating the master from details).</summary>
     procedure ApplyBeforeRules;
+    /// <summary>
+    ///  Enforces on the server what the metadata declare for each field:
+    ///  IsRequired, the rules MinValue, MaxValue, MinLength, MaxLength and the
+    ///  case rules, and AllowedValues. Called by ApplyBeforeRules for a record
+    ///  being added or updated, after the rule implementations (which may still
+    ///  fill or normalize values). Raises EKValidationError on the first
+    ///  violation. On an update only the fields that changed are checked.
+    /// </summary>
+    procedure ApplyFieldRules;
     /// <summary>Applies the AfterAddOrUpdate rules (post-persist side effects).</summary>
     procedure ApplyAfterRules;
     /// <summary>
@@ -2105,7 +2136,14 @@ var
 begin
   LModelNameNode := FindNode('Model');
   if Assigned(LModelNameNode) and (LModelNameNode.AsString <> '') then
-    Result := LModelNameNode.AsExpandedString
+  begin
+    // This getter is called hundreds of thousands of times per request. A
+    // plain model name holds nothing to expand, so the macro engine (which
+    // runs every registered expander) is only involved when it can matter.
+    Result := LModelNameNode.AsString;
+    if (Pos('%', Result) > 0) or (Pos('_(', Result) > 0) or (Pos('&', Result) > 0) then
+      Result := LModelNameNode.AsExpandedString;
+  end
   else if Assigned(MasterTable) and (ModelDetailReferenceName <> '') then
     Result := MasterTable.Model.DetailReferenceByName(ModelDetailReferenceName).DetailModelName
   else
@@ -2126,16 +2164,19 @@ begin
 end;
 
 function TKViewTable.GetModel: TKModel;
+var
+  LModelName: string;
 begin
   // Say WHICH view table has no Model, rather than asking the catalogue for
   // the object named '': that raised 'Object  not found.', with an empty name
   // and nothing to act on. The Assert that used to follow ModelByName was
   // unreachable in either case -- ModelByName raises when the name does not
   // resolve, it never returns nil.
-  if ModelName = '' then
+  LModelName := ModelName;
+  if LModelName = '' then
     raise EKError.CreateFmt(_('View table %s of view %s declares no Model.'),
       [Name, View.PersistentName]);
-  Result := View.Catalog.Models.ModelByName(ModelName);
+  Result := View.Catalog.Models.ModelByName(LModelName);
 end;
 
 function TKViewTable.GetModelDetailReference: TKModelDetailReference;
@@ -2991,7 +3032,11 @@ var
   LCatalog: TKModels;
   LModelName: string;
   LModel: TKModel;
+  LGeneration: Integer;
 begin
+  LGeneration := KMetadataCacheGeneration;
+  if FCachedHasModelFieldGeneration = LGeneration then
+    Exit(FCachedHasModelField);
   Result := False;
   if not Assigned(Table) or not Assigned(Table.View) or
      not Assigned(Table.View.Catalog) then
@@ -3004,6 +3049,13 @@ begin
   if not Assigned(LModel) then
     Exit;
   Result := Assigned(LModel.FindField(FieldName));
+  // Only a complete answer is kept (the early exits above are cheap), and
+  // only if no catalog changed while it was being worked out.
+  if KMetadataCacheGeneration = LGeneration then
+  begin
+    FCachedHasModelField := Result;
+    FCachedHasModelFieldGeneration := LGeneration;
+  end;
 end;
 
 function TKViewField.HasServerSideRules: Boolean;
@@ -3203,7 +3255,11 @@ end;
 function TKViewField.GetDataType: TEFDataType;
 var
   LDataTypeName: string;
+  LGeneration: Integer;
 begin
+  LGeneration := KMetadataCacheGeneration;
+  if FCachedDataTypeGeneration = LGeneration then
+    Exit(FCachedDataType);
   LDataTypeName := GetString('DataType');
   if LDataTypeName <> '' then
     Result := TEFDataTypeFactory.Instance.GetDataType(LDataTypeName)
@@ -3211,6 +3267,11 @@ begin
     Result := ModelField.DataType
   else
     Result := TEFDataTypeFactory.Instance.GetDataType('String');
+  if KMetadataCacheGeneration = LGeneration then
+  begin
+    FCachedDataType := Result;
+    FCachedDataTypeGeneration := LGeneration;
+  end;
 end;
 
 function TKViewField.GetDBName: string;
@@ -3237,8 +3298,19 @@ begin
 end;
 
 function TKViewField.GetModelField: TKModelField;
+var
+  LGeneration: Integer;
 begin
+  LGeneration := KMetadataCacheGeneration;
+  if FCachedModelFieldGeneration = LGeneration then
+    Exit(FCachedModelField);
+  // Raises when there is no such field: nothing is cached in that case.
   Result := Model.FieldByName(FieldName);
+  if KMetadataCacheGeneration = LGeneration then
+  begin
+    FCachedModelField := Result;
+    FCachedModelFieldGeneration := LGeneration;
+  end;
 end;
 
 function TKViewField.GetModel: TKModel;
@@ -3631,6 +3703,14 @@ var
   LNameParts: TArray<string>;
   LReferencedModel: TKModel;
 begin
+  // Unqualified name (the common case): no need to split it.
+  if Pos('.', Name) = 0 then
+  begin
+    Result := Table.ModelName;
+    if Result = '' then
+      raise EKError.CreateFmt('Couldn''t determine model name for field %s.', [Name]);
+    Exit;
+  end;
   LNameParts := Name.Split(['.']);
   if Length(LNameParts) = 1 then
     // <field name>
@@ -3680,6 +3760,26 @@ begin
   inherited Create;
   FViewTable := AViewTable;
   SetupFields;
+end;
+
+destructor TKViewTableStore.Destroy;
+begin
+  FreeAndNil(FTranslatedFieldNames);
+  inherited;
+end;
+
+function TKViewTableStore.TryGetTranslatedFieldName(const AFieldName: string;
+  out ATranslated: string): Boolean;
+begin
+  Result := Assigned(FTranslatedFieldNames)
+    and FTranslatedFieldNames.TryGetValue(AFieldName, ATranslated);
+end;
+
+procedure TKViewTableStore.SetTranslatedFieldName(const AFieldName, ATranslated: string);
+begin
+  if not Assigned(FTranslatedFieldNames) then
+    FTranslatedFieldNames := TDictionary<string, string>.Create;
+  FTranslatedFieldNames.AddOrSetValue(AFieldName, ATranslated);
 end;
 
 function TKViewTableStore.FindRecord(const AKey: TEFTree;
@@ -3996,11 +4096,98 @@ begin
           ARuleImpl.BeforeDelete(Self);
         end);
     end;
+    ApplyFieldRules;
   except
     Restore;
     raise;
   end;
   ClearBackup;
+end;
+
+procedure TKViewTableRecord.ApplyFieldRules;
+var
+  I, J: Integer;
+  LViewField: TKViewField;
+  LField, LKeyField: TKViewTableField;
+  LRules: TKRules;
+  LDetailReference: TKModelDetailReference;
+  LText, LError: string;
+  LChanged, LEmpty, LComplete: Boolean;
+begin
+  // The form declares these constraints on its inputs (required, min, max,
+  // maxlength, the options of a select), but only a browser honours them: a
+  // request built by hand, an import or a tool would write whatever it sent.
+  // What the metadata declare has to hold whoever is asking.
+  if not (State in [rsNew, rsDirty]) then
+    Exit;
+  if ViewTable.IsDetail then
+    LDetailReference := ViewTable.ModelDetailReference
+  else
+    LDetailReference := nil;
+
+  for I := 0 to ViewTable.FieldCount - 1 do
+  begin
+    LViewField := ViewTable.Fields[I];
+    // Not the user's to fill: no model field (expressions), read-only,
+    // generated by the database, binary content.
+    if not LViewField.HasModelField or LViewField.IsReadOnly
+      or LViewField.ModelField.IsGenerated or LViewField.IsBlob or LViewField.IsPicture
+      or (LViewField.DataType is TKFileReferenceDataType) then
+      Continue;
+    // Not in the record: the user may not read it, so the form did not show it.
+    LField := FindField(LViewField.AliasedName);
+    if not Assigned(LField) then
+      Continue;
+
+    if LViewField.IsReference then
+    begin
+      // A reference holds its caption; what is stored are its key fields. Only
+      // IsRequired applies. The reference of a detail to its master is set by
+      // the framework, possibly after this point (master not saved yet).
+      if not LViewField.IsRequired then
+        Continue;
+      if Assigned(LDetailReference) and (LViewField.ModelField = LDetailReference.ReferenceField) then
+        Continue;
+      LChanged := State = rsNew;
+      LEmpty := False;
+      LComplete := True;
+      for J := 0 to LViewField.ModelField.FieldCount - 1 do
+      begin
+        LKeyField := FindField(LViewField.ModelField.Fields[J].FieldName);
+        if not Assigned(LKeyField) then
+        begin
+          LComplete := False;
+          Break;
+        end;
+        LChanged := LChanged or LKeyField.IsModified;
+        LEmpty := LEmpty or LKeyField.IsNull or (Trim(LKeyField.AsString) = '');
+      end;
+      if LComplete and LChanged and LEmpty then
+        raise EKValidationError.CreateFmt(_('%s is required.'), [LViewField.DisplayLabel_Form]);
+      Continue;
+    end;
+
+    // An update leaves alone what it did not touch: data that predate a rule
+    // must not make every later save of the record fail.
+    if (State = rsDirty) and not LField.IsModified then
+      Continue;
+
+    LRules := LViewField.Rules;
+    if LRules.RuleCount = 0 then
+      LRules := LViewField.ModelField.Rules;
+
+    if not LField.IsNull and VarIsStr(LField.Value) then
+    begin
+      LText := ApplyFieldCaseRules(LField.AsString, LRules);
+      if LText <> LField.AsString then
+        LField.AsString := LText;
+    end;
+
+    LError := ValidateFieldValue(LViewField.DisplayLabel_Form, LField.Value,
+      LViewField.IsRequired, LRules, LViewField.AllowedValues);
+    if LError <> '' then
+      raise EKValidationError.Create(LError);
+  end;
 end;
 
 procedure TKViewTableRecord.ApplyConfirmRules;
@@ -4179,7 +4366,7 @@ begin
   AViewTable.Model.AfterNewRecord(Self);
 end;
 
-procedure TKViewTableRecord.LoadDetailStores;
+procedure TKViewTableRecord.LoadDetailStores(const ARecursive: Boolean = True);
 var
   I: Integer;
   LRecordIndex: Integer;
@@ -4188,8 +4375,9 @@ begin
   for I := 0 to DetailStoreCount - 1 do
   begin
     DetailStores[I].Load;
-    for LRecordIndex := 0 to DetailStores[I].RecordCount - 1 do
-      DetailStores[I].Records[LRecordIndex].LoadDetailStores;
+    if ARecursive then
+      for LRecordIndex := 0 to DetailStores[I].RecordCount - 1 do
+        DetailStores[I].Records[LRecordIndex].LoadDetailStores;
   end;
 end;
 
@@ -4691,7 +4879,16 @@ function TKViewTableRecord.TranslateFieldName(const AFieldName: string): string;
 var
   LViewField: TKViewField;
   LFieldIndex: Integer;
+  LStore: TKViewTableStore;
 begin
+  // Called once per field for every record read from the database: the answer
+  // only depends on the view table, so it is worked out once per store.
+  if Assigned(Records) then
+    LStore := Records.Store
+  else
+    LStore := nil;
+  if Assigned(LStore) and LStore.TryGetTranslatedFieldName(AFieldName, Result) then
+    Exit;
   LViewField := FieldByName(AFieldName).ViewField;
   if LViewField.IsReference then
   begin
@@ -4703,6 +4900,8 @@ begin
   end
   else
     Result := LViewField.AliasedDBName;
+  if Assigned(LStore) then
+    LStore.SetTranslatedFieldName(AFieldName, Result);
 end;
 
 function TKViewTableRecord.FindDetailStoreByModelName(const AModelName: string;
@@ -4712,6 +4911,9 @@ var
   LDetailTableStore: TKViewTableStore;
 begin
   Result := nil;
+  // A record whose details were not preloaded still answers: create its
+  // (empty) detail stores here; the one asked for is loaded just below.
+  EnsureDetailStores;
   for I := 0 to DetailStoreCount -1 do
   begin
     LDetailTableStore := DetailStores[I];

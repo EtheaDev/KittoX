@@ -28,6 +28,7 @@ unit Kitto.Html.Filters;
 interface
 
 uses
+  System.SysUtils,
   EF.Types,
   EF.Tree;
 
@@ -112,11 +113,37 @@ type
 function BuildFilterExpression(AItemsNode: TEFNode;
   const AConnector: string; AGetValue: TKXFilterValueGetter): string;
 
+/// <summary>
+///  The value of the filter at AIndex as posted by the filter panel: field
+///  f_N, or for a DateTimeSearch, whose date and time are two fields (f_N__date,
+///  f_N__time), the two joined as 'YYYY-MM-DDTHH:MM' (time 00:00 when only the
+///  date is set; nothing without a date). AGetField reads a posted field.
+/// </summary>
+function GetPostedFilterValue(const AIndex: Integer;
+  const AGetField: TFunc<string, string>): string;
+
 implementation
 
 uses
-  System.SysUtils,
   System.StrUtils;
+
+function GetPostedFilterValue(const AIndex: Integer;
+  const AGetField: TFunc<string, string>): string;
+var
+  LName, LDate, LTime: string;
+begin
+  LName := 'f_' + IntToStr(AIndex);
+  Result := AGetField(LName);
+  if Result <> '' then
+    Exit;
+  LDate := AGetField(LName + '__date');
+  if LDate = '' then
+    Exit;
+  LTime := AGetField(LName + '__time');
+  if LTime = '' then
+    LTime := '00:00';
+  Result := LDate + 'T' + LTime;
+end;
 
 { TKXFilterRegistry }
 

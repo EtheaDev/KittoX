@@ -37,6 +37,23 @@ uses
   EF.YAML,
   EF.ObserverIntf;
 
+/// <summary>
+///  Generation of the metadata catalogs: it changes whenever an object is added
+///  to, removed from or reloaded in any catalog. Metadata objects that cache
+///  what they looked up in a catalog (a model, a model field) store the
+///  generation they did it at, and look again when it has moved on.
+/// </summary>
+function KMetadataCacheGeneration: Integer; inline;
+/// <summary>
+///  Invalidates every such cache. The catalogs call it by themselves; code that
+///  edits model or view nodes in place at run time should call it as well.
+/// </summary>
+procedure KInvalidateMetadataCaches;
+
+var
+  /// <summary>Do not write: use KInvalidateMetadataCaches.</summary>
+  _KMetadataCacheGeneration: Integer = 1;
+
 type
   TKMetadataCatalog = class;
 
@@ -331,6 +348,18 @@ uses
   Kitto.Metadata.Context,
   Kitto.AccessControl;
 
+function KMetadataCacheGeneration: Integer;
+begin
+  Result := _KMetadataCacheGeneration;
+end;
+
+procedure KInvalidateMetadataCaches;
+begin
+  // 0 means 'nothing cached yet' to the caches, so it is never handed out.
+  if AtomicIncrement(_KMetadataCacheGeneration) = 0 then
+    AtomicIncrement(_KMetadataCacheGeneration);
+end;
+
 { TKMetadataCatalog<T> }
 
 procedure TKMetadataCatalog.AfterConstruction;
@@ -372,6 +401,7 @@ end;
 
 procedure TKMetadataCatalog.Close;
 begin
+  KInvalidateMetadataCaches;
   Synchronize(
     procedure
     var
@@ -426,12 +456,14 @@ begin
       FreeAndNil(FIndex);
     end
   );
+  KInvalidateMetadataCaches;
 end;
 
 procedure TKMetadataCatalog.DisposeObject(const AObject: TKMetadata);
 var
   LFileName: string;
 begin
+  KInvalidateMetadataCaches;
   Assert(Assigned(AObject), 'Assigned(AObject)');
 
   if AObject.PersistentName <> '' then
@@ -441,6 +473,7 @@ begin
       TFile.Delete(LFileName);
   end;
   AObject.Free;
+  KInvalidateMetadataCaches;
 end;
 
 procedure TKMetadataCatalog.DuplicateObjectError(const AName: string);
@@ -450,26 +483,31 @@ end;
 
 procedure TKMetadataCatalog.DeleteDynamicObject(const AName: string);
 begin
+  KInvalidateMetadataCaches;
   Synchronize(
     procedure
     begin
       FDynamicObjects.Remove(AName);
     end
   );
+  KInvalidateMetadataCaches;
 end;
 
 procedure TKMetadataCatalog.DeleteNonpersistentObject(const ANode: TEFNode);
 begin
+  KInvalidateMetadataCaches;
   Synchronize(
     procedure
     begin
       FNonpersistentObjects.Remove(ANode);
     end
   );
+  KInvalidateMetadataCaches;
 end;
 
 procedure TKMetadataCatalog.DeleteObject(const AIndex: Integer);
 begin
+  KInvalidateMetadataCaches;
   Synchronize(
     procedure
     var
@@ -483,10 +521,12 @@ begin
       ObjectRemoved(LFileName);
     end
   );
+  KInvalidateMetadataCaches;
 end;
 
 procedure TKMetadataCatalog.RemoveObject(const AObject: TKMetadata);
 begin
+  KInvalidateMetadataCaches;
   Synchronize(
     procedure
     var
@@ -502,6 +542,7 @@ begin
       end;
     end
   );
+  KInvalidateMetadataCaches;
 end;
 
 destructor TKMetadataCatalog.Destroy;
@@ -518,6 +559,7 @@ end;
 
 procedure TKMetadataCatalog.MarkObjectAsDisposed(const AObject: TKMetadata);
 begin
+  KInvalidateMetadataCaches;
   Synchronize(
     procedure
     var
@@ -534,6 +576,7 @@ begin
       end;
     end
   );
+  KInvalidateMetadataCaches;
 end;
 
 function TKMetadataCatalog.GetDefaultObjectTypeName: string;
@@ -602,6 +645,7 @@ end;
 
 procedure TKMetadataCatalog.Refresh;
 begin
+  KInvalidateMetadataCaches;
   Synchronize(
     procedure
     begin
@@ -610,6 +654,7 @@ begin
       RefreshIndex;
     end
   );
+  KInvalidateMetadataCaches;
 end;
 
 {$WARN SYMBOL_PLATFORM OFF}
@@ -852,6 +897,7 @@ function TKMetadataCatalog.LoadObject(const AName: string): TKMetadata;
 var
   LResult: TKMetadata;
 begin
+  KInvalidateMetadataCaches;
   Synchronize(
     procedure
     var
@@ -874,6 +920,7 @@ begin
     end
   );
   Result := LResult;
+  KInvalidateMetadataCaches;
 end;
 
 function TKMetadataCatalog.FixObjectClassType(const AObject: TKMetadata): TKMetadata;
@@ -898,6 +945,7 @@ end;
 procedure TKMetadataCatalog.AddDynamicObject(const AObject: TKMetadata;
   const AName: string);
 begin
+  KInvalidateMetadataCaches;
   Synchronize(
     procedure
     begin
@@ -905,11 +953,13 @@ begin
       AfterAddObject(AObject);
     end
   );
+  KInvalidateMetadataCaches;
 end;
 
 procedure TKMetadataCatalog.AddNonpersistentObject(const AObject: TKMetadata;
   const ANode: TEFNode);
 begin
+  KInvalidateMetadataCaches;
   Synchronize(
     procedure
     begin
@@ -917,10 +967,12 @@ begin
       AfterAddObject(AObject);
     end
   );
+  KInvalidateMetadataCaches;
 end;
 
 procedure TKMetadataCatalog.AddObject(const AObject: TKMetadata);
 begin
+  KInvalidateMetadataCaches;
   Synchronize(
     procedure
     begin
@@ -934,6 +986,7 @@ begin
       AfterAddObject(AObject);
     end
   );
+  KInvalidateMetadataCaches;
 end;
 
 procedure TKMetadataCatalog.SetPath(const AValue: string);
@@ -961,6 +1014,7 @@ end;
 
 procedure TKMetadataCatalog.Open;
 begin
+  KInvalidateMetadataCaches;
   Synchronize(
     procedure
     begin
@@ -970,6 +1024,7 @@ begin
       RefreshIndex;
     end
   );
+  KInvalidateMetadataCaches;
 end;
 
 procedure TKMetadataCatalog.SaveAll;

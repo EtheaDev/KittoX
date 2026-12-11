@@ -34,8 +34,8 @@ Email:
       Password:
       Port: 587
       UseTLS: True
-      # Implicit, Required, Explicit
-      TLSMode: Required
+      # Implicit, Require, Explicit
+      TLSMode: Require
 
 # Help chat assistant. The per-view "?" buttons open the chat, grounded (RAG)
 # on the SCM VitePress documentation index, built from the markdown corpus with
@@ -236,6 +236,35 @@ UserFormats:
   Date: dd/mm/yyyy
   DecimalSeparator: ","
   ThousandSeparator: "."
+  # By session language: only the keys written here change, the others come
+  # from the defaults above. Date and time fields show and accept these
+  # formats whatever the language of the browser.
+  Languages:
+    it:
+      Date: dd/mm/yyyy
+      Time: hh:nn
+      Decimal: ','
+      Thousand: .
+    en:
+      Date: mm/dd/yyyy
+      Time: h:nn ampm
+      Decimal: .
+      Thousand: ','
+    de:
+      Date: dd.mm.yyyy
+      Time: hh:nn
+      Decimal: ','
+      Thousand: .
+    es:
+      Date: dd/mm/yyyy
+      Time: hh:nn
+      Decimal: ','
+      Thousand: .
+    pt:
+      Date: dd/mm/yyyy
+      Time: hh:nn
+      Decimal: ','
+      Thousand: .
 
 Log:
   # low, medium, high, detailed, debug (an integer 1-5 is accepted too).

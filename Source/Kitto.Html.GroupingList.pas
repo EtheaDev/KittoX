@@ -87,7 +87,8 @@ uses
   Kitto.Html.Utils,
   Kitto.Metadata.Models,
   Kitto.Web.Request,
-  EF.Logger;
+  EF.Logger,
+  Kitto.Web.Session;
 
 type
   /// <summary>
@@ -544,7 +545,7 @@ var
   end;
 
 begin
-  LUserFmt := TKConfig.Instance.UserFormatSettings;
+  LUserFmt := TKWebSession.CurrentFormatSettings;
   LCurrSymbol := LUserFmt.CurrencyString;
   LHasRowClassProvider := AViewTable.GetExpandedString('Controller/RowClassProvider') <> '';
 

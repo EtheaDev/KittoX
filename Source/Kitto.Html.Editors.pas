@@ -94,9 +94,11 @@ type
       const AItems: TEFPairs; AAllowEmpty: Boolean): string;
     /// <summary>Renders a boolean checkbox input.</summary>
     class function RenderCheckboxInput(const ACtx: TKXEditorContext): string;
-    /// <summary>Renders a date input (&lt;input type="date"&gt;).</summary>
+    /// <summary>Renders a date field: a text input with the ISO value that
+    /// kxdate.js turns into a flatpickr field in the session date format.</summary>
     class function RenderDateInput(const ACtx: TKXEditorContext): string;
-    /// <summary>Renders a time input (&lt;input type="time"&gt;).</summary>
+    /// <summary>Renders a time field: a text input with the hh:nn value that
+    /// kxdate.js turns into a flatpickr field in the session time format.</summary>
     class function RenderTimeInput(const ACtx: TKXEditorContext): string;
     /// <summary>Renders a combined date + time input pair.</summary>
     class function RenderDateTimeInput(const ACtx: TKXEditorContext): string;
@@ -139,8 +141,103 @@ uses
   System.NetEncoding,
   System.StrUtils,
   EF.Localization,
+  Kitto.Config,
+  Kitto.Config.UserFormats,
+  Kitto.Web.Session,
   Kitto.Metadata.DataView,
   Kitto.Html.Utils;
+
+/// <summary>Attributes of a date field for kxdate.js: the picker format and
+/// the placeholder from the session formats, the calendar language. The
+/// field itself always carries the ISO value (yyyy-mm-dd).</summary>
+function DateFieldAttrs(const AFormats: IKUserFormats): string;
+begin
+  Result := ' autocomplete="off"' +
+    ' data-kx-date-format="' + TNetEncoding.HTML.Encode(AFormats.PickerDateFormat) + '"' +
+    // Calendar language: the base language (it_IT -> it); kxdate.js falls back
+    // to English when flatpickr has no l10n for it.
+    ' data-kx-locale="' + TNetEncoding.HTML.Encode(BaseLanguageId(AFormats.LanguageId)) + '"' +
+    ' placeholder="' + TNetEncoding.HTML.Encode(AFormats.DatePlaceholder) + '"';
+end;
+
+/// <summary>Characters a date format can show at most: day and month 2 each
+/// (d shows 1 or 2 digits), the year as written (yy 2, yyyy 4), separators
+/// 1.</summary>
+function DateTextChars(const ADateFormat: string): Integer;
+var
+  I, LRun: Integer;
+  C: Char;
+begin
+  Result := 0;
+  I := 1;
+  while I <= Length(ADateFormat) do
+  begin
+    C := LowerCase(ADateFormat[I])[1];
+    LRun := 1;
+    while (I + LRun <= Length(ADateFormat)) and (LowerCase(ADateFormat[I + LRun])[1] = C) do
+      Inc(LRun);
+    if (C = 'd') or (C = 'm') then
+      Inc(Result, 2)
+    else if C = 'y' then
+      Inc(Result, LRun)
+    else
+      Inc(Result, LRun);
+    Inc(I, LRun);
+  end;
+end;
+
+/// <summary>Width of a date field: its text plus the padding and the calendar
+/// icon (30px), as TimeFieldStyle does for the time. Without a Width it is
+/// the width of the field; with one, the minimum, so that a smaller Width
+/// does not cut the year.</summary>
+function DateFieldStyle(const AWidthStyle: string; const AFormats: IKUserFormats): string;
+var
+  LNeeded: string;
+begin
+  LNeeded := 'calc(' + IntToStr(DateTextChars(AFormats.DateFormat) + 2) + 'ch + 30px)';
+  if AWidthStyle = '' then
+    Result := 'width:' + LNeeded
+  else
+    Result := AWidthStyle + ';min-width:' + LNeeded;
+end;
+
+/// <summary>Attributes of a time field for kxdate.js: picker format, 24h or
+/// AM/PM, seconds, placeholder. The field itself carries hh:nn.</summary>
+function TimeFieldStyle(const AWidthStyle: string; const AFormats: IKUserFormats): string;
+begin
+  // The width a time field needs: its text plus the padding and the clock
+  // icon (30px), for hh:mm, ":ss" with the seconds, " AM" for 12 hours.
+  // Without a Width it is the width of the field; with one, the minimum, so
+  // that a smaller Width does not cut the minutes.
+  var LNeeded: string;
+  if AFormats.Is24Hour then
+  begin
+    if AFormats.HasSeconds then
+      LNeeded := 'calc(10ch + 30px)'
+    else
+      LNeeded := 'calc(7ch + 30px)';
+  end
+  else
+  begin
+    if AFormats.HasSeconds then
+      LNeeded := 'calc(12ch + 30px)'
+    else
+      LNeeded := 'calc(9ch + 30px)';
+  end;
+  if AWidthStyle = '' then
+    Result := 'width:' + LNeeded
+  else
+    Result := AWidthStyle + ';min-width:' + LNeeded;
+end;
+
+function TimeFieldAttrs(const AFormats: IKUserFormats): string;
+begin
+  Result := ' autocomplete="off"' +
+    ' data-kx-time-format="' + TNetEncoding.HTML.Encode(AFormats.PickerTimeFormat) + '"' +
+    ' data-kx-time-24="' + IfThen(AFormats.Is24Hour, '1', '0') + '"' +
+    ' data-kx-locale="' + TNetEncoding.HTML.Encode(BaseLanguageId(AFormats.LanguageId)) + '"' +
+    ' placeholder="' + TNetEncoding.HTML.Encode(AFormats.TimePlaceholder) + '"';
+end;
 
 { TKXEditorFactory }
 
@@ -253,51 +350,54 @@ var
   LAttrs, LDateWidthStyle: string;
 begin
   LAttrs := BuildInputAttrs(ACtx);
-  // Date fields need extra px for Firefox segment spacing
+  // Same width as the native date field had (extra px for its segments), so
+  // the layouts measured on it do not move.
   if ACtx.TriggerWidthStyle <> '' then
     LDateWidthStyle := ACtx.TriggerWidthStyle.Replace(
       IntToStr(TRIGGER_PX) + 'px)',
       IntToStr(TRIGGER_PX + DATE_EXTRA_PX) + 'px)')
   else
     LDateWidthStyle := '';
-  Result := '<input type="date" class="' + ACtx.CssInputClass + ' kx-input-date';
-  if ACtx.Value <> '' then Result := Result + ' has-value';
-  Result := Result + '" ' + LAttrs;
+  // Not the native date input: that one shows the order, separators and
+  // placeholder of the BROWSER's language. A text input that kxdate.js turns
+  // into a flatpickr field shows the formats of the session instead.
+  Result := '<input type="text" class="' + ACtx.CssInputClass + ' kx-input-date" ' + LAttrs;
   Result := Result + ' value="' + TNetEncoding.HTML.Encode(ACtx.Value) + '"';
-  if LDateWidthStyle <> '' then
-    Result := Result + ' style="' + LDateWidthStyle + '"';
-  Result := Result + ' onchange="this.classList.toggle(''has-value'',!!this.value)"';
+  Result := Result + ' style="' + DateFieldStyle(LDateWidthStyle, TKWebSession.CurrentUserFormats) + '"';
+  Result := Result + DateFieldAttrs(TKWebSession.CurrentUserFormats);
   Result := Result + ' />';
 end;
 
 class function TKXEditorFactory.RenderTimeInput(const ACtx: TKXEditorContext): string;
 var
   LAttrs: string;
+  LFormats: IKUserFormats;
 begin
   LAttrs := BuildInputAttrs(ACtx);
-  Result := '<input type="time" class="' + ACtx.CssInputClass + ' kx-input-time';
-  if ACtx.Value <> '' then Result := Result + ' has-value';
-  Result := Result + '" ' + LAttrs;
+  // A text input that kxdate.js turns into a flatpickr time field: 24h or
+  // AM/PM follow the session Time format, not the browser's region.
+  LFormats := TKWebSession.CurrentUserFormats;
+  Result := '<input type="text" class="' + ACtx.CssInputClass + ' kx-input-time" ' + LAttrs;
   Result := Result + ' value="' + TNetEncoding.HTML.Encode(ACtx.Value) + '"';
-  Result := Result + ' style="' + ACtx.TriggerWidthStyle + '"';
-  Result := Result + ' onchange="this.classList.toggle(''has-value'',!!this.value)"';
+  Result := Result + ' style="' + TimeFieldStyle(ACtx.TriggerWidthStyle, LFormats) + '"';
+  Result := Result + TimeFieldAttrs(LFormats);
   Result := Result + ' />';
 end;
 
 class function TKXEditorFactory.RenderDateTimeInput(const ACtx: TKXEditorContext): string;
 var
   LDateWidthStyle, LTimeWidthStyle: string;
+  LFormats: IKUserFormats;
 begin
-  // Date part è extra px for Firefox segment spacing
+  LFormats := TKWebSession.CurrentUserFormats;
+  // Date part: same width as the native field had (see RenderDateInput).
   if ACtx.TriggerWidthStyle <> '' then
     LDateWidthStyle := ACtx.TriggerWidthStyle.Replace(
       IntToStr(TRIGGER_PX) + 'px)',
       IntToStr(TRIGGER_PX + DATE_EXTRA_PX) + 'px)')
   else
     LDateWidthStyle := '';
-  Result := '<input type="date" class="' + ACtx.CssInputClass + ' kx-input-date';
-  if ACtx.Value <> '' then Result := Result + ' has-value';
-  Result := Result + '" ';
+  Result := '<input type="text" class="' + ACtx.CssInputClass + ' kx-input-date" ';
   Result := Result + 'id="' + ACtx.InputId + '-date" name="' + TNetEncoding.HTML.Encode(ACtx.InputName) + '__date"';
   if ACtx.IsReadOnly then Result := Result + ' disabled';
   // For a mandatory DateTime only the date part is required; an empty time part
@@ -305,23 +405,20 @@ begin
   if ACtx.IsRequired and not ACtx.IsReadOnly then Result := Result + ' required';
   if ACtx.ExtraAttrs <> '' then Result := Result + ' ' + ACtx.ExtraAttrs;
   Result := Result + ' value="' + TNetEncoding.HTML.Encode(ACtx.Value) + '"';
-  if LDateWidthStyle <> '' then
-    Result := Result + ' style="' + LDateWidthStyle + '"';
-  Result := Result + ' onchange="this.classList.toggle(''has-value'',!!this.value)"';
+  Result := Result + ' style="' + DateFieldStyle(LDateWidthStyle, LFormats) + '"';
+  Result := Result + DateFieldAttrs(LFormats);
   Result := Result + ' />';
 
-  // Time part
-  LTimeWidthStyle := 'width:calc(' + IntToStr(ACtx.EffWidth + SPACER_WIDTH + INPUT_EXTRA_CHS)
-    + 'ch + ' + IntToStr(TRIGGER_PX) + 'px)';
-  Result := Result + '<input type="time" class="' + ACtx.CssInputClass + ' kx-input-time';
-  if ACtx.TimeValue <> '' then Result := Result + ' has-value';
-  Result := Result + '" ';
+  // Time part: the width of a time in the session format (TimeFieldStyle),
+  // not the width of the date, which the field's Width is about.
+  LTimeWidthStyle := '';
+  Result := Result + '<input type="text" class="' + ACtx.CssInputClass + ' kx-input-time" ';
   Result := Result + 'id="' + ACtx.InputId + '-time" name="' + TNetEncoding.HTML.Encode(ACtx.InputName) + '__time"';
   if ACtx.IsReadOnly then Result := Result + ' disabled';
   if ACtx.ExtraAttrs <> '' then Result := Result + ' ' + ACtx.ExtraAttrs;
   Result := Result + ' value="' + TNetEncoding.HTML.Encode(ACtx.TimeValue) + '"';
-  Result := Result + ' style="' + LTimeWidthStyle + '"';
-  Result := Result + ' onchange="this.classList.toggle(''has-value'',!!this.value)"';
+  Result := Result + ' style="' + TimeFieldStyle(LTimeWidthStyle, LFormats) + '"';
+  Result := Result + TimeFieldAttrs(LFormats);
   Result := Result + ' />';
 end;
 

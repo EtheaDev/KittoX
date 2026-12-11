@@ -28,6 +28,13 @@
 .PARAMETER Target
     MSBuild target: Build, Clean, Rebuild (default: Build)
 
+.PARAMETER KittoxHome
+    KittoX root whose sources are compiled (default: the folder above this
+    script). The package projects have no search path of their own: they
+    find the sources through $(KITTOX_HOME) in the IDE Library Path, and
+    that IDE override may point to another copy. Passing it to MSBuild
+    makes the build compile this working copy.
+
 .EXAMPLE
     .\Build.ps1
     # Builds KittoXCore with Delphi 13, Win32, Debug
@@ -56,7 +63,9 @@ param(
     [string]$Project = "KittoXCore.dproj",
 
     [ValidateSet("Build", "Clean", "Rebuild")]
-    [string]$Target = "Build"
+    [string]$Target = "Build",
+
+    [string]$KittoxHome = (Split-Path $PSScriptRoot -Parent)
 )
 
 # --- Explorer pause: when started from Explorer the window stays open at the end, so the errors can be read ---
@@ -116,10 +125,11 @@ Write-Host " Platform: $Platform" -ForegroundColor White
 Write-Host " Config:   $Config" -ForegroundColor White
 Write-Host " Target:   $Target" -ForegroundColor White
 Write-Host " BDS Path: $bdsPath" -ForegroundColor White
+Write-Host " Sources:  $KittoxHome" -ForegroundColor White
 Write-Host "============================================" -ForegroundColor Cyan
 
 # Build the cmd command that sources rsvars.bat then runs MSBuild
-$msbuildArgs = "`"$projectPath`" /t:$Target /p:Config=$Config /p:Platform=$Platform /v:minimal /nologo"
+$msbuildArgs = "`"$projectPath`" /t:$Target /p:Config=$Config /p:Platform=$Platform /p:KITTOX_HOME=`"$KittoxHome`" /v:minimal /nologo"
 $cmd = "call `"$rsvars`" && msbuild $msbuildArgs"
 
 Write-Host ""

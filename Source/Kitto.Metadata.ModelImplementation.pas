@@ -168,6 +168,8 @@ uses
   EF.Localization,
   EF.Logger,
   Kitto.Config,
+  // For KInvalidateMetadataCaches: adding or removing a model field.
+  Kitto.Metadata,
   // For EKValidationError: a refusal the user can act on, not a failure.
   Kitto.Rules,
   KItto.SQL,
@@ -193,13 +195,16 @@ begin
   Assert(Assigned(AField), 'Assigned(AField)');
 
   GetFields.AddChild(AField);
+  KInvalidateMetadataCaches;
 end;
 
 procedure TKModelFieldHelper.DeleteField(const AField: TKModelField);
 begin
   Assert(Assigned(AField), 'Assigned(AField)');
 
+  KInvalidateMetadataCaches;
   GetFields.RemoveChild(AField);
+  KInvalidateMetadataCaches;
 end;
 
 procedure TKModelFieldHelper.SetFieldSpec(const ADataType: string;
@@ -266,6 +271,7 @@ begin
   Assert(Assigned(AField), 'Assigned(AField)');
 
   Result := GetFields.AddChild(AField) as TKModelField;
+  KInvalidateMetadataCaches;
 end;
 
 procedure TKDefaultModel.DeleteDetailReference(
@@ -280,7 +286,9 @@ procedure TKDefaultModel.DeleteField(const AField: TKModelField);
 begin
   Assert(Assigned(AField), 'Assigned(AField)');
 
+  KInvalidateMetadataCaches;
   GetFields.RemoveChild(AField);
+  KInvalidateMetadataCaches;
 end;
 
 function TKDefaultModel.LoadRecords(const AStore: TEFTree;

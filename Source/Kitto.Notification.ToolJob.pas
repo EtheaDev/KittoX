@@ -33,6 +33,7 @@ unit Kitto.Notification.ToolJob;
 interface
 
 uses
+  Kitto.Config.UserFormats,
   Kitto.Metadata.DataView,
   Kitto.Notification.Jobs;
 
@@ -74,8 +75,11 @@ type
     FViewName: string;
     FToolName: string;
     FStore: TKViewTableStore;
+    FUserFormats: IKUserFormats;
   public
-    /// <summary>Creates the job; ownership of AStore is transferred to the job.</summary>
+    /// <summary>Creates the job; ownership of AStore is transferred to the job.
+    /// Called on the request thread: the job keeps the formats of the session
+    /// that submits it, and produces its file in them.</summary>
     constructor Create(const AViewName, AToolName: string; const AStore: TKViewTableStore);
     destructor Destroy; override;
     procedure Execute(const AContext: TKXJobContext); override;
@@ -92,7 +96,8 @@ uses
   Kitto.Metadata.Views,
   Kitto.Html.Base,
   Kitto.Html.Controller,
-  Kitto.Html.Files;
+  Kitto.Html.Files,
+  Kitto.Web.Session;
 
 { TKXToolExecutor }
 
@@ -203,6 +208,8 @@ begin
   FViewName := AViewName;
   FToolName := AToolName;
   FStore := AStore; // ownership transferred to the job
+  // Immutable: safe to keep and to use on the worker thread.
+  FUserFormats := TKWebSession.CurrentUserFormats;
 end;
 
 destructor TKXToolJob.Destroy;
@@ -215,8 +222,15 @@ procedure TKXToolJob.Execute(const AContext: TKXJobContext);
 var
   LPath, LFile, LContentType: string;
 begin
-  TKXToolExecutor.RunToolWithStore(FViewName, FToolName, FStore,
-    AContext.ArtifactDir, LPath, LFile, LContentType);
+  // The worker thread has no session: give it the formats of the one that
+  // submitted the job (FlexCel export, PDF reports...), and take them back.
+  TKWebSession.SetThreadUserFormats(FUserFormats);
+  try
+    TKXToolExecutor.RunToolWithStore(FViewName, FToolName, FStore,
+      AContext.ArtifactDir, LPath, LFile, LContentType);
+  finally
+    TKWebSession.SetThreadUserFormats(nil);
+  end;
   if LPath = '' then
     raise EKError.Create(_('The tool did not produce any file.'));
   AContext.SetResultFile(LPath, LFile, LContentType);

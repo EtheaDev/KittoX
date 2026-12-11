@@ -293,12 +293,13 @@ begin
   try
     if AField.IsNull then
       Exit;
+    // Fixed exchange formats, shown in the session formats by the field.
     if AViewField.DataType is TEFDateDataType then
-      Result := FormatDateTime('yyyy-mm-dd', AField.AsDateTime)
+      Result := FormatDateTime('yyyy-mm-dd', AField.AsDateTime, TKConfig.JSFormatSettings)
     else if AViewField.DataType is TEFTimeDataType then
-      Result := FormatDateTime('hh:nn', AField.AsDateTime)
+      Result := FormatDateTime('hh:nn', AField.AsDateTime, TKConfig.JSFormatSettings)
     else if AViewField.DataType is TEFDateTimeDataType then
-      Result := FormatDateTime('yyyy-mm-dd', AField.AsDateTime)
+      Result := FormatDateTime('yyyy-mm-dd', AField.AsDateTime, TKConfig.JSFormatSettings)
     else if AViewField.DataType is TEFBooleanDataType then
       Result := IfThen(AField.AsBoolean, 'true', 'false')
     else
@@ -651,9 +652,9 @@ begin
         AViewField.Size,
         AViewField.IsPassword,
         AViewField.UseSpeedButtons,
-        TKConfig.Instance.UserFormatSettings.CurrencyDecimals,
-        TKConfig.Instance.UserFormatSettings.DecimalSeparator,
-        TKConfig.Instance.UserFormatSettings.CurrencyString,
+        TKWebSession.CurrentFormatSettings.CurrencyDecimals,
+        TKWebSession.CurrentFormatSettings.DecimalSeparator,
+        TKWebSession.CurrentFormatSettings.CurrencyString,
         LLines,
         AViewField.FindNode('HTMLEditor'),
         'kxForm',

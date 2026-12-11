@@ -106,7 +106,7 @@ type
 
     [YamlNode('Engine', 'indy', 'HTTP stack of a stand-alone application (ignored under IIS or Apache, which bring their own)')]
     [YamlEnumValue('indy', 'The stack KittoX has always used: works everywhere, needs no privileges')]
-    [YamlEnumValue('httpsys', 'The kernel-mode stack of Windows, the one IIS sits on: TLS bound with netsh from the certificate store, several processes sharing one port, requests queued while the application restarts. A URL other than localhost needs a reservation (netsh http add urlacl)')]
+    [YamlEnumValue('httpsys', 'The kernel-mode stack of Windows that IIS sits on: TLS bound with netsh from the certificate store, several processes sharing one port, requests queued while the application restarts. A URL other than localhost needs a reservation (netsh http add urlacl)')]
     property Engine: string read FEngine;
 
     [YamlNode('Port', '8080', 'HTTP server port')]

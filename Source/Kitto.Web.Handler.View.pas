@@ -216,7 +216,8 @@ uses
   Kitto.Html.TemplateDataPanel,
   Kitto.Html.Filters,
   Kitto.Web.Application,
-  Kitto.Web.Routing.Registry;
+  Kitto.Web.Routing.Registry,
+  Kitto.Config;
 
 /// <summary>
 ///  Records a failed save in the log. Without this the message reaches the
@@ -1282,8 +1283,12 @@ begin
     if Assigned(LRecord) and (LViewTable.DetailTableCount > 0) then
     begin
       LRecord.EnsureDetailStores;
+      // First level only: the detail grids and the transactional save work on
+      // the master's own detail stores. The details of each detail record are
+      // loaded when that record's form is opened (or on demand by
+      // FindDetailStoreByModelName), not for every row up front.
       if MatchText(LOperation, ['edit', 'view']) then
-        LRecord.LoadDetailStores;
+        LRecord.LoadDetailStores(False);
     end;
 
     // Register store in session for subsequent blob/save/detail requests
@@ -2512,7 +2517,11 @@ begin
           LFilterItemsNode, LFilterConnector,
           function(AIndex: Integer): string
           begin
-            Result := TKWebRequest.Current.GetField('f_' + IntToStr(AIndex));
+            Result := GetPostedFilterValue(AIndex,
+              function(AName: string): string
+              begin
+                Result := TKWebRequest.Current.GetField(AName);
+              end);
           end);
       end;
     end;
@@ -2786,12 +2795,13 @@ begin
         else if LVF.DataType is TEFNumericDataTypeBase then
           LJson.Append(LRF.GetAsJSONValue(False, False))
         else if LVF.DataType is TEFDateDataType then
-          // ISO format expected by <input type="date"> on the client.
-          LJson.Append(QuoteJSONValue(FormatDateTime('yyyy-mm-dd', LRF.AsDateTime)))
+          // ISO value, as the date field expects it (it shows it in the
+          // session format). Fixed formats: never the user's separators.
+          LJson.Append(QuoteJSONValue(FormatDateTime('yyyy-mm-dd', LRF.AsDateTime, TKConfig.JSFormatSettings)))
         else if LVF.DataType is TEFTimeDataType then
-          LJson.Append(QuoteJSONValue(FormatDateTime('hh:nn', LRF.AsDateTime)))
+          LJson.Append(QuoteJSONValue(FormatDateTime('hh:nn', LRF.AsDateTime, TKConfig.JSFormatSettings)))
         else if LVF.DataType is TEFDateTimeDataType then
-          LJson.Append(QuoteJSONValue(FormatDateTime('yyyy-mm-dd', LRF.AsDateTime)))
+          LJson.Append(QuoteJSONValue(FormatDateTime('yyyy-mm-dd', LRF.AsDateTime, TKConfig.JSFormatSettings)))
         else
           LJson.Append(QuoteJSONValue(LRF.AsString));
       end;

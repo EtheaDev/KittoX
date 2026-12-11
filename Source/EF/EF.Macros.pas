@@ -846,15 +846,15 @@ begin
   inherited InternalExpand(AString);
   LFormatSettings := GetFormatSettings;
   if AString.Contains('%DATE%') then
-    ExpandMacros(AString, '%DATE%', FormatDateTime(LFormatSettings.ShortDateFormat, Date));
+    ExpandMacros(AString, '%DATE%', FormatDateTime(LFormatSettings.ShortDateFormat, Date, LFormatSettings));
   if AString.Contains('%YESTERDAY%') then
-    ExpandMacros(AString, '%YESTERDAY%', FormatDateTime(LFormatSettings.ShortDateFormat, Date - 1));
+    ExpandMacros(AString, '%YESTERDAY%', FormatDateTime(LFormatSettings.ShortDateFormat, Date - 1, LFormatSettings));
   if AString.Contains('%TOMORROW%') then
-    ExpandMacros(AString, '%TOMORROW%', FormatDateTime(LFormatSettings.ShortDateFormat, Date + 1));
+    ExpandMacros(AString, '%TOMORROW%', FormatDateTime(LFormatSettings.ShortDateFormat, Date + 1, LFormatSettings));
   if AString.Contains('%TIME%') then
-    ExpandMacros(AString, '%TIME%', FormatDateTime(LFormatSettings.ShortTimeFormat, Now));
+    ExpandMacros(AString, '%TIME%', FormatDateTime(LFormatSettings.ShortTimeFormat, Now, LFormatSettings));
   if AString.Contains('%DATETIME%') then
-    ExpandMacros(AString, '%DATETIME%', FormatDateTime(LFormatSettings.ShortDateFormat, Now)+' '+ FormatDateTime(LFormatSettings.ShortTimeFormat, Now));
+    ExpandMacros(AString, '%DATETIME%', FormatDateTime(LFormatSettings.ShortDateFormat, Now, LFormatSettings)+' '+ FormatDateTime(LFormatSettings.ShortTimeFormat, Now, LFormatSettings));
   {$IFDEF MSWINDOWS}
   if AString.Contains('%PROCESS_ID%') then
     ExpandMacros(AString, '%PROCESS_ID%', IntToStr(GetCurrentProcessId));

@@ -786,6 +786,8 @@ begin
   finally
     TKWebSession.Current.UnlockAuthData;
   end;
+  // No user any more: back to the formats of the language and the defaults.
+  TKWebSession.Current.RefreshUserFormats;
 end;
 
 procedure TKAuthenticator.InternalAfterAuthenticate(
@@ -810,6 +812,8 @@ begin
   finally
     TKWebSession.Current.UnlockAuthData;
   end;
+  // The user record may carry format preferences (UserFormats/UserFields).
+  TKWebSession.Current.RefreshUserFormats;
 end;
 
 function TKAuthenticator.Authenticate(const AAuthData: TEFNode): Boolean;
