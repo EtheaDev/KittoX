@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione delle affiliazioni
 
 Maschera di Inserimento/Modifica/Visualizzazione delle  [affiliazioni](/admin_affiliations) della società sportiva.

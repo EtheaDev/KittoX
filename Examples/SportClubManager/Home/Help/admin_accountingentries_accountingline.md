@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Elenco delle righe contabili di un movimento contabile
 Lista delle righe del [movimento contabile](/admin_accountingentries) .
 

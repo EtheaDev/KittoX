@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione delle stagioni
 
 Maschera di Inserimento/Modifica/Visualizzazione delle [stagioni](/admin_seasons) sportive.

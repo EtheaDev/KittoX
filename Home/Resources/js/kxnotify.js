@@ -221,11 +221,22 @@
   }
 
   function poll() {
+    // Once the session is over every poll would get the same answer.
+    if (window.kxSessionEnded) { return; }
     fetch('kx/notifications', {
       headers: { 'X-KittoX': 'true' },
       credentials: 'same-origin'
     })
-      .then(function (r) { return r.ok ? r.text() : null; })
+      .then(function (r) {
+        // The poll is often the first to notice that the session has ended
+        // (an application left open overnight): tell the user now, instead of
+        // at the next click. kxShowSessionExpired shows the dialog once.
+        if (typeof kxIsSessionExpired === 'function' && kxIsSessionExpired(r)) {
+          r.text().then(kxShowSessionExpired);
+          return null;
+        }
+        return r.ok ? r.text() : null;
+      })
       .then(function (t) { if (t != null) { render(t); } })
       .catch(function () { /* ignore transient errors */ });
   }

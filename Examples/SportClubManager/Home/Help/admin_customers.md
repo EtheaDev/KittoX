@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Clienti
 
 Nel [menu amministratore](/administrator_menu), alla voce Contabilità è possibile gestire i clienti della società sportiva.

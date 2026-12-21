@@ -119,7 +119,7 @@ Write-Step 'Check'
 # No double quotes inside: Windows PowerShell 5.1 drops them when passing
 # arguments to a native program, and bash then gets a broken command line.
 & wsl.exe -d $Distro -- bash -c 'echo user: $(whoami); echo systemd: $(ps -p 1 -o comm=)'
-$sql = & wsl.exe -d $Distro -- bash -c "timeout 3 bash -c '</dev/tcp/127.0.0.1/1435' 2>/dev/null && echo reachable || echo NOT reachable"
-Write-Host "SQL Server 127.0.0.1:1435 from Linux: $sql"
+$sql = & wsl.exe -d $Distro -- bash -c "timeout 3 bash -c '</dev/tcp/127.0.0.1/1433' 2>/dev/null && echo reachable || echo NOT reachable"
+Write-Host "SQL Server 127.0.0.1:1433 from Linux: $sql"
 
 Write-Host "`nUbuntu is ready. Next: Tools\Linux\Import-LinuxSdk.ps1" -ForegroundColor Green

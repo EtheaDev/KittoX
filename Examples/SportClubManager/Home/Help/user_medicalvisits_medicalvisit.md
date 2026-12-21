@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Maschera di Modifica/Visualizzazione della Visita medica
 
 Maschera di visualizzazione dei dati del [appuntamento](/user_medicalvisits).

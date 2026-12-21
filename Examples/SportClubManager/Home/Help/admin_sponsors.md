@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Sponsor
 
 Nel [menu amministratore](/administrator_menu), alla voce Attività è possibile gestire gli sponsor della società sportiva.

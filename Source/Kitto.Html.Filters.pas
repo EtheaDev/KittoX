@@ -125,7 +125,8 @@ function GetPostedFilterValue(const AIndex: Integer;
 implementation
 
 uses
-  System.StrUtils;
+  System.StrUtils,
+  EF.SQL;
 
 function GetPostedFilterValue(const AIndex: Integer;
   const AGetField: TFunc<string, string>): string;
@@ -202,8 +203,10 @@ begin
       LValue := Copy(LValue, 1, 4) + Copy(LValue, 6, 2) + Copy(LValue, 9, 2) +
                 ' ' + Copy(LValue, 12, MaxInt);
 
-    // SQL injection prevention: escape single quotes
-    LEscapedValue := ReplaceStr(LValue, '''', '''''');
+    // The value is the user's: SQLReplaceUserValue lets it be a value and
+    // nothing else (quoted inside a literal, a number outside one, its '%'
+    // kept from the macros the statement still goes through).
+    LEscapedValue := LValue;
 
     if SameText(LFilterType, 'FreeSearch') or
        SameText(LFilterType, 'DynaList') or
@@ -213,7 +216,7 @@ begin
     begin
       LExpr := LNode.GetExpandedString('ExpressionTemplate');
       if LExpr <> '' then
-        LExpr := ReplaceText(LExpr, '{value}', LEscapedValue);
+        SQLReplaceUserValue(LExpr, '{value}', LEscapedValue);
     end
     else if SameText(LFilterType, 'List') then
     begin
@@ -229,7 +232,7 @@ begin
     begin
       LExpr := LNode.GetExpandedString('ExpressionTemplate');
       if LExpr <> '' then
-        LExpr := ReplaceText(LExpr, '{value}', LEscapedValue);
+        SQLReplaceUserValue(LExpr, '{value}', LEscapedValue);
     end
     else if SameText(LFilterType, 'BooleanSearch') then
     begin

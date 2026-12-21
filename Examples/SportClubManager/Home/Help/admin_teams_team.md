@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione delle squadre
 
 Maschera di Inserimento/Modifica/Visualizzazione delle [squadre](/admin_teams) della società sportiva e dei dettagli:

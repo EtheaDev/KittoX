@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione dei Documenti di un nominativo
 
 ![Mappa documenti](./images/mappadocumenti.jpg)

@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Elenco delle visite mediche di un nominativo
 Lista delle visite mediche di un nominativo.
 

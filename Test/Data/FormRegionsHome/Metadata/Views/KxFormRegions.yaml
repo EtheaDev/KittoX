@@ -1,0 +1,29 @@
+﻿# A form with a region on each side, as a registration form with a logo above
+# and the privacy policy below.
+Type: Data
+Controller: Form
+  Operation: Add
+  # Declared: the defaults would be read from the web application, absent in a test.
+  Width: 600
+  Height: 500
+  Layout: KxFormRegions_Form
+  BorderPanel:
+    NorthView:
+      Controller: HtmlPanel
+        Html: <p id="kx-test-north">Logo</p>
+    SouthView:
+      Controller: HtmlPanel
+        Title: Informativa di prova
+        Height: 200
+        Collapsible: True
+        Collapsed: False
+        Autoscroll: True
+        Html: <p id="kx-test-south">Testo della privacy</p>
+    WestView:
+      Controller: HtmlPanel
+        Html: <p id="kx-test-west">Ovest</p>
+    EastView:
+      Controller: HtmlPanel
+        Html: <p id="kx-test-east">Est</p>
+MainTable:
+  Model: KxFormRegions

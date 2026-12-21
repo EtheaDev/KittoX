@@ -94,6 +94,8 @@ type
     procedure RenderFileEditor(SB: TStringBuilder;
       AViewField: TKViewField; const AFieldName: string);
     function GetRecordKeyString: string;
+    // True for the operations that create a record: add and dup.
+    function IsInsertOperation: Boolean;
     function RenderReferenceSelect(AViewField: TKViewField): string;
     function RenderLargeReferenceEditor(AViewField: TKViewField;
       AInputName, AInputId: string; AIsReadOnly, AIsRequired: Boolean;
@@ -106,6 +108,10 @@ type
       AHeight: Integer): string;
     function RenderFormButtons: string;
     function RenderFormToolViews: string;
+    /// <summary>Wraps the form body in the regions declared under BorderPanel
+    /// (NorthView, SouthView, WestView, EastView), or returns it as it is when
+    /// there are none.</summary>
+    function RenderBorderRegions(const ABodyHtml: string): string;
     function RenderPopupDetailButtons(AViewTable: TKViewTable;
       AHeight: Integer): string;
     function GetFieldValue(AField: TKViewTableField;
@@ -174,6 +180,7 @@ type
 implementation
 
 uses
+  EF.SQL,
   Kitto.AccessControl,
   System.Classes,
   System.StrUtils,
@@ -181,6 +188,7 @@ uses
   System.Math,
   System.NetEncoding,
   Data.DB,
+  EF.Classes,
   EF.Types,
   EF.DB,
   EF.Localization,
@@ -190,8 +198,10 @@ uses
   Kitto.SQL,
   Kitto.Metadata.Models,
   Kitto.Html.Base,
+  Kitto.Html.BorderPanel,
   Kitto.Html.Editors,
   Kitto.Html.Tools,
+  Kitto.Html.Files,
   Kitto.Html.Utils,
   Kitto.Web.Session;
 
@@ -595,6 +605,11 @@ begin
   end;
 end;
 
+function TKXFormPanelController.IsInsertOperation: Boolean;
+begin
+  Result := SameText(FOperation, 'add') or SameText(FOperation, 'dup');
+end;
+
 function TKXFormPanelController.GetRecordKeyString: string;
 var
   I: Integer;
@@ -758,9 +773,9 @@ begin
   LPreviewW := AViewField.GetInteger('PreviewWindow/Width', 600);
   LPreviewH := AViewField.GetInteger('PreviewWindow/Height', 400);
   LIsReadOnly := FIsViewMode or AViewField.IsReadOnly
-    or (SameText(FOperation, 'add') and not AViewField.CanInsert)
-    or ((not SameText(FOperation, 'add')) and not AViewField.CanUpdate)
-    or not AViewField.IsAccessGranted(ACM_MODIFY);
+    or (IsInsertOperation and not AViewField.CanInsert)
+    or ((not IsInsertOperation) and not AViewField.CanUpdate)
+    or not AViewField.IsWriteGranted(IsInsertOperation);
   // Preview window title: field's form display label (same as Kitto1 AViewField.DisplayLabel_Form)
   LPreviewTitle := AViewField.DisplayLabel_Form;
   if LPreviewTitle = '' then
@@ -1146,7 +1161,7 @@ begin
           if LWhere <> '' then
             LWhere := LWhere + ' AND ';
           LWhere := LWhere + LRefModel.KeyFields[LKeyIndex].DBColumnNameOrExpression +
-            ' = ''' + ReplaceStr(LKeyParts[LKeyIndex], '''', '''''') + '''';
+            ' = ''' + SQLProtectUserText(ReplaceStr(LKeyParts[LKeyIndex], '''', '''''')) + '''';
         end;
         LDBQuery.CommandText :=
           'SELECT ' + LCaptionField.DBColumnNameOrExpression +
@@ -1316,9 +1331,9 @@ begin
   // TKViewField.CanEditField does).
   LIsLocked := AViewField.IsReadOnly
     or ((FFKFieldName <> '') and SameText(AViewField.FieldName, FFKFieldName))
-    or (SameText(FOperation, 'add') and not AViewField.CanInsert)
-    or ((not SameText(FOperation, 'add')) and not AViewField.CanUpdate)
-    or not AViewField.IsAccessGranted(ACM_MODIFY);
+    or (IsInsertOperation and not AViewField.CanInsert)
+    or ((not IsInsertOperation) and not AViewField.CanUpdate)
+    or not AViewField.IsWriteGranted(IsInsertOperation);
   LIsReadOnly := FIsViewMode or LIsLocked;
 
   // CharWidth calculation (aligned with ExtJS TKExtLayoutProcessor logic)
@@ -1671,6 +1686,9 @@ begin
       for I := 0 to AViewTable.DetailTableCount - 1 do
       begin
         LDetailTable := AViewTable.DetailTables[I];
+        // Not linked by the model: no tab (logged when the view was loaded).
+        if not LDetailTable.HasModelDetailReference then
+          Continue;
         LDetailViewName := LDetailTable.GetString('ViewName');
         if LDetailViewName <> '' then
         begin
@@ -1753,13 +1771,23 @@ end;
 function TKXFormPanelController.RenderBottomDetails(AViewTable: TKViewTable;
   AHeight: Integer): string;
 var
-  I: Integer;
+  I, LFirst: Integer;
   LDetailTable: TKViewTable;
   LDisplayLabel: string;
   SB: TStringBuilder;
 begin
   Result := '';
   if not Assigned(AViewTable) or (AViewTable.DetailTableCount = 0) then
+    Exit;
+  // The first detail the model links: the one shown and loaded at once.
+  LFirst := -1;
+  for I := 0 to AViewTable.DetailTableCount - 1 do
+    if AViewTable.DetailTables[I].HasModelDetailReference then
+    begin
+      LFirst := I;
+      Break;
+    end;
+  if LFirst < 0 then
     Exit;
 
   SB := TStringBuilder.Create;
@@ -1772,10 +1800,12 @@ begin
     for I := 0 to AViewTable.DetailTableCount - 1 do
     begin
       LDetailTable := AViewTable.DetailTables[I];
+      if not LDetailTable.HasModelDetailReference then
+        Continue;
       // Kitto1 used ViewTable.PluralDisplayLabel for detail tab titles
       LDisplayLabel := _(LDetailTable.PluralDisplayLabel);
       SB.Append('<button type="button" class="kx-form-tab');
-      if I = 0 then
+      if I = LFirst then
         SB.Append(' kx-form-tab-active');
       if AViewTable.DetailTableCount > 1 then
         SB.Append('" onclick="kxForm.switchBottomDetail(''').Append(FViewName).Append(''',')
@@ -1793,7 +1823,7 @@ begin
       SB.Append('<div class="kx-detail-bottom-panel" id="kx-detail-');
       SB.Append(FViewName).Append('-').Append(IntToStr(I)).Append('"');
       SB.Append(' style="height:').Append(IntToStr(AHeight)).Append('px');
-      if I > 0 then
+      if I <> LFirst then
         SB.Append(';display:none');
       SB.Append('">');
       SB.Append('</div>');
@@ -1805,7 +1835,8 @@ begin
     SB.Append('<script>');
     SB.Append('(function(){var f=document.getElementById("kx-form-').Append(FViewName).Append('");');
     SB.Append('if(f){var k=f.querySelector(''input[name="_key"]'');');
-    SB.Append('kxForm.loadDetailTab("').Append(FViewName).Append('",0,k?k.value:"");}');
+    SB.Append('kxForm.loadDetailTab("').Append(FViewName).Append('",').Append(IntToStr(LFirst))
+      .Append(',k?k.value:"");}');
     SB.Append('})();');
     SB.Append('</script>');
 
@@ -1866,6 +1897,9 @@ begin
       SB.Append(' data-view="').Append(FViewName).Append('"');
       SB.Append(' data-tool="').Append(TNetEncoding.HTML.Encode(LToolName)).Append('"');
       SB.Append(' data-key="').Append(TNetEncoding.HTML.Encode(GetRecordKeyString)).Append('"');
+      SB.Append(FileToolSkillAttr(LControllerType, LToolNode.GetString('HelpChatAction')));
+      // Offered to run_command too, as the tools of the list toolbar are.
+      SB.Append(CommandSkillAttr(LToolName, LToolNode.GetString('HelpChatAction')));
       if LToolConfirmMsg <> '' then
         SB.Append(' data-confirm="').Append(
           TNetEncoding.HTML.Encode(ReplaceStr(_(Trim(LToolConfirmMsg)), #13#10, ' '))).Append('"');
@@ -1924,6 +1958,8 @@ begin
     for I := 0 to AViewTable.DetailTableCount - 1 do
     begin
       LDetailTable := AViewTable.DetailTables[I];
+      if not LDetailTable.HasModelDetailReference then
+        Continue;
       // Kitto used ViewTable.PluralDisplayLabel for popup button text
       LDisplayLabel := _(LDetailTable.PluralDisplayLabel);
       SB.Append('<button type="button" class="kx-form-btn"');
@@ -2148,6 +2184,13 @@ begin
   Result := Result + '</div>';
 end;
 
+function TKXFormPanelController.RenderBorderRegions(const ABodyHtml: string): string;
+begin
+  // The regions of the form's own BorderPanel node: a registration form with
+  // the logo above and the privacy policy below.
+  Result := RenderFormBorderRegions(Config, View, ABodyHtml);
+end;
+
 function TKXFormPanelController.RenderContent: string;
 var
   LDataView: TKDataView;
@@ -2286,9 +2329,9 @@ begin
       if GetConfigBoolean('KeepOpenAfterOperation') then
         SB.Append('<input type="hidden" name="_keepopen" value="true" />');
       if LNeedsTabs then
-        SB.Append(LFormBodyHtml)
+        SB.Append(RenderBorderRegions(LFormBodyHtml))
       else
-        SB.Append('<div class="kx-form-body">').Append(LFormBodyHtml).Append('</div>');
+        SB.Append(RenderBorderRegions('<div class="kx-form-body">' + LFormBodyHtml + '</div>'));
       // Bottom details: rendered between form body and buttons
       if LBottomDetailsHtml <> '' then
         SB.Append(LBottomDetailsHtml);

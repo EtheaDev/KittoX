@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Riepilogo rate
 
 Nel [menu utente](/user_application), alla voce Pagamenti è possibile visualizzare il riepilogo delle rate del proprio nucleo familiare.

@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Causali contabili
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri Contabili è possibile gestire le causali contabili.

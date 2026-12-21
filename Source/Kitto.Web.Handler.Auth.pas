@@ -118,52 +118,107 @@ uses
   EF.Logger,
   EF.StrUtils,
   Kitto.Auth,
+  Kitto.Config,
   Kitto.Web.Application,
   Kitto.Web.Session,
   Kitto.Web.Request,
   Kitto.Web.Response,
   Kitto.Web.Routing.Registry;
 
-const
-  // Minimum interval between two accepted password-reset requests for the same
-  // (user, e-mail) pair. A reset overwrites the password and raises
-  // MUST_CHANGE_PASSWORD, so without this an anonymous caller who knows a valid
-  // pair could keep a user locked out, and flood them with e-mail, by asking
-  // again and again.
-  RESET_COOLDOWN_SECONDS = 60;
-
-var
-  // Single-instance throttle for the reset endpoint. Guarded by its own lock;
-  // pruned opportunistically so it cannot grow without bound.
-  FResetCooldown: TDictionary<string, TDateTime>;
-  FResetCooldownLock: TCriticalSection;
-
-// True if a reset for AKey was accepted less than RESET_COOLDOWN_SECONDS ago;
-// otherwise records now as the last accepted time and returns False.
-function ResetIsThrottled(const AKey: string): Boolean;
-var
-  LNow, LLast: TDateTime;
-  LPair: TPair<string, TDateTime>;
-  LStale: TArray<string>;
-  LK: string;
-begin
-  LNow := Now;
-  FResetCooldownLock.Enter;
-  try
-    LStale := [];
-    for LPair in FResetCooldown do
-      if SecondsBetween(LNow, LPair.Value) >= RESET_COOLDOWN_SECONDS then
-        LStale := LStale + [LPair.Key];
-    for LK in LStale do
-      FResetCooldown.Remove(LK);
-
-    Result := FResetCooldown.TryGetValue(AKey, LLast)
-      and (SecondsBetween(LNow, LLast) < RESET_COOLDOWN_SECONDS);
-    if not Result then
-      FResetCooldown.AddOrSetValue(AKey, LNow);
-  finally
-    FResetCooldownLock.Leave;
+type
+  // How often something happened for a key, in a window that starts at the
+  // first time and lasts WindowSeconds.
+  TKXAttempts = record
+    Count: Integer;
+    Start: TDateTime;
+    WindowSeconds: Integer;
   end;
+
+var
+  // Single-instance throttles of the login and of the password reset. Guarded
+  // by their own lock; pruned at every use, so they cannot grow without bound.
+  FAttempts: TDictionary<string, TKXAttempts>;
+  FAttemptsLock: TCriticalSection;
+
+const
+  // Password reset: a reset overwrites the password and raises
+  // MUST_CHANGE_PASSWORD, so an anonymous caller who could ask again and again
+  // would keep a user locked out and flood them with e-mail. One per (user,
+  // e-mail) and one per user a minute, ten per client address in ten minutes.
+  RESET_COOLDOWN_SECONDS = 60;
+  RESET_IP_MAX = 10;
+  RESET_IP_WINDOW_SECONDS = 600;
+  // Login: failures allowed per user from one address, and per address, in
+  // the window, before the next attempts are refused without being checked.
+  // Not per user alone: anyone could then keep a user out. Overridable in
+  // Config.yaml under Auth (MaxLoginFailures, MaxLoginFailuresPerAddress,
+  // LoginFailureWindowMinutes; 0 = no limit).
+  LOGIN_MAX_FAILURES = 5;
+  LOGIN_IP_MAX_FAILURES = 50;
+  LOGIN_WINDOW_MINUTES = 15;
+
+procedure PruneAttemptsLocked(const ANow: TDateTime);
+var
+  LPair: TPair<string, TKXAttempts>;
+  LStale: TArray<string>;
+  LKey: string;
+begin
+  LStale := [];
+  for LPair in FAttempts do
+    if SecondsBetween(ANow, LPair.Value.Start) >= LPair.Value.WindowSeconds then
+      LStale := LStale + [LPair.Key];
+  for LKey in LStale do
+    FAttempts.Remove(LKey);
+end;
+
+// True when AKey already counts AMax times in its window (AMax <= 0: never).
+function AttemptsExceeded(const AKey: string; const AMax: Integer): Boolean;
+var
+  LAttempts: TKXAttempts;
+begin
+  if AMax <= 0 then
+    Exit(False);
+  FAttemptsLock.Enter;
+  try
+    PruneAttemptsLocked(Now);
+    Result := FAttempts.TryGetValue(AKey, LAttempts) and (LAttempts.Count >= AMax);
+  finally
+    FAttemptsLock.Leave;
+  end;
+end;
+
+procedure CountAttempt(const AKey: string; const AWindowSeconds: Integer);
+var
+  LAttempts: TKXAttempts;
+begin
+  FAttemptsLock.Enter;
+  try
+    if not FAttempts.TryGetValue(AKey, LAttempts) then
+    begin
+      LAttempts.Count := 0;
+      LAttempts.Start := Now;
+      LAttempts.WindowSeconds := AWindowSeconds;
+    end;
+    Inc(LAttempts.Count);
+    FAttempts.AddOrSetValue(AKey, LAttempts);
+  finally
+    FAttemptsLock.Leave;
+  end;
+end;
+
+procedure ForgetAttempts(const AKey: string);
+begin
+  FAttemptsLock.Enter;
+  try
+    FAttempts.Remove(AKey);
+  finally
+    FAttemptsLock.Leave;
+  end;
+end;
+
+function ClientAddressKey: string;
+begin
+  Result := TKWebRequest.Current.RemoteAddr;
 end;
 
 const
@@ -260,6 +315,8 @@ var
   LApp: TKWebApplication;
   LAuthData: TEFNode;
   LLanguage, LDatabaseName: string;
+  LUserKey, LAddressKey: string;
+  LMaxFailures, LMaxPerAddress, LWindow: Integer;
 begin
   LApp := TKWebApplication.Current;
 
@@ -292,10 +349,31 @@ begin
   try
     LApp.Authenticator.DefineAuthData(LAuthData);
     BuildAuthData(LAuthData);
-    if LApp.Authenticator.Authenticate(LAuthData) then
-      AfterAuthenticateOK(LDatabaseName)
-    else
+    // Too many failures for this user from this address, or from this address
+    // at all: refused without checking, with the answer of a wrong password,
+    // so that guessing gets nowhere and nothing tells a locked name apart.
+    LMaxFailures := TKConfig.Instance.Config.GetInteger('Auth/MaxLoginFailures', LOGIN_MAX_FAILURES);
+    LMaxPerAddress := TKConfig.Instance.Config.GetInteger('Auth/MaxLoginFailuresPerAddress', LOGIN_IP_MAX_FAILURES);
+    LWindow := 60 * TKConfig.Instance.Config.GetInteger('Auth/LoginFailureWindowMinutes', LOGIN_WINDOW_MINUTES);
+    LUserKey := 'lu:' + LowerCase(Trim(TKWebRequest.Current.GetField('UserName'))) + '|' + ClientAddressKey;
+    LAddressKey := 'la:' + ClientAddressKey;
+    if AttemptsExceeded(LUserKey, LMaxFailures) or AttemptsExceeded(LAddressKey, LMaxPerAddress) then
+    begin
+      TEFLogger.Instance.LogFmt('Login refused without checking: too many failures for user %s from %s.',
+        [TKWebRequest.Current.GetField('UserName'), ClientAddressKey], TEFLogger.LOG_ALWAYS);
       AfterAuthenticateFail;
+    end
+    else if LApp.Authenticator.Authenticate(LAuthData) then
+    begin
+      ForgetAttempts(LUserKey);
+      AfterAuthenticateOK(LDatabaseName);
+    end
+    else
+    begin
+      CountAttempt(LUserKey, LWindow);
+      CountAttempt(LAddressKey, LWindow);
+      AfterAuthenticateFail;
+    end;
   finally
     LAuthData.Free;
   end;
@@ -326,12 +404,21 @@ begin
   try
     LParams.SetString('UserName', LUserName);
     LParams.SetString('EmailAddress', LEmailAddress);
-    if ResetIsThrottled(LKey) then
+    // One per (user, e-mail) and per user a minute, a few per address.
+    // The per-user count starts only after a reset that took place: counting
+    // the failed ones too let anyone who knows a user name keep the owner
+    // from resetting, by asking with a wrong e-mail once a minute.
+    if AttemptsExceeded('rp:' + LKey, 1) or
+       AttemptsExceeded('ru:' + LowerCase(Trim(LUserName)), 1) or
+       AttemptsExceeded('ri:' + ClientAddressKey, RESET_IP_MAX) then
       TEFLogger.Instance.LogFmt('Reset password throttled for user %s.',
         [LUserName], TEFLogger.LOG_MEDIUM)
     else
       try
+        CountAttempt('rp:' + LKey, RESET_COOLDOWN_SECONDS);
+        CountAttempt('ri:' + ClientAddressKey, RESET_IP_WINDOW_SECONDS);
         ResetPasswordEmail(LParams);
+        CountAttempt('ru:' + LowerCase(Trim(LUserName)), RESET_COOLDOWN_SECONDS);
       except
         on E: Exception do
           // Includes the "user name and e-mail not found" case: logged, never
@@ -524,13 +611,13 @@ begin
 end;
 
 initialization
-  FResetCooldownLock := TCriticalSection.Create;
-  FResetCooldown := TDictionary<string, TDateTime>.Create;
+  FAttemptsLock := TCriticalSection.Create;
+  FAttempts := TDictionary<string, TKXAttempts>.Create;
   TKXResourceRegistry.Instance.RegisterResource(TKXAuthHandlerBase);
 
 finalization
   TKXResourceRegistry.Instance.UnregisterResource(TKXAuthHandlerBase);
-  FreeAndNil(FResetCooldown);
-  FreeAndNil(FResetCooldownLock);
+  FreeAndNil(FAttempts);
+  FreeAndNil(FAttemptsLock);
 
 end.

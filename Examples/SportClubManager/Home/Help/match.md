@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Partite
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri gestionali è possibile gestire le partite.

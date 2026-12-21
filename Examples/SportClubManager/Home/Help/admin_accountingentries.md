@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Movimenti contabili
 
 Nel [menu amministratore](/administrator_menu), alla voce Contabilità è possibile gestire i movimenti contabili.

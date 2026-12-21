@@ -40,6 +40,16 @@ Controller: BorderPanel
         View: Dolls
         View: DollsCard
 
+  # The help chat docked on the right, always on view beside the workspace:
+  # F1 and the "?" of the views open it here instead of a floating window.
+  # Split lets the user widen it, Collapsible lets the chat fold it away.
+  EastView:
+    DisplayLabel: _(Help)
+    Controller: HelpChatPanel
+      Width: 360
+      Split: True
+      Collapsible: True
+
   NorthView:
     Controller: ToolBar
       TreeView: MainMenu

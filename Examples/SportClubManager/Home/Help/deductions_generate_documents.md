@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Detrazioni Fiscali - Genera documenti
 
 Dalla mappa elenco delle [detrazioni fiscali](/admin_taxdeductions), è possibile generare i documenti per le detrazioni fiscali per i genitori aventi diritto.

@@ -30,9 +30,9 @@ See [LICENSE](LICENSE) for the full text.
 - All `EF.*` foundation classes (database, YAML, trees, logging)
 - All `Kitto.Auth.*` authenticators (DB, DBCrypt, TextFile, Ini, OSDB, DBServer, LDAP, JWT)
 - All `Kitto.AccessControl.*` access controllers
-- All `Kitto.Tool.*` tools (Standard, Export, SQL, ADO, Indy, XSL, FOP, FlexCel, DebenuQuickPDF);
-  the FlexCel and Debenu wrappers are Apache 2.0, but the libraries they drive are commercial
-  products licensed separately by their vendors
+- All `Kitto.Tool.*` tools (Standard, Export, SQL, ADO, Indy, XSL, FOP, FlexCel, PDFium);
+  the FlexCel wrapper is Apache 2.0, but the library it drives is a commercial
+  product licensed separately by its vendor
 - Web server infrastructure: standalone hosts on Indy (default) or HTTP.sys (Windows), run as
   desktop GUI, Windows service or console application, including Linux64; ISAPI DLL and Apache
   module through WebBroker

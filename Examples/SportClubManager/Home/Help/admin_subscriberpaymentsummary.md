@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Situazione
 Nel [menu amministratore](/administrator_menu), alla voce Gestione Iscrizione è possibile visualizzare la situzione del pagamento dell'iscrizione.
 

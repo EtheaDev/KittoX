@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Elenco degli addetti di una squadra
 Lista degli addetti di una [squadra](/admin_teams_team).
 

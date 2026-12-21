@@ -104,7 +104,8 @@ type
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils,
+  Kitto.Html.BorderPanel;
 
 { TKXFormController }
 
@@ -164,6 +165,9 @@ var
 begin
   LToolbar := RenderFormToolbar;
   LBody := '<div class="kx-form-body">' + RenderFormBody + '</div>';
+  // Regions declared under BorderPanel (a logo above, a note below), as in
+  // a Form view: drawn inside the form, around the body, above the buttons.
+  LBody := RenderFormBorderRegions(Config, View, LBody);
   LButtons := RenderFormButtons;
   if LButtons <> '' then
     LButtons := '<div class="kx-form-toolbar">' + LButtons + '</div>';

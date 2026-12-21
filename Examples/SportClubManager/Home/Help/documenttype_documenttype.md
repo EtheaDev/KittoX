@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione dei tipi documenti
 
 Maschera di Inserimento/Modifica/Visualizzazione dei [tipi documenti](/documenttype).

@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Detrazioni
 
 Nel [menu amministratore](/administrator_menu), alla voce Gestione Anagrafica è possibile gestire delle detrazioni fiscali spettanti ai genitori degli iscritti.

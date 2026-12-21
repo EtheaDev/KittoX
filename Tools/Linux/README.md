@@ -53,7 +53,7 @@ Test\build_linux.cmd                solo compilazione
 Lo stesso `.dpr` standalone di Windows (quello con `Kitto.Vcl.Start`): fuori da
 Windows parte senza interfaccia, come servizio o da terminale, e si ferma con
 SIGTERM/SIGINT (`systemctl stop`, Ctrl+C). Nella `UseKitto.pas` le unit solo
-Windows (ADO, driver DBExpress, `Kitto.Tool.ADO`, `Kitto.Tool.DebenuQuickPDF`) vanno
+Windows (ADO, driver DBExpress, `Kitto.Tool.ADO`, `Kitto.Tool.PDFium`) vanno
 racchiuse in `{$IFDEF MSWINDOWS}`, come in HelloKitto.
 
 ```

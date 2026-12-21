@@ -403,6 +403,11 @@ procedure TKMainForm.FormCreate(Sender: TObject);
 var
   LDefaultConfig: string;
 begin
+  // The window takes the executable's icon (MAINICON), so each application
+  // shows its own in the title bar and taskbar instead of the Kitto one
+  // stored in the form.
+  if not Application.Icon.Empty then
+    Icon.Assign(Application.Icon);
   //Bold Title label
   AppTitleLabel.Font.Style := AppTitleLabel.Font.Style + [fsBold];
   //Read command line param -config

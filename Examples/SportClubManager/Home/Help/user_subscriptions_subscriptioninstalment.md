@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Elenco Rate dell'iscrizione
 
 Lista delle rate di un [iscrizione](/user_subscriptions).

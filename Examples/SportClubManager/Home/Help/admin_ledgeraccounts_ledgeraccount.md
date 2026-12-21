@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione di un conto contabile
 
 Maschera di Inserimento/Modifica/Visualizzazione di un [conto contabile](/admin_ledgeraccounts).

@@ -44,7 +44,7 @@
         <GenDll>true</GenDll>
         <GenPackage>true</GenPackage>
         <VerInfo_Locale>1033</VerInfo_Locale>
-        <VerInfo_Keys>CompanyName=Ethea S.r.l.;FileDescription=KittoX Core Packages;FileVersion=4.4.0.0;InternalName=KittoXCore;LegalCopyright=Copyright (c) Ethea S.r.l.;LegalTrademarks=;OriginalFilename=;ProductName=KittoCore;ProductVersion=4.0;Comments=</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=Ethea S.r.l.;FileDescription=KittoX Core Packages;FileVersion=4.5.0.0;InternalName=KittoXCore;LegalCopyright=Copyright (c) Ethea S.r.l.;LegalTrademarks=;OriginalFilename=;ProductName=KittoCore;ProductVersion=4.0;Comments=</VerInfo_Keys>
         <DCC_Description>KittoX Core Run-Time Package</DCC_Description>
         <DCC_OutputNeverBuildDcps>true</DCC_OutputNeverBuildDcps>
         <RuntimeOnlyPackage>true</RuntimeOnlyPackage>
@@ -54,7 +54,7 @@
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
         <VerInfo_MajorVer>4</VerInfo_MajorVer>
         <VerInfo_Release>0</VerInfo_Release>
-        <VerInfo_MinorVer>4</VerInfo_MinorVer>
+        <VerInfo_MinorVer>5</VerInfo_MinorVer>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Base_Win32)'!=''">
         <BT_BuildType>Debug</BT_BuildType>
@@ -180,6 +180,7 @@
         <DCCReference Include="..\..\Source\Kitto.Html.TemplateDataPanel.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Html.TemplateEngine.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Html.ThemeSwitcher.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Html.HelpChatPanel.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Html.LanguageSwitcher.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Html.ToolBar.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Html.Tools.pas"/>
@@ -214,15 +215,19 @@
         <DCCReference Include="..\..\Source\Kitto.Web.Handler.SetLang.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Chat.Provider.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Chat.Runner.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Chat.History.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Chat.DocSearch.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Chat.Provider.Claude.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Web.Server.HttpSys.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Web.HttpSys.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Web.HttpSysApi.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Chat.Provider.OpenAI.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Chat.Provider.Gemini.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Chat.Stream.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Chat.Prompt.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Chat.Attachments.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Chat.Screen.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Chat.Prefill.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Web.Handler.Chat.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Types.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Web.Application.pas"/>

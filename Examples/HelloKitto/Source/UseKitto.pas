@@ -39,8 +39,8 @@ uses
   // target a local DB (SQLite/InterBase) — remove the client/server driver uses
   // accordingly. (ADO/dbGo and the SQLite/InterBase drivers are in Professional.)
   // ---------------------------------------------------------------------------
-  // Windows only: ADO, the DBExpress drivers, Excel via ACE OLEDB and Debenu
-  // Quick PDF do not exist on Linux. FireDAC covers the same databases there.
+  // Windows only: ADO, the DBExpress drivers, Excel via ACE OLEDB and the PDFium
+  // wrapper (Winapi.Windows) do not exist on Linux. FireDAC covers the same databases there.
   {$IFDEF MSWINDOWS}
   //ADO Support
   , EF.DB.ADO
@@ -80,8 +80,8 @@ uses
   {$IFDEF MSWINDOWS}
   //For Excel/Import export via ADO: requires Microsoft.ACE.OLEDB.12.0 installed
   , Kitto.Tool.ADO
-  //Debenu Quick PDF Engine + Tool: requires Debenu Quick PDF (only 32bit)
-  , Kitto.Tool.DebenuQuickPDF
+  //PDF merge (MergePDFTool) with PDFium: requires pdfium.dll in the Home
+  , Kitto.Tool.PDFium
   {$ENDIF}
 
   // Optional feature subsystems (opt-in, gated by Config.yaml; NOT part of
@@ -91,6 +91,8 @@ uses
   , Kitto.Web.Handler.Chat
   //, Kitto.Chat.DocSearch          // provider 'docsearch' (offline docs search)
   , Kitto.Chat.Provider.Claude    // provider 'claude' (Anthropic AI, streaming)
+  , Kitto.Chat.Provider.OpenAI    // provider 'openai' (OpenAI and compatible services)
+  , Kitto.Chat.Provider.Gemini    // provider 'gemini' (Google Gemini, streaming)
   //ReportBuilder engine + 'ReportBuilderTool' controller: requires ReportBuilder
   //, Kitto.ReportBuilder
   //, Kitto.Ext.FOPTools //For FOP Engine

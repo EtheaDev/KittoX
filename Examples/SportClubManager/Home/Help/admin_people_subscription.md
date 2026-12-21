@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Elenco delle iscrizioni di un nominativo
 
 Sulla toolbar è possibile effettuare le operazioni di:

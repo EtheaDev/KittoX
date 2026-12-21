@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione degli impianti sportivi
 
 Maschera di Inserimento/Modifica/Visualizzazione degli [impianti sportivi](/sportsfacility).

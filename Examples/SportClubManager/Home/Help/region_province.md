@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Elenco delle province di una regione
 Lista delle province della [regione](/region).
 

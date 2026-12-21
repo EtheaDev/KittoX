@@ -1,0 +1,14 @@
+﻿# The reset-password dialog with a logo above and a note below, and its
+# user-name label renamed (a tax code or a user name).
+Controller: ResetPassword
+  BorderPanel:
+    NorthView:
+      Controller: HtmlPanel
+        Html: <p id="kx-test-rp-north">Logo</p>
+    SouthView:
+      Controller: HtmlPanel
+        Html: <p id="kx-test-rp-south">Nota</p>
+  FormPanel:
+    UserName: Codice fiscale o nome utente
+    EmailAddress: Indirizzo e-mail registrato
+    LabelWidth: 180

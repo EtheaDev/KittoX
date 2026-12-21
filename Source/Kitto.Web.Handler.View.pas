@@ -96,6 +96,22 @@ type
     /// </summary>
     function CombineWithViewFilter(const AView: TKView;
       const AFilter: string): string;
+
+    /// <summary>
+    ///  Answers a request that needs the form's session store when the store is
+    ///  no longer there: a dialog telling the user to close the form and open
+    ///  it again, with status 410.
+    /// </summary>
+    /// <remarks>
+    ///  The store lives in the session, and the session can end while the user
+    ///  is still signed in: it expires after Engine/Session/TimeOut minutes of
+    ///  inactivity, the JWT token lasts longer, and the next request gets a new
+    ///  session rehydrated from the token -- authenticated, with no form open.
+    ///  The handlers simply returned there, writing nothing, and the engine
+    ///  answered with its own default body, "200 OK": a save that looked like
+    ///  it had gone through, or that text printed on the page.
+    /// </remarks>
+    procedure RenderFormStoreLost(const AViewName: string);
   public
     /// Apply EditRecordRules on the session record (ViewMode -> EditMode).
     [TKXPath('/enter-edit')] [TKXPOST]
@@ -190,6 +206,7 @@ uses
   EF.Logger,
   EF.Sys,
   EF.StrUtils,
+  EF.SQL,
   EF.JSON,
   EF.Localization,
   Kitto.Rules,
@@ -216,8 +233,46 @@ uses
   Kitto.Html.TemplateDataPanel,
   Kitto.Html.Filters,
   Kitto.Web.Application,
+  Kitto.Chat.Prefill,
   Kitto.Web.Routing.Registry,
   Kitto.Config;
+
+/// <summary>
+///  AText as the body of a single-quoted JavaScript string: backslash, quotes
+///  and line ends escaped, and the characters that would end the string's
+///  container (a <c>script</c> element, an attribute) written as escapes. A
+///  value of the request goes through here before it is written into script;
+///  inside an attribute the result is then HTML-encoded as well.
+/// </summary>
+function JsStringBody(const AText: string): string;
+var
+  LChar: Char;
+  LBuilder: TStringBuilder;
+begin
+  LBuilder := TStringBuilder.Create(Length(AText) + 8);
+  try
+    for LChar in AText do
+      case LChar of
+        '\': LBuilder.Append('\\');
+        '''': LBuilder.Append('\x27');
+        '"': LBuilder.Append('\x22');
+        '<': LBuilder.Append('\x3C');
+        '>': LBuilder.Append('\x3E');
+        #13: LBuilder.Append('\r');
+        #10: LBuilder.Append('\n');
+        #$2028: LBuilder.Append('\u2028');
+        #$2029: LBuilder.Append('\u2029');
+      else
+        if LChar < ' ' then
+          LBuilder.Append(' ')
+        else
+          LBuilder.Append(LChar);
+      end;
+    Result := LBuilder.ToString;
+  finally
+    LBuilder.Free;
+  end;
+end;
 
 /// <summary>
 ///  Records a failed save in the log. Without this the message reaches the
@@ -231,6 +286,9 @@ uses
 /// </summary>
 procedure LogSaveError(const AException: Exception);
 begin
+  // Whatever the save stored on disk goes, and the old files stay: the
+  // record still names them (TKWebApplication.SettlePendingFiles).
+  TKWebApplication.SettlePendingFiles(False);
   TEFLogger.Instance.LogFmt('Save failed: %s: %s',
     [AException.ClassName, AException.Message], TEFLogger.LOG_ALWAYS);
 end;
@@ -264,6 +322,158 @@ begin
     Result := Result + TNetEncoding.URL.Encode(LField.AliasedName) + '=' +
       TNetEncoding.URL.Encode(LRecordField.AsString);
   end;
+end;
+
+/// <summary>
+///  Puts ARecord in AState through the public transitions (the state field
+///  itself is private to the store).
+/// </summary>
+procedure SetRecordState(const ARecord: TKRecord; const AState: TKRecordState);
+begin
+  case AState of
+    rsNew: ARecord.MarkAsNew;
+    rsDirty:
+    begin
+      ARecord.MarkAsClean;
+      ARecord.MarkAsModified;
+    end;
+    rsDeleted: ARecord.MarkAsDeleted;
+  else
+    ARecord.MarkAsClean;
+  end;
+end;
+
+/// <summary>
+///  The detail store of ARecord that corresponds to ASource: the one at the
+///  same position if it is on the same model, else the first on that model.
+///  The two records may come from different views (the master view's detail
+///  table and the detail view), whose detail tables need not be in the same
+///  order.
+/// </summary>
+function FindMatchingDetailStore(const ARecord: TKViewTableRecord;
+  const AIndex: Integer; const AModelName: string): TKViewTableStore;
+var
+  I: Integer;
+begin
+  if (AIndex < ARecord.DetailStoreCount) and
+    SameText(ARecord.DetailStores[AIndex].ViewTable.ModelName, AModelName) then
+    Exit(ARecord.DetailStores[AIndex]);
+  for I := 0 to ARecord.DetailStoreCount - 1 do
+    if SameText(ARecord.DetailStores[I].ViewTable.ModelName, AModelName) then
+      Exit(ARecord.DetailStores[I]);
+  Result := nil;
+end;
+
+/// <summary>
+///  Copies the detail rows of ASource into ADest, at every depth, with their
+///  state (new, modified, deleted, clean): ADest's detail stores end up holding
+///  what ASource's hold. ADest's stores must be empty.
+/// </summary>
+/// <remarks>
+///  Values are copied field by field into fields that ADest's own stores
+///  create. Assign would clone the fields together with their header field,
+///  which belongs to the SOURCE store: once that store is freed (a detail
+///  form that is closed) the copied fields would point into freed memory.
+/// </remarks>
+procedure CopyDetailRows(const ASource, ADest: TKViewTableRecord);
+var
+  I: Integer;
+  LDestStore, LSourceStore: TKViewTableStore;
+begin
+  if ASource.DetailStoreCount = 0 then
+    Exit;
+  ADest.EnsureDetailStores;
+  for I := 0 to ADest.DetailStoreCount - 1 do
+  begin
+    LDestStore := ADest.DetailStores[I];
+    LSourceStore := FindMatchingDetailStore(ASource, I, LDestStore.ViewTable.ModelName);
+    if not Assigned(LSourceStore) then
+      Continue;
+    Assert(LDestStore.RecordCount = 0,
+      Format('CopyDetailRows: store %s of the destination is not empty (%d rows)',
+        [LDestStore.ViewTable.ModelName, LDestStore.RecordCount]));
+    LDestStore.DoWithChangeNotificationsDisabled(
+      procedure
+      var
+        R, K: Integer;
+        LSourceRecord, LDestRecord: TKViewTableRecord;
+        LSourceField: TKViewTableField;
+      begin
+        for R := 0 to LSourceStore.RecordCount - 1 do
+        begin
+          LSourceRecord := LSourceStore.Records[R];
+          LDestRecord := LDestStore.Records.AppendAndInitialize;
+          for K := 0 to LDestRecord.FieldCount - 1 do
+          begin
+            LSourceField := LSourceRecord.FindField(LDestRecord.Fields[K].FieldName);
+            if Assigned(LSourceField) then
+              LDestRecord.Fields[K].AssignValue(LSourceField);
+          end;
+          SetRecordState(LDestRecord, LSourceRecord.State);
+          CopyDetailRows(LSourceRecord, LDestRecord);
+        end;
+      end);
+    LDestStore.IsLoaded := LSourceStore.IsLoaded;
+  end;
+end;
+
+/// <summary>
+///  Makes sure the detail stores of ARecord - a row of a master's detail
+///  store, about to be opened in its own form - hold its detail rows: read
+///  from the database the first time, as they are in memory afterwards. A row
+///  that is not in the database yet has nothing to read.
+/// </summary>
+procedure EnsureDetailRowsLoaded(const ARecord: TKViewTableRecord);
+var
+  I: Integer;
+  LStore: TKViewTableStore;
+begin
+  ARecord.EnsureDetailStores;
+  for I := 0 to ARecord.DetailStoreCount - 1 do
+  begin
+    LStore := ARecord.DetailStores[I];
+    if LStore.IsLoaded then
+      Continue;
+    if (ARecord.State = rsNew) or not LStore.ViewTable.HasModelDetailReference then
+      LStore.IsLoaded := True
+    else if LStore.RecordCount = 0 then
+      LStore.Load
+    else
+      // Rows put there by something that did not read the database first (a
+      // rule): reading now would throw them away, so they are taken as they are.
+      LStore.IsLoaded := True;
+  end;
+end;
+
+/// <summary>
+///  Takes the detail stores away from ARecord, which is left with none, and
+///  hands them to the caller (who owns them from then on).
+/// </summary>
+function DetachDetailStores(const ARecord: TKViewTableRecord): TObjectList<TKStore>;
+var
+  LList: TObjectList<TKStore>;
+begin
+  Result := TObjectList<TKStore>.Create(True);
+  if ARecord.DetailStoreCount = 0 then
+    Exit;
+  LList := ARecord.GetDetailStoreList;
+  while LList.Count > 0 do
+    Result.Add(LList.Extract(LList[0]));
+end;
+
+/// <summary>
+///  Frees the detail stores ARecord has now and gives it back AStores (taken by
+///  DetachDetailStores), which ARecord owns again.
+/// </summary>
+procedure ReattachDetailStores(const ARecord: TKViewTableRecord;
+  const AStores: TObjectList<TKStore>);
+var
+  LList: TObjectList<TKStore>;
+begin
+  LList := ARecord.GetDetailStoreList;
+  LList.Clear;
+  while AStores.Count > 0 do
+    LList.Add(AStores.Extract(AStores[0]));
 end;
 
 { TKXViewHandlerBase }
@@ -358,6 +568,15 @@ begin
     Result := '(' + LViewFilter + ')'
   else
     Result := '(' + Result + ') and (' + LViewFilter + ')';
+end;
+
+procedure TKXViewHandlerBase.RenderFormStoreLost(const AViewName: string);
+begin
+  TEFLogger.Instance.LogFmt('Form session store not found for view %s (session renewed?)',
+    [AViewName], TEFLogger.LOG_DETAILED);
+  TKWebApplication.Current.RenderErrorDialog(
+    _('This form is no longer open on the server, because the session has expired. Close it and open it again.'),
+    False, 410);
 end;
 
 procedure TKXViewHandlerBase.HandleEnterEdit(const AViewName: string);
@@ -794,7 +1013,7 @@ begin
         if LKeyFilter <> '' then
           LKeyFilter := LKeyFilter + ' and ';
         LKeyFilter := LKeyFilter + LViewField.QualifiedDBNameOrExpression +
-          ' = ''' + ReplaceStr(LFieldValue, '''', '''''') + '''';
+          ' = ''' + SQLProtectUserText(ReplaceStr(LFieldValue, '''', '''''')) + '''';
       end;
     end;
   end;
@@ -1064,6 +1283,7 @@ begin
 
   // Create store and load record
   LStore := LViewTable.CreateStore;
+  LPendingRecord := nil;
   try
     LRecord := nil;
     if SameText(LOperation, 'edit') or SameText(LOperation, 'view') or
@@ -1105,7 +1325,7 @@ begin
             if LKeyFilter <> '' then
               LKeyFilter := LKeyFilter + ' and ';
             LKeyFilter := LKeyFilter + LViewField.QualifiedDBNameOrExpression +
-              ' = ''' + ReplaceStr(LFieldValue, '''', '''''') + '''';
+              ' = ''' + SQLProtectUserText(ReplaceStr(LFieldValue, '''', '''''')) + '''';
           end;
         end;
       end;
@@ -1209,6 +1429,12 @@ begin
           end;
         end;
       end;
+
+      // Values prepared by the help assistant (new_record): written after the
+      // defaults and the rules, field by field, only where the user could type.
+      // Nothing is saved: the user reads the form and saves it.
+      KXChatApplyPrefill(LRecord, LViewTable,
+        TKWebRequest.Current.GetQueryField('prefill'));
     end;
 
     // Detail-grid form context: wire this store to the master record held in
@@ -1283,12 +1509,28 @@ begin
     if Assigned(LRecord) and (LViewTable.DetailTableCount > 0) then
     begin
       LRecord.EnsureDetailStores;
+      if Assigned(LPendingRecord) and MatchText(LOperation, ['edit', 'view']) then
+      begin
+        // A row of a master's detail store, opened in its own form (a project
+        // opened from its customer). The form works on a copy, so that Cancel
+        // can throw it away; its detail rows are copied too, from the row the
+        // master will save - not read from the database, which would show the
+        // phases as they were and lose what was changed and confirmed before.
+        // Confirming the form copies them back (HandleDetailSave), and the
+        // master's Save All writes them, at any depth.
+        EnsureDetailRowsLoaded(LPendingRecord);
+        CopyDetailRows(LPendingRecord, LRecord);
+      end
       // First level only: the detail grids and the transactional save work on
       // the master's own detail stores. The details of each detail record are
       // loaded when that record's form is opened (or on demand by
       // FindDetailStoreByModelName), not for every row up front.
-      if MatchText(LOperation, ['edit', 'view']) then
-        LRecord.LoadDetailStores(False);
+      else if MatchText(LOperation, ['edit', 'view']) then
+        LRecord.LoadDetailStores(False)
+      else
+        // A new record has no rows to read: its stores are complete as they are.
+        for I := 0 to LRecord.DetailStoreCount - 1 do
+          LRecord.DetailStores[I].IsLoaded := True;
     end;
 
     // Register store in session for subsequent blob/save/detail requests
@@ -1319,7 +1561,10 @@ begin
 
   LStore := TKWebSession.Current.FindStore(AViewName);
   if not Assigned(LStore) then
+  begin
+    RenderFormStoreLost(AViewName);
     Exit;
+  end;
 
   LView := LApp.FindViewOrSetNotFound(AViewName);
   if not Assigned(LView) then Exit;
@@ -1472,7 +1717,7 @@ begin
                 if LKeyFilter <> '' then
                   LKeyFilter := LKeyFilter + ' and ';
                 LKeyFilter := LKeyFilter + LViewField.QualifiedDBNameOrExpression +
-                  ' = ''' + ReplaceStr(LFieldValue, '''', '''''') + '''';
+                  ' = ''' + SQLProtectUserText(ReplaceStr(LFieldValue, '''', '''''')) + '''';
               end;
             end;
           end;
@@ -1783,7 +2028,7 @@ var
   LDetailDataView: TKDataView;
   LDetailViewTable: TKViewTable;
   LStore: TKViewTableStore;
-  LKeyStr: string;
+  LKeyStr, LKeyJs: string;
   LFilterExpr: string;
   LDetailRef: TKModelDetailReference;
   LRefField: TKModelField;
@@ -1817,7 +2062,13 @@ begin
     Exit;
 
   LDetailTable := LViewTable.DetailTables[AIndex];
+  // Not linked by the model (logged when the view was loaded): no rows.
+  if not LDetailTable.HasModelDetailReference then
+    Exit;
   LKeyStr := TKWebRequest.Current.GetQueryField('key');
+  // The key comes from the request and goes into the onclick of the toolbar
+  // buttons: there it is the body of a JavaScript string inside an attribute.
+  LKeyJs := TNetEncoding.HTML.Encode(JsStringBody(LKeyStr));
 
   // Get ViewName from detail table config; auto-build a View if not specified
   LDetailViewName := LDetailTable.GetString('ViewName');
@@ -1921,7 +2172,7 @@ begin
             LFilterExpr := LFilterExpr +
               LDetailViewTable.Model.DBTableName + '.' +
               LRefSubFields[LKeyIndex].DBColumnName + ' = ''' +
-              ReplaceStr(LFieldValue, '''', '''''') + '''';
+              SQLProtectUserText(ReplaceStr(LFieldValue, '''', '''''')) + '''';
             Inc(LPairedCount);
           end;
         end;
@@ -1973,7 +2224,11 @@ begin
   // Build detail toolbar with CRUD buttons.
   // Uses kxForm.openDetailForm / deleteDetailRecord which track detail context
   // for post-save refresh of the correct detail tab.
-  LToolbar := '<div class="kx-list-toolbar" id="kx-list-toolbar-' + LViewAlias + '">';
+  // data-kx-title names the grid for the help chat, which has no tab to read
+  // it from; data-kx-cmd offers each button to its skills (HelpChatAction on
+  // Controller/<Action> of the detail table, as for the main table).
+  LToolbar := '<div class="kx-list-toolbar" id="kx-list-toolbar-' + LViewAlias + '"' +
+    ' data-kx-title="' + TNetEncoding.HTML.Encode(_(LDetailViewTable.PluralDisplayLabel)) + '">';
   // openDetailForm(detailView, op, aliasView, tabIndex, masterView, masterKey, fkField)
   if not LPreventAdding then
   begin
@@ -1982,9 +2237,10 @@ begin
       LFKFieldName := LRefField.FieldName;
     LToolbar := LToolbar +
       '<button type="button" class="kx-toolbar-btn" title="' + TNetEncoding.HTML.Encode(Format(_('Add %s'), [LDisplayLabel])) + '"' +
+      CommandSkillAttr('Add', LDetailTable.GetString('Controller/Add/HelpChatAction')) +
       ' onclick="kxForm.openDetailForm(''' + LDetailViewName + ''',''add'',''' +
       LViewAlias + ''',' + IntToStr(AIndex) + ',''' +
-      AViewName + ''',''' + LKeyStr + ''',''' +
+      AViewName + ''',''' + LKeyJs + ''',''' +
       LFKFieldName + ''')">' +
       GetIconHTML('new_record') + '</button>';
   end;
@@ -1992,17 +2248,19 @@ begin
     LToolbar := LToolbar +
       '<button type="button" class="kx-toolbar-btn kx-requires-selection" disabled' +
       ' title="' + TNetEncoding.HTML.Encode(Format(_('Edit %s'), [LDisplayLabel])) + '"' +
+      CommandSkillAttr('Edit', LDetailTable.GetString('Controller/Edit/HelpChatAction')) +
       ' onclick="kxForm.openDetailForm(''' + LDetailViewName + ''',''edit'',''' +
       LViewAlias + ''',' + IntToStr(AIndex) + ',''' +
-      AViewName + ''',''' + LKeyStr + ''','''')">' +
+      AViewName + ''',''' + LKeyJs + ''','''')">' +
       GetIconHTML('edit_record') + '</button>';
   if not LPreventDeleting then
     LToolbar := LToolbar +
       '<button type="button" class="kx-toolbar-btn kx-requires-selection" disabled' +
       ' title="' + TNetEncoding.HTML.Encode(Format(_('Delete %s'), [LDisplayLabel])) + '"' +
+      CommandSkillAttr('Delete', LDetailTable.GetString('Controller/Delete/HelpChatAction')) +
       ' onclick="kxForm.deleteDetailRecord(''' + LDetailViewName + ''',''' +
       LViewAlias + ''',' + IntToStr(AIndex) + ',''' +
-      AViewName + ''',''' + LKeyStr + ''',''' +
+      AViewName + ''',''' + LKeyJs + ''',''' +
       ReplaceStr(_('Confirm'), '''', '\''') + ''',''' +
       ReplaceStr(Format(_('Selected %s will be deleted. Are you sure?'), [LDisplayLabel]), '''', '\''') + ''',''' +
       ReplaceStr(_('Yes'), '''', '\''') + ''',''' +
@@ -2164,13 +2422,69 @@ var
   LHtml: string;
   I: Integer;
   LDefaults: TEFNode;
+  LDetailFormView: string;
+  LFormStore: TKViewTableStore;
+  LOldDetailStores: TObjectList<TKStore>;
+  LIsAdd: Boolean;
+  LPreviousValues: TKRecord;
+  LPreviousState: TKRecordState;
+
+  /// <summary>
+  ///  The store of the detail form being confirmed, if it was opened from
+  ///  this master: it may hold detail rows of its own (the phases of a
+  ///  project opened from its customer).
+  /// </summary>
+  function FindDetailFormStore: TKViewTableStore;
+  begin
+    Result := nil;
+    if (LDetailFormView = '') or SameText(LDetailFormView, AViewName) then
+      Exit;
+    Result := TKWebSession.Current.FindStore(LDetailFormView);
+    if Assigned(Result) and ((Result.MasterRecord <> LMasterRecord) or
+      (Result.RecordCount = 0)) then
+      Result := nil;
+  end;
+
+  /// <summary>
+  ///  Gives LRecord the detail rows of the detail form, as the user left them,
+  ///  in place of its own (kept aside in case the save is refused).
+  /// </summary>
+  procedure TakeDetailRowsFromForm;
+  var
+    S, R: Integer;
+    LStoreOfRecord: TKViewTableStore;
+  begin
+    if not Assigned(LFormStore) or (LFormStore.Records[0].DetailStoreCount = 0) then
+      Exit;
+    LOldDetailStores := DetachDetailStores(LRecord);
+    CopyDetailRows(LFormStore.Records[0], LRecord);
+    // A new row points at the copy's key, which for a new record need not be
+    // this one's (each took its own default): make it point here.
+    for S := 0 to LRecord.DetailStoreCount - 1 do
+    begin
+      LStoreOfRecord := LRecord.DetailStores[S];
+      LStoreOfRecord.MasterRecord := LRecord;
+      for R := 0 to LStoreOfRecord.RecordCount - 1 do
+        if LStoreOfRecord.Records[R].State = rsNew then
+          LStoreOfRecord.Records[R].SetDetailFieldValues(LRecord);
+    end;
+  end;
+
 begin
   LApp := TKWebApplication.Current;
+  LOldDetailStores := nil;
+  LFormStore := nil;
+  LIsAdd := False;
+  LPreviousValues := nil;
+  LPreviousState := rsClean;
 
   // Find master store in session
   LSessionStore := TKWebSession.Current.FindStore(AViewName);
   if not Assigned(LSessionStore) or (LSessionStore.RecordCount = 0) then
+  begin
+    RenderFormStoreLost(AViewName);
     Exit;
+  end;
   LMasterRecord := LSessionStore.Records[0];
   if LMasterRecord.DetailStoreCount <= AIndex then
     Exit;
@@ -2185,6 +2499,7 @@ begin
   LViewTable := LDataView.MainTable;
   if not Assigned(LViewTable) or (AIndex >= LViewTable.DetailTableCount) then Exit;
   LDetailTable := LViewTable.DetailTables[AIndex];
+  if not LDetailTable.HasModelDetailReference then Exit;
 
   // Get the detail view's ViewTable for field metadata
   LDetailViewName := LDetailTable.GetString('ViewName');
@@ -2200,10 +2515,13 @@ begin
   if LOperation = '' then
     LOperation := 'add';
 
+  LDetailFormView := TKWebRequest.Current.GetField('_detailView');
+
   LRecord := nil;
   try
     if SameText(LOperation, 'add') then
     begin
+      LIsAdd := True;
       // Wire master-detail link before appending: AppendAndInitialize calls
       // SetDetailFieldValues (Kitto.Metadata.DataView.pas:3088) when
       // MasterRecord is set, propagating the master key onto the new detail
@@ -2262,6 +2580,14 @@ begin
       if not Assigned(LRecord) then
         raise Exception.Create(_('Detail record not found.'));
 
+      // Kept so that a refused save leaves the row as it was. Not with
+      // LRecord.Backup: ApplyBeforeRules takes its own backup in the same
+      // place, after the post, and would overwrite this one. A record, not a
+      // node, for the reason given in TKRecord.Backup.
+      LPreviousState := LRecord.State;
+      LPreviousValues := TKRecord.Create;
+      LPreviousValues.Assign(LRecord);
+
       // Update fields from POST data
       LApp.PopulateRecordFromPost(LRecord, LDetailViewTable, False);
       LRecord.MarkAsModified;
@@ -2279,6 +2605,12 @@ begin
     // TKViewTableRecord.EnsureTemporaryKey).
     if Assigned(LRecord) then
       LRecord.EnsureTemporaryKey;
+
+    // The detail rows of the detail form, after the key (the new ones point at
+    // it) and before the rules, which may read them (a total of the phases).
+    LFormStore := FindDetailFormStore;
+    if Assigned(LRecord) then
+      TakeDetailRowsFromForm;
 
     // Apply each field's AfterFieldChange rules on the freshly-populated
     // record, so computed fields get set (e.g. Descrizione via CalcDescrizione).
@@ -2310,18 +2642,54 @@ begin
     if Assigned(LRecord) then
       LRecord.ApplyBeforeRules;
 
+    // Accepted: the detail rows that were set aside are not needed any more,
+    // nor is the detail form's store, which the client does not close after a
+    // confirm (it used to stay in the session until it expired).
+    FreeAndNil(LOldDetailStores);
+    FreeAndNil(LPreviousValues);
+    if Assigned(LFormStore) then
+    begin
+      LFormStore := nil;
+      TKWebSession.Current.UnregisterStore(LDetailFormView);
+    end;
+
     // Success: close detail form and reload detail tab
-    var LDetailViewParam := TKWebRequest.Current.GetField('_detailView');
+    var LDetailViewParam := LDetailFormView;
     if LDetailViewParam = '' then
       LDetailViewParam := LDetailViewName;
     var LMasterKey := TKWebRequest.Current.GetField('_masterKey');
+    // Both come from the request: each is the body of a JavaScript string.
     LHtml := '<script>kxForm.onDetailSaveSuccess(''' +
-      LDetailViewParam + ''',''' + AViewName + ''',' +
-      IntToStr(AIndex) + ',''' + LMasterKey + ''');</script>';
+      JsStringBody(LDetailViewParam) + ''',''' + AViewName + ''',' +
+      IntToStr(AIndex) + ',''' + JsStringBody(LMasterKey) + ''');</script>';
     TKXWebResponse.Current.SendFragment(LHtml);
   except
     on E: Exception do
     begin
+      // A refused row does not stay in the store: the grid is not reloaded on
+      // an error, so it would not show, would come back at the next accepted
+      // row and would be saved with the master.
+      if Assigned(LRecord) then
+      begin
+        if LIsAdd then
+        begin
+          // Records owns its children: this frees LRecord and its details.
+          LDetailStore.RemoveRecord(LRecord);
+          LRecord := nil;
+        end
+        else
+        begin
+          if Assigned(LOldDetailStores) then
+            ReattachDetailStores(LRecord, LOldDetailStores);
+          if Assigned(LPreviousValues) then
+          begin
+            LRecord.Assign(LPreviousValues);
+            SetRecordState(LRecord, LPreviousState);
+          end;
+        end;
+      end;
+      FreeAndNil(LOldDetailStores);
+      FreeAndNil(LPreviousValues);
       LogSaveError(E);
       LHtml :=
         '<div class="kx-msgbox-overlay" onclick="this.remove()">' +
@@ -2368,7 +2736,10 @@ begin
   // Find master store in session
   LSessionStore := TKWebSession.Current.FindStore(AViewName);
   if not Assigned(LSessionStore) or (LSessionStore.RecordCount = 0) then
+  begin
+    RenderFormStoreLost(AViewName);
     Exit;
+  end;
   LMasterRecord := LSessionStore.Records[0];
   if LMasterRecord.DetailStoreCount <= AIndex then
     Exit;
@@ -2497,11 +2868,26 @@ begin
           if LKeyFilter <> '' then
             LKeyFilter := LKeyFilter + ' and ';
           LKeyFilter := LKeyFilter + LViewField.QualifiedDBNameOrExpression +
-            ' = ''' + ReplaceStr(LFieldValue, '''', '''''') + '''';
+            ' = ''' + SQLProtectUserText(ReplaceStr(LFieldValue, '''', '''''')) + '''';
         end;
       end;
     end;
+    // A key that names no key field would leave the filter empty, and the
+    // tool would run on every record of the view.
+    // A wrong request from the client, not a server failure: 400.
+    if LKeyFilter = '' then
+    begin
+      LApp.RenderErrorDialog(_('Invalid record key.'), False, 400);
+      Exit;
+    end;
     LLoadFilter := LKeyFilter;
+  end
+  else if LToolNode.GetBoolean('Controller/RequireSelection', True) then
+  begin
+    // The tool works on the selected record: without one it must not get the
+    // first record of the view (or all of them) in its place.
+    LApp.RenderErrorDialog(_('Missing record key.'), False, 400);
+    Exit;
   end
   else
   begin
@@ -2590,6 +2976,18 @@ begin
 
   LFiles := TKWebRequest.Current.Files;
   if LFiles.Count = 0 then Exit;
+  // The field's MaxUploadSize and AcceptedWildcards, checked here and not
+  // only in the browser.
+  if not LViewField.CanUpdate and not LViewField.CanInsert or LViewField.IsReadOnly then
+    Exit;
+  LJson := KXCheckUploadedFile(LViewField, LFiles[0].FileName, LFiles[0].Stream.Size);
+  if LJson <> '' then
+  begin
+    LJson := '{"ok":false,"error":"' + JSONEscape(LJson) + '"}';
+    TKWebResponse.Current.ReplaceContentStream(TStringStream.Create(LJson, TEncoding.UTF8));
+    TKWebResponse.Current.ContentType := 'application/json; charset=utf-8';
+    Exit;
+  end;
 
   // Per-session temp directory (isolated by session ID, cleaned up by age)
   LTempDir := TPath.Combine(TPath.Combine(TPath.GetTempPath, 'kxupload'),
@@ -2964,7 +3362,7 @@ begin
           if LKeyFilter <> '' then
             LKeyFilter := LKeyFilter + ' and ';
           LKeyFilter := LKeyFilter + LViewField.QualifiedDBNameOrExpression +
-            ' = ''' + ReplaceStr(LFieldValue, '''', '''''') + '''';
+            ' = ''' + SQLProtectUserText(ReplaceStr(LFieldValue, '''', '''''')) + '''';
         end;
       end;
     end;

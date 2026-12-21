@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Elenco delle partite del campionato
 Lista delle partite del [campionato](/championship).
 

@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione di un membro del consiglio della società sportiva
 
 Maschera di Inserimento/Modifica/Visualizzazione di un membro del [consiglio](/admin_board) della società sportiva.

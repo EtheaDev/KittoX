@@ -48,6 +48,7 @@
         <SanitizedProjectName>KittoXTests</SanitizedProjectName>
         <VerInfo_Locale>1033</VerInfo_Locale>
         <VerInfo_Keys>CompanyName=Ethea S.r.l.;FileDescription=KittoX Test Suite;FileVersion=4.1.0.0;InternalName=KittoXTests;LegalCopyright=Copyright (c) Ethea S.r.l.;ProductName=KittoX;ProductVersion=4.1</VerInfo_Keys>
+        <PostBuildEvent><![CDATA[call "$(MSBuildProjectDirectory)\..\..\..\Tools\CopyRedist.cmd" "$(Platform)" "$(DCC_ExeOutput)" "$(MSBuildProjectDirectory)" PDFium]]></PostBuildEvent>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Cfg_1)'!=''">
         <DCC_Define>DEBUG;$(DCC_Define)</DCC_Define>
@@ -100,10 +101,15 @@
         <DCCReference Include="..\..\Source\Kitto.ChatStoreTests.pas"/>
         <DCCReference Include="..\..\Source\Kitto.ChatSearchTests.pas"/>
         <DCCReference Include="..\..\Source\Kitto.ChatPromptTests.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.ChatScreenTests.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.ChatHistoryTests.pas"/>
         <DCCReference Include="..\..\Source\Kitto.ChatAttachmentTests.pas"/>
         <DCCReference Include="..\..\Source\Kitto.HttpSysTests.pas"/>
         <DCCReference Include="..\..\Source\Kitto.VendoredPatchTests.pas"/>
         <DCCReference Include="..\..\Source\Kitto.BcryptTests.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.PDFiumTests.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.InsertCommandTests.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.FormRegionsTests.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

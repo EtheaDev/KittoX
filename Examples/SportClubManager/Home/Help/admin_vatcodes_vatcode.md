@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione di un codice IVA
 
 Maschera di Inserimento/Modifica/Visualizzazione di un [codice IVA](/admin_vatcodes).

@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione pagamento
 Nella maschera di inserimento/modifica/visualizzazione dei pagamenti è possibile visualizzare e inserire/modificare anche il dettaglio del pagamento.
 

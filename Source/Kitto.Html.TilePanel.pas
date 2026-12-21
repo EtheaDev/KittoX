@@ -357,6 +357,7 @@ begin
     and not MatchText(AView.GetString('Controller'), ['Wizard']) then
   begin
     ASB.Append(' role="button" tabindex="0"')
+      .Append(MenuSkillAttr(AView.ControllerType, LViewName, AView.GetString('HelpChatAction')))
       .Append(' data-view="').Append(LViewName)
       .Append('" data-label="').Append(LDisplayLabel)
       .Append('" data-tab-label="').Append(LTabLabel)
@@ -366,6 +367,7 @@ begin
   begin
     // Modal, Wizard, non-DataView: always append to body as overlay
     ASB.Append(' role="button" tabindex="0"')
+      .Append(MenuSkillAttr(AView.ControllerType, LViewName, AView.GetString('HelpChatAction')))
       .Append(' ').Append(GetMenuActionVerb(AView.ControllerType, LViewName))
       .Append(' hx-target="body" hx-swap="beforeend"');
   end;

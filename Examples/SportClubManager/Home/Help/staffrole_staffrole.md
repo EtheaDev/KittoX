@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione dei tipi ruoli/mansioni
 
 Maschera di Inserimento/Modifica/Visualizzazione dei [tipi ruoli/mansioni](/staffrole).

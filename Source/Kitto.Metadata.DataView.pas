@@ -169,6 +169,12 @@ type
     function IsAccessGranted(const AMode: string): Boolean; override;
     /// <summary>The access-control resource URI identifying this field.</summary>
     function GetResourceURI: string; override;
+    /// <summary>
+    ///  True if the access controller lets the user write the field: in an
+    ///  insert ADD is enough (a role that may add records but not change them
+    ///  fills in the new ones), MODIFY also counts; in an update MODIFY.
+    /// </summary>
+    function IsWriteGranted(const AInsertOperation: Boolean): Boolean;
     /// <summary>True if the field is editable in the given operation (insert vs update), per ACL and Can* flags.</summary>
     function CanEditField(const AInsertOperation: Boolean): Boolean;
     /// <summary>The view table this field belongs to.</summary>
@@ -527,6 +533,7 @@ type
   strict private
     FMasterRecord: TKViewTableRecord;
     FViewTable: TKViewTable;
+    FIsLoaded: Boolean;
     // Field name -> database column name, as worked out by
     // TKViewTableRecord.TranslateFieldName. It depends on the view table only,
     // so it is the same for every record of the store.
@@ -548,6 +555,13 @@ type
     property MasterRecord: TKViewTableRecord read FMasterRecord write FMasterRecord;
     /// <summary>The view table this store holds data for.</summary>
     property ViewTable: TKViewTable read FViewTable;
+    /// <summary>
+    ///  True once the store holds the rows it stands for: loaded from the
+    ///  database, or copied from a store that was. A detail store that was only
+    ///  created (TKViewTableRecord.EnsureDetailStores) is empty because nobody
+    ///  read it, not because there is nothing to read.
+    /// </summary>
+    property IsLoaded: Boolean read FIsLoaded write FIsLoaded;
     /// <summary>The store header (view-aware fields).</summary>
     property Header: TKViewTableHeader read GetHeader;
     /// <summary>The records (typed as TKViewTableRecords).</summary>
@@ -880,6 +894,9 @@ type
     ///  master record field values.
     /// </summary>
     procedure ExpandExpression(var AExpression: string); override;
+    /// <summary>As <see cref="ExpandExpression" />, for SQL: see
+    /// <c>TKRecord.ExpandSQLExpression</c>.</summary>
+    procedure ExpandSQLExpression(var AExpression: string); override;
   end;
 
   /// <summary>The collection of records of a view-table store (typed).</summary>
@@ -1566,6 +1583,15 @@ type
     /// <remarks>Check IsDetail before calling this method, if you want to
     /// avoid exceptions.</remarks>
     property ModelDetailReference: TKModelDetailReference read GetModelDetailReference;
+    /// <summary>
+    ///  False for a detail table whose master model declares no
+    ///  <c>DetailReferences</c> entry for it (nor the one named by
+    ///  <c>DetailReference</c>): a mistake of the metadata, logged when the view
+    ///  is loaded. Such a table has no tab, no grid and loads nothing, instead
+    ///  of making the whole form fail on <see cref="ModelDetailReference" />.
+    ///  True for a table that is not a detail.
+    /// </summary>
+    function HasModelDetailReference: Boolean;
 
     [YamlNode('DisplayLabel', '', 'Label shown for this table', True)]
     property DisplayLabel: string read GetDisplayLabel;
@@ -1830,11 +1856,13 @@ uses
   System.IOUtils,
   System.Math,
   EF.Localization,
+  EF.Logger,
   EF.DB,
   EF.StrUtils,
   EF.VariantUtils,
   EF.Macros,
   EF.JSON,
+  EF.SQL,
   Kitto.SQL,
   Kitto.Types,
   Kitto.Config,
@@ -1928,7 +1956,15 @@ procedure TKDataView.InternalAfterLoad;
       Touch(LFields[I].Rules);
 
     for I := 0 to AViewTable.DetailTableCount - 1 do
-      PrepareViewTable(AViewTable.DetailTables[I]);
+      if AViewTable.DetailTables[I].HasModelDetailReference then
+        PrepareViewTable(AViewTable.DetailTables[I])
+      else
+        // Said once, here, with what to write; the table is then left out.
+        TEFLogger.Instance.LogFmt('View %s: the detail table %s is left out: the model %s ' +
+          'declares no DetailReferences entry to the model %s. Add it under DetailReferences ' +
+          'of %s (or name an existing one with DetailReference in the view).',
+          [PersistentName, AViewTable.DetailTables[I].Name, AViewTable.ModelName,
+           AViewTable.DetailTables[I].ModelName, AViewTable.ModelName], TEFLogger.LOG_ALWAYS);
   end;
 
 begin
@@ -2195,6 +2231,15 @@ begin
   if not Assigned(Result) then
     raise EKError.CreateFmt('Couldn''t find detail reference from %s to %s.',
       [MasterTable.ModelName, ModelName]);
+end;
+
+function TKViewTable.HasModelDetailReference: Boolean;
+begin
+  if not Assigned(MasterTable) then
+    Exit(True);
+  Result := Assigned(MasterTable.Model.FindDetailReferenceByModel(Model)) or
+    ((ModelDetailReferenceName <> '') and
+     Assigned(MasterTable.Model.FindDetailReference(ModelDetailReferenceName)));
 end;
 
 function TKViewTable.GetModelDetailReferenceName: string;
@@ -2858,6 +2903,11 @@ begin
   Result := LResult;
 end;
 
+function TKViewField.IsWriteGranted(const AInsertOperation: Boolean): Boolean;
+begin
+  Result := (AInsertOperation and IsAccessGranted(ACM_ADD)) or IsAccessGranted(ACM_MODIFY);
+end;
+
 function TKViewField.CanEditField(const AInsertOperation: Boolean): Boolean;
 var
   LReadOnly: Boolean;
@@ -2873,7 +2923,7 @@ var
 begin
   LReadOnly :=
     IsReadOnly
-    or not IsAccessGranted(ACM_MODIFY)
+    or not IsWriteGranted(AInsertOperation)
     or not CanEdit
     or Table.IsReadOnly
     or (Model <> Table.Model);
@@ -3256,6 +3306,37 @@ function TKViewField.GetDataType: TEFDataType;
 var
   LDataTypeName: string;
   LGeneration: Integer;
+  LDerivedModelField: TKModelField;
+
+  // The field of the referenced model that a <reference>.<field> view field -
+  // such as those AutoAddFields declares - stands for, or nil. Resolved
+  // without raising: this only decides a data type.
+  function FindDerivedModelField: TKModelField;
+  var
+    LNameParts: TArray<string>;
+    LModels: TKModels;
+    LModel: TKModel;
+    LReferenceField: TKModelField;
+  begin
+    Result := nil;
+    LNameParts := Name.Split(['.']);
+    if Length(LNameParts) <> 2 then
+      Exit;
+    if not Assigned(Table) or not Assigned(Table.View) or
+       not Assigned(Table.View.Catalog) or (Table.ModelName = '') then
+      Exit;
+    LModels := Table.View.Catalog.Models;
+    LModel := LModels.FindModel(Table.ModelName);
+    if not Assigned(LModel) then
+      Exit;
+    LReferenceField := LModel.FindField(LNameParts[0]);
+    if not Assigned(LReferenceField) or not LReferenceField.IsReference then
+      Exit;
+    LModel := LModels.FindModel(LReferenceField.ReferencedModelName);
+    if Assigned(LModel) then
+      Result := LModel.FindField(LNameParts[1]);
+  end;
+
 begin
   LGeneration := KMetadataCacheGeneration;
   if FCachedDataTypeGeneration = LGeneration then
@@ -3266,7 +3347,23 @@ begin
   else if HasModelField then
     Result := ModelField.DataType
   else
-    Result := TEFDataTypeFactory.Instance.GetDataType('String');
+  begin
+    // HasModelField looks the bare field name up in the table's own model, so
+    // it is False for a field derived from a reference whose name the table's
+    // model does not happen to have as well (ProcessTaskRef.StartDateTime
+    // aliased SchedulingDate, say). Such a field took the String fallback
+    // below whatever its type, while one whose name the table's model does
+    // have got the referenced field's type through the branch above (ModelField
+    // resolves through Model, which is the referenced model): take that type
+    // in both cases. A derived reference keeps the String fallback.
+    LDerivedModelField := nil;
+    if Expression = '' then
+      LDerivedModelField := FindDerivedModelField;
+    if Assigned(LDerivedModelField) and not LDerivedModelField.IsReference then
+      Result := LDerivedModelField.DataType
+    else
+      Result := TEFDataTypeFactory.Instance.GetDataType('String');
+  end;
   if KMetadataCacheGeneration = LGeneration then
   begin
     FCachedDataType := Result;
@@ -3936,6 +4033,7 @@ begin
       // Records loaded from DB are clean (not new) — needed for correct
       // state tracking in detail delete (rsNew vs rsClean → rsDeleted).
       Records.MarkAsClean;
+      FIsLoaded := True;
       Result := RecordCount;
     end
     else
@@ -3964,6 +4062,7 @@ begin
         end);
       // Records loaded from DB are clean (not new).
       Records.MarkAsClean;
+      FIsLoaded := True;
     end;
   finally
     FreeAndNil(LDBQuery);
@@ -4133,6 +4232,11 @@ begin
     if not LViewField.HasModelField or LViewField.IsReadOnly
       or LViewField.ModelField.IsGenerated or LViewField.IsBlob or LViewField.IsPicture
       or (LViewField.DataType is TKFileReferenceDataType) then
+      Continue;
+    // Derived from a reference (AutoAddFields): a field of another model, not
+    // stored in this table. Its required-ness belongs to the reference, which
+    // is checked on its key columns below, not to the referenced model's Id.
+    if LViewField.Model <> ViewTable.Model then
       Continue;
     // Not in the record: the user may not read it, so the form did not show it.
     LField := FindField(LViewField.AliasedName);
@@ -4374,6 +4478,10 @@ begin
   EnsureDetailStores;
   for I := 0 to DetailStoreCount - 1 do
   begin
+    // A detail table the metadata does not link (HasModelDetailReference):
+    // its store stays empty, so the positions of the others do not move.
+    if not DetailStores[I].ViewTable.HasModelDetailReference then
+      Continue;
     DetailStores[I].Load;
     if ARecursive then
       for LRecordIndex := 0 to DetailStores[I].RecordCount - 1 do
@@ -4831,6 +4939,22 @@ begin
     begin
       LField := Store.MasterRecord.Fields[I];
       ReplaceAllCaseSensitive(AExpression, Format('{MasterRecord.%s}',[LField.FieldName]), LField.AsString);
+    end;
+  end;
+end;
+
+procedure TKViewTableRecord.ExpandSQLExpression(var AExpression: string);
+var
+  I: Integer;
+  LField: TKViewTableField;
+begin
+  inherited ExpandSQLExpression(AExpression);
+  if Assigned(Store) and Assigned(Store.MasterRecord) then
+  begin
+    for I := 0 to Store.MasterRecord.FieldCount - 1 do
+    begin
+      LField := Store.MasterRecord.Fields[I];
+      SQLReplaceUserValue(AExpression, Format('{MasterRecord.%s}', [LField.FieldName]), LField.AsString);
     end;
   end;
 end;

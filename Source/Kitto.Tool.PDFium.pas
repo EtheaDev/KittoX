@@ -15,10 +15,10 @@
 -------------------------------------------------------------------------------}
 
 /// <summary>
-///  PDF merge tool controller using Debenu Quick PDF Library for KittoX.
+///  PDF merge tool controller (MergePDFTool) using PDFium for KittoX.
 ///  Replaces Kitto.Ext.DebenuQuickPDFTools.
 /// </summary>
-unit Kitto.Tool.DebenuQuickPDF;
+unit Kitto.Tool.PDFium;
 
 interface
 
@@ -27,8 +27,7 @@ uses
   System.Classes,
   System.UITypes,
   Data.DB,
-  DebenuPDFLibraryLite1114_TLB,
-  Kitto.DebenuQuickPDF,
+  Kitto.PDFium,
   EF.Tree,
   EF.YAML.Attributes,
   Kitto.Html.Files,

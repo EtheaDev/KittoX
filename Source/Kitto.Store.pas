@@ -254,6 +254,16 @@ type
     procedure ExpandExpression(var AExpression: string); virtual;
 
     /// <summary>
+    ///  As <see cref="ExpandExpression" />, for a piece of SQL (a filter):
+    ///  the values come from the browser, so each one goes in as a value and
+    ///  nothing else - quoted and with its '%' kept from the macros inside a
+    ///  string literal, only a number outside one (see
+    ///  <c>EF.SQL.SQLReplaceUserValue</c>). Call
+    ///  <c>EF.SQL.SQLRestoreUserText</c> on the statement after its macros.
+    /// </summary>
+    procedure ExpandSQLExpression(var AExpression: string); virtual;
+
+    /// <summary>
     ///  Marks the record as new. An insert instruction will be executed when
     ///  persisting it.
     /// </summary>
@@ -626,9 +636,21 @@ uses
   EF.Localization,
   EF.JSON,
   EF.XML,
+  EF.SQL,
   Kitto.Types,
   Kitto.Config,
   Kitto.Web.Session;
+
+// A value as text for SQL: numbers without the separators of the locale.
+function SQLTextOf(const AValue: Variant; const AText: string): string;
+begin
+  case VarType(AValue) and varTypeMask of
+    varSingle, varDouble, varCurrency:
+      Result := FloatToStr(AValue, TFormatSettings.Invariant);
+  else
+    Result := AText;
+  end;
+end;
 
 { TKStore }
 
@@ -1251,6 +1273,21 @@ begin
     LField := Fields[I];
     AExpression := StringReplace(AExpression, Format('{%s}', [LField.FieldName]),
       LField.AsString, [rfReplaceAll, rfIgnoreCase]);
+  end;
+end;
+
+procedure TKRecord.ExpandSQLExpression(var AExpression: string);
+var
+  I: Integer;
+  LField: TKField;
+begin
+  for I := 0 to FieldCount - 1 do
+  begin
+    LField := Fields[I];
+    if Pos('{', AExpression) = 0 then
+      Break;
+    SQLReplaceUserValue(AExpression, Format('{%s}', [LField.FieldName]),
+      SQLTextOf(LField.Value, LField.AsString));
   end;
 end;
 

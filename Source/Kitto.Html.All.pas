@@ -30,6 +30,7 @@ uses
   Kitto.Html.HtmlPanel,
   Kitto.Html.StatusBar,
   Kitto.Html.ThemeSwitcher,
+  Kitto.Html.HelpChatPanel,
   Kitto.Html.LanguageSwitcher,
   Kitto.Html.ToolBar,
   Kitto.Html.Login,

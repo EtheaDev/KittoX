@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Apertura bilancio
 
 

@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Maschera visualizzazione dati della visita medica
 
 Dalle [visite mediche](/user_medicalvisits) è possibile visualizzare i dati della visita medica.

@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione di un nominativo
 
 Maschera di Inserimento/Modifica/Visualizzazione di un [nominativo](/admin_people)

@@ -400,6 +400,67 @@ var
   // Guards the process-wide FDManager connection definitions. See InternalOpen.
   _PoolDefLock: TCriticalSection;
 
+const
+  // FireDAC driver definition for the Firebird client of the Home.
+  HOME_FB_DRIVER_ID = 'KittoFB_Home';
+
+{$IFDEF MSWINDOWS}
+function IsModuleOfThisPlatform(const AFileName: string): Boolean;
+const
+  MACHINE = {$IFDEF WIN64}$8664{$ELSE}$014C{$ENDIF};
+var
+  LStream: TFileStream;
+  LOffset: Integer;
+  LMachine: Word;
+begin
+  Result := False;
+  if not FileExists(AFileName) then
+    Exit;
+  LStream := TFileStream.Create(AFileName, fmOpenRead or fmShareDenyNone);
+  try
+    // PE header: its offset is at $3C, the machine follows the signature.
+    LStream.Position := $3C;
+    if LStream.Read(LOffset, SizeOf(LOffset)) <> SizeOf(LOffset) then
+      Exit;
+    LStream.Position := LOffset + 4;
+    Result := (LStream.Read(LMachine, SizeOf(LMachine)) = SizeOf(LMachine)) and
+      (LMachine = MACHINE);
+  finally
+    LStream.Free;
+  end;
+end;
+{$ENDIF}
+
+/// <summary>
+///  The FireDAC driver for a Firebird connection: the Firebird client in the
+///  folder of the module (the Home), when there is one of the platform of the
+///  module, else the standard FB driver. FireDAC would search fbclient.dll by
+///  name, from the folder of the host process, which under Apache is not the
+///  Home. Called under _PoolDefLock.
+/// </summary>
+function GetFirebirdDriverId: string;
+{$IFDEF MSWINDOWS}
+var
+  LVendorLib: string;
+  LDef: IFDStanDefinition;
+{$ENDIF}
+begin
+  Result := 'FB';
+  {$IFDEF MSWINDOWS}
+  LVendorLib := ExtractFilePath(GetModuleName(HInstance)) + 'fbclient.dll';
+  if not IsModuleOfThisPlatform(LVendorLib) then
+    Exit;
+  if FDManager.DriverDefs.FindDefinition(HOME_FB_DRIVER_ID) = nil then
+  begin
+    LDef := FDManager.DriverDefs.Add;
+    LDef.Name := HOME_FB_DRIVER_ID;
+    LDef.Params.Values['BaseDriverID'] := 'FB';
+    LDef.Params.Values['VendorLib'] := LVendorLib;
+  end;
+  Result := HOME_FB_DRIVER_ID;
+  {$ENDIF}
+end;
+
 function GetUseBooleanFields(ADriverID: string) : boolean;
 begin
   Result := False;
@@ -608,6 +669,16 @@ begin
     FConnection.Params.Values['Server'] := Config.GetExpandedString('Connection/Server');
     FConnection.Params.Values['SQLDialect'] := Config.GetExpandedString('Connection/SQLDialect');
     FConnection.Params.Values['RoleName'] := Config.GetExpandedString('Connection/RoleName');
+    if SameText(LDriverID, 'FB') then
+    begin
+      _PoolDefLock.Enter;
+      try
+        LDriverId := GetFirebirdDriverId;
+      finally
+        _PoolDefLock.Leave;
+      end;
+      FConnection.Params.Values['DriverID'] := LDriverId;
+    end;
   end
   else if SameText(LDriverID, 'Ora') then
   begin
@@ -1243,9 +1314,10 @@ var
   LColumn: TEFDBColumnInfo;
 begin
   // Get the FireDAC driver short name to dispatch the right query.
-  // Connection.DriverName returns 'MSSQL', 'PG', 'FB', 'IB', 'MySQL',
-  // 'Ora' (Oracle), 'SQLite', etc.
-  LDriverID := FConnection.DriverName;
+  // ActualDriverID returns 'MSSQL', 'PG', 'FB', 'IB', 'MySQL', 'Ora'
+  // (Oracle), 'SQLite', etc.: the base driver, also for a driver definition
+  // such as the Firebird client of the Home.
+  LDriverID := FConnection.ActualDriverID;
   if LDriverID = '' then
     Exit;
 

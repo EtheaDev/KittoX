@@ -67,7 +67,9 @@ uses
 
 function TKXResetPasswordController.GetLabelWidth: Integer;
 begin
-  Result := Config.GetInteger('LabelWidth', 100);
+  // FormPanel/LabelWidth as in the Login; LabelWidth still read for the
+  // views that declare it at the controller level.
+  Result := Config.GetInteger('FormPanel/LabelWidth', Config.GetInteger('LabelWidth', 100));
 end;
 
 procedure TKXResetPasswordController.DoDisplay;
@@ -99,9 +101,11 @@ var
   LLabelStyleAttr: string;
   LLabelWidth: Integer;
 begin
-  LUserNameLabel := _('User Name');
-  LEmailLabel := _('Email address');
-  LLabelWidth := Config.GetInteger('LabelWidth', 100);
+  // Labels from FormPanel as in the Login (a portal where people sign in
+  // with their tax code renames the user name).
+  LUserNameLabel := Config.GetString('FormPanel/UserName', _('User Name'));
+  LEmailLabel := Config.GetString('FormPanel/EmailAddress', _('Email address'));
+  LLabelWidth := GetLabelWidth;
   LLabelStyleAttr := Format(' style="min-width: %dpx; width: %0:dpx;"', [LLabelWidth]);
 
   Result :=

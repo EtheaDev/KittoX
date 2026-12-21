@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione di una forma giuridica
 
 Maschera di Inserimento/Modifica/Visualizzazione di una [forma giuridica](/admin_legalforms).

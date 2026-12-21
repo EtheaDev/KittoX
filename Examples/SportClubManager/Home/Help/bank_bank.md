@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione delle banche
 
 Maschera di Inserimento/Modifica/Visualizzazione delle [banche](/bank).

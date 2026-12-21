@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione della causale automatica
 
 Maschera di Inserimento/Modifica/Visualizzazione della [causale automatica](/admin_automaticreasons) e dei [conti automatici](/admin_automaticreasons_automaticaccount) collegati.

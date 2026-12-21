@@ -143,6 +143,7 @@ type
 implementation
 
 uses
+  Winapi.ActiveX,
   System.Math,
   System.Variants,
   EF.StrUtils,
@@ -158,7 +159,7 @@ const
 
   MAX_EXCEL_STRING_COLUMN_SIZE = 255;
   EXCEL_ADDITIONAL_OPTION = 'IMEX=1;HDR=YES';
-  EXCEL_CONN_STRING_12 = 'Provider=Microsoft.ACE.OLEDB.12.0;Data Source=%s;Extended Properties="%s"';
+  EXCEL_CONN_STRING_ACE = 'Provider=%s;Data Source=%s;Extended Properties="%s"';
   EXCEL_CONN_STRING = 'Provider=Microsoft.Jet.OLEDB.4.0;Data Source=%s;Extended Properties=''%s''';
 
   AExcelVersion : Array[TExcelVersion] of string =
@@ -825,28 +826,42 @@ begin
   AAdoTable.Free;
 end;
 
+function IsInprocServerAvailable(const AProgID: string): Boolean;
+var
+  LClsID: TGUID;
+  LFactory: IClassFactory;
+begin
+  // The ProgID is shared by the 32 and 64 bit views of the registry: only the
+  // class object tells whether the provider exists for the bitness of the process.
+  Result := Succeeded(CLSIDFromProgID(PChar(AProgID), LClsID)) and
+    Succeeded(CoGetClassObject(LClsID, CLSCTX_INPROC_SERVER, nil, IClassFactory, LFactory));
+end;
+
+function GetACEProviderName: string;
+begin
+  // Access Database Engine 2016 registers 16.0, the 2007/2010 versions 12.0.
+  if IsInprocServerAvailable('Microsoft.ACE.OLEDB.16.0') then
+    Result := 'Microsoft.ACE.OLEDB.16.0'
+  else
+    Result := 'Microsoft.ACE.OLEDB.12.0';
+end;
+
 function TKExcelEngine.GetConnectionString(const ExcelFileName: string): string;
 var
-  FileExt: string;
-  ExcelVersion: TExcelVersion;
-  ConnectionString: string;
-  AdditionalOptions: string;
+  LExcelVersion: TExcelVersion;
 begin
-  FileExt := ExtractFileExt(ExcelFileName);
-  if SameText(FileExt, EXCEL_FILE_EXT) then
-  begin
-    ExcelVersion := ex2000;
-    ConnectionString := EXCEL_CONN_STRING;
-    AdditionalOptions := '';
-  end
+  if SameText(ExtractFileExt(ExcelFileName), EXCEL_FILE_EXT) then
+    LExcelVersion := ex2000
   else
-  begin
-    ExcelVersion := ex2007;
-    ConnectionString := EXCEL_CONN_STRING_12;
-    AdditionalOptions := '';
-  end;
-  Result := Format(ConnectionString,
-    [ExcelFileName,AExcelVersion[ExcelVersion]+AdditionalOptions]);
+    LExcelVersion := ex2007;
+  {$IFNDEF WIN64}
+  // Win32: .xls files keep using Jet 4.0, which is part of Windows.
+  if LExcelVersion = ex2000 then
+    Exit(Format(EXCEL_CONN_STRING, [ExcelFileName, AExcelVersion[LExcelVersion]]));
+  {$ENDIF}
+  // .xlsx, and on Win64 also .xls (Jet 4.0 does not exist at 64 bit): ACE.
+  Result := Format(EXCEL_CONN_STRING_ACE,
+    [GetACEProviderName, ExcelFileName, AExcelVersion[LExcelVersion]]);
 end;
 
 function TKExcelEngine.OpenExcelRange(const AExcelFileName, AExcelRangeName: string): TAdoTable;

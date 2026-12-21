@@ -1,0 +1,16 @@
+# Application used by Kitto.ChatScreenTests: the Help Chat skill explain_screen
+# (a screen described from its metadata), the data access of the profiles and
+# the skills that run on the server. Nothing here reads a database.
+AppName: KxChatScreenTest
+AppTitle: Chat screen tests
+HelpChat:
+  Enabled: True
+  PoolSize: 1
+  Skills:
+    Enabled: True
+    MaxToolRounds: 3
+  Profiles:
+    Portal:
+      DataAccess: None
+    Typo:
+      DataAccess: Everything

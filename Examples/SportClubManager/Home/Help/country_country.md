@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione delle nazioni
 
 Maschera di Inserimento/Modifica/Visualizzazione delle [nazioni](/country).

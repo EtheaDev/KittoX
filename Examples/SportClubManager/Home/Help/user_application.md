@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Applicazione Utente
 
 Il menu utente permette l'utilizzo di [Sport Club Manager](/start) da parte degli utenti (genitori - atleti) per la gestione dei propri dati e le attività che possono essere fatte in autonomia (come l'iscrizione ad un corso).

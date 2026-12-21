@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Prenotazione visita
 
 Nel [menu utente](/user_application), alla voce Visite mediche è possibile visualizzare le visite mediche del proprio nucleo familiare.

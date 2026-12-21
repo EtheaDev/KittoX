@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Elenco del dettaglio IVA di un movimento contabile
 Lista del dettagli IVA del [movimento contabile](/admin_accountingentries) .
 

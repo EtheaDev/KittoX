@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Modifica/Visualizzazione mail
 Maschera di visualizzazione delle [mail](/emailqueue) automatiche di [Sport Club Manager](/start).
 

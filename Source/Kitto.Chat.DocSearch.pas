@@ -55,11 +55,97 @@ type
     /// of text around the matching terms, merged and joined by an ellipsis. Empty
     /// when the whole page is short enough to be used as it is.</summary>
     Excerpt: string;
+    /// <summary>The whole page as indexed: what the grounding uses when Excerpt
+    /// is empty. Without it a short page - most pages of a manual - reached the
+    /// model as its first paragraph only.</summary>
+    Text: string;
+    /// <summary>The value the results were ordered by: the counting of the
+    /// words weighed by their rarity, plus what the ranking adds. For a
+    /// diagnosis; the log of a search writes it.</summary>
+    Rank: Double;
+  end;
+
+  /// <summary>
+  ///  What the ranking of the search adds to the counting of the words - the
+  ///  same members, with the same names, as the sibling desktop project.
+  ///  <list type="bullet">
+  ///   <item><c>srPhrase</c>: two consecutive words of the question next to
+  ///   each other in the title, and a title of two words or more written whole
+  ///   in the question, weigh more - the page called like the question.</item>
+  ///   <item><c>srExactMatch</c>: a word the stemming shortened weighs more
+  ///   where the title has it unchanged ("loading" prefers the page about
+  ///   loading to the one about "loaded").</item>
+  ///   <item><c>srDistinctTitles</c>: the results take pages of different
+  ///   titles first (the last "&gt;" or "›" segment of a title), repeated ones
+  ///   only when nothing else scores.</item>
+  ///   <item><c>srNormalizeHint</c>: the words of the screen are counted once
+  ///   each, and a long hint shares the weight of two words, so that it cannot
+  ///   drown the question.</item>
+  ///   <item><c>srPinHintPage</c>: the page whose title is the hint (or its
+  ///   last segment) is always the first result. Off by default: it gives the
+  ///   first place to the page of the screen also when the question is about
+  ///   something else.</item>
+  ///   <item><c>srCapKeywords</c>: the keyword hits of a word count at most
+  ///   three times, as the body hits count at most five.</item>
+  ///  </list>
+  /// </summary>
+  TKXSearchRanking = (srPhrase, srExactMatch, srDistinctTitles, srNormalizeHint,
+    srPinHintPage, srCapKeywords);
+  /// <summary>A set of <see cref="TKXSearchRanking" />.</summary>
+  TKXSearchRankings = set of TKXSearchRanking;
+
+  /// <summary>
+  ///  One page of the index, with the lowercased copies it is scored on.
+  ///  Public so that the ranking can be tested on an index of its own; build
+  ///  one with <see cref="KXChatNewDocEntry" />.
+  /// </summary>
+  TKXDocEntry = record
+    Title: string;
+    Url: string;
+    Summary: string;
+    Text: string;      // body as indexed (original case), for the excerpt
+    LTitle: string;    // lowercased title (for scoring)
+    LKeywords: string; // lowercased keywords, space-joined (for scoring)
+    LText: string;     // lowercased body (for scoring)
+    /// <summary>The areas of the manual this page belongs to, lowercased, each
+    /// one between two commas (',invoices,vat,'), so that belonging is a
+    /// substring test and needs no list to walk. Empty when the page declares
+    /// none, and a page that declares none is <b>everybody's</b>.</summary>
+    LAreas: string;
+    /// <summary>The last "&gt;" or "›" segment of the lowercased title: the
+    /// title of a page whose title is a path.</summary>
+    LLeaf: string;
+    /// <summary>The words of the title, and of its last segment, lowercased
+    /// and not stemmed.</summary>
+    TitleWords: TArray<string>;
+    LeafWords: TArray<string>;
+  end;
+
+  /// <summary>One result of <see cref="KXChatRankDocEntries" />: the position
+  /// of the page in the entries searched, with its two values.</summary>
+  TKXRankedEntry = record
+    Index: Integer;
+    /// <summary>The plain counting of the words, weighed by where they are:
+    /// a page must score above zero to be a result at all.</summary>
+    Score: Double;
+    /// <summary>What the results are ordered by.</summary>
+    Rank: Double;
   end;
 
 const
   /// <summary>Name of the deterministic documentation-search provider.</summary>
   KX_CHAT_PROVIDER_DOCSEARCH = 'docsearch';
+
+  /// <summary>The ranking of a configuration that says nothing: every member
+  /// but the pinning, as in the sibling desktop project.</summary>
+  KX_DEF_SEARCH_RANKING = [srPhrase, srExactMatch, srDistinctTitles,
+    srNormalizeHint, srCapKeywords];
+
+  /// <summary>How a configuration names each member of
+  /// <see cref="TKXSearchRanking" /> (<c>HelpChat/SearchRanking</c>).</summary>
+  KX_SEARCH_RANKING_NAMES: array[TKXSearchRanking] of string = (
+    'phrase', 'exactMatch', 'distinctTitles', 'normalizeHint', 'pinHintPage',
+    'capKeywords');
 
 /// <summary>
 ///  Searches the bundled documentation index for the pages best matching
@@ -70,7 +156,46 @@ const
 ///  grounding: the Claude provider injects these pages into the system prompt.
 /// </summary>
 function KXSearchHelpPages(const AQuery, AControllerType: string;
-  const AMaxPages: Integer; const AAreas: string = ''): TArray<TKXHelpPage>;
+  const AMaxPages: Integer; const AAreas: string = '';
+  const ARanking: TKXSearchRankings = KX_DEF_SEARCH_RANKING): TArray<TKXHelpPage>;
+
+/// <summary>
+///  The ranking an assistant searches with: <c>HelpChat/SearchRanking</c> (or
+///  the profile's), the names of the members separated by commas, semicolons
+///  or spaces. A configuration that does not name it gets
+///  <see cref="KX_DEF_SEARCH_RANKING" />; one that declares it empty gets the
+///  plain counting of the words.
+/// </summary>
+function KXChatSearchRanking(const AProfile: string): TKXSearchRankings;
+
+/// <summary>The members named in <c>AText</c> (commas, semicolons or spaces
+/// between them, case ignored, an <c>sr</c> prefix accepted); names nobody
+/// knows are ignored.</summary>
+function KXChatSearchRankingFromText(const AText: string): TKXSearchRankings;
+
+/// <summary>A page of the index, ready to be scored: what the loading of the
+/// index does for each page, for a test or for code that builds an index by
+/// itself.</summary>
+function KXChatNewDocEntry(const ATitle, AUrl, ASummary, AText: string;
+  const AKeywords: string = ''; const AAreas: string = ''): TKXDocEntry;
+
+/// <summary>
+///  The ranking itself, on the entries it is given and nothing else: up to
+///  <c>AMaxPages</c> results (&lt;= 0 means 3), best first. The words of
+///  <c>AQuery</c> and of <c>AHint</c> (the screen) are counted where they begin
+///  a word, in the title, the keywords and the body, each weighed by its
+///  rarity among <c>AEntries</c> - so a word every page has decides nothing -
+///  and <c>ARanking</c> adds what it says. A page that no word reaches is not
+///  a result.
+/// </summary>
+function KXChatRankDocEntries(const AEntries: TArray<TKXDocEntry>;
+  const AQuery, AHint: string; const AMaxPages: Integer;
+  const ARanking: TKXSearchRankings): TArray<TKXRankedEntry>;
+
+/// <summary>The words of AText as the search sees them, not stemmed:
+/// lowercase, split on anything that is not a letter or a digit, without
+/// the words shorter than three characters and the stopwords.</summary>
+function KXChatTokenizeWords(const AText: string): TArray<string>;
 
 /// <summary>Truncating stemmer, language-neutral: eight characters or more keep
 /// six, six or seven keep five, shorter ones stay whole. Brings singular and
@@ -107,6 +232,8 @@ uses
   System.Character,
   System.Generics.Collections,
   EF.Localization,
+  EF.Logger,
+  EF.Tree,
   Kitto.Config;
 
 const
@@ -120,29 +247,37 @@ const
   /// a long page full of a common word does not bury the short page that
   /// answers.</summary>
   KX_DOC_BODY_HITS_CAP = 5;
+  /// <summary>Hits of one token in the keywords counted at most this many
+  /// times. A page reached from dozens of menu items repeats a common word in
+  /// its keywords as many times, and without a cap it came before the page
+  /// whose title and text are about the question - which the model then never
+  /// received (measured in the sibling desktop project: the page asked for by
+  /// its title came first 140 times out of 153 instead of 75).</summary>
+  KX_DOC_KEYWORD_HITS_CAP = 3;
   /// <summary>Multiplier of the tokens coming from the screen context: they name
   /// the page the user is on and must beat the words of a generic question.</summary>
   KX_DOC_HINT_WEIGHT = 2.0;
+  /// <summary>With srNormalizeHint, the distinct words of the screen that keep
+  /// the whole KX_DOC_HINT_WEIGHT: a longer hint shares the weight of this
+  /// many, so it cannot outweigh the words of the question.</summary>
+  KX_DOC_HINT_BUDGET = 2;
+  /// <summary>With srPhrase: two consecutive words of the question found next
+  /// to each other in the title add their rarity this many times over.</summary>
+  KX_DOC_PHRASE_WEIGHT = 3.0;
+  /// <summary>With srPhrase: a title of two words or more (its last segment)
+  /// written whole in the question adds the rarity of its words this many
+  /// times over.</summary>
+  KX_DOC_TITLE_MATCH_WEIGHT = 6.0;
+  /// <summary>With srExactMatch: a word of the question that the stemming
+  /// shortened, found unchanged in the title, adds its rarity this many times
+  /// over - as much as a second hit in the title.</summary>
+  KX_DOC_EXACT_WEIGHT = 6.0;
+  /// <summary>Results when the caller asks for zero or fewer.</summary>
+  KX_DOC_DEFAULT_MAX_PAGES = 3;
   /// <summary>Characters of context kept around each matching term.</summary>
   KX_DOC_EXCERPT_WINDOW = 600;
   /// <summary>Size of the excerpt handed to the provider, per page.</summary>
   KX_DOC_EXCERPT_MAXCHARS = 2000;
-
-type
-  TKXDocEntry = record
-    Title: string;
-    Url: string;
-    Summary: string;
-    Text: string;      // body as indexed (original case), for the excerpt
-    LTitle: string;    // lowercased title (for scoring)
-    LKeywords: string; // lowercased keywords, space-joined (for scoring)
-    LText: string;     // lowercased body (for scoring)
-    /// <summary>The areas of the manual this page belongs to, lowercased, each
-    /// one between two commas (',invoices,vat,'), so that belonging is a
-    /// substring test and needs no list to walk. Empty when the page declares
-    /// none, and a page that declares none is <b>everybody's</b>.</summary>
-    LAreas: string;
-  end;
 
 var
   FIndex: TArray<TKXDocEntry>;
@@ -150,12 +285,20 @@ var
   FLoadLock: TCriticalSection;
 
 const
-  STOPWORDS: array[0..39] of string = (
+  // The same list as the sibling desktop project.
+  STOPWORDS: array[0..84] of string = (
+    // English
     'the', 'and', 'for', 'with', 'that', 'this', 'from', 'how', 'can', 'you',
-    'are', 'what', 'when', 'where', 'which', 'your', 'not', 'use', 'does',
+    'are', 'what', 'when', 'where', 'which', 'your', 'not', 'use', 'does', 'have',
+    'into', 'about', 'there', 'their', 'will', 'would', 'should', 'want', 'need',
+    'please', 'could',
+    // Italian
     'come', 'che', 'per', 'con', 'non', 'una', 'uno', 'gli', 'dei', 'del',
-    'nel', 'sul', 'come', 'cosa', 'quando', 'dove', 'posso', 'devo', 'mio',
-    'the', 'and');
+    'della', 'delle', 'degli', 'nel', 'nella', 'nelle', 'negli', 'sul', 'sulla',
+    'sullo', 'alla', 'allo', 'alle', 'agli', 'dalla', 'dallo', 'dal', 'tra', 'fra',
+    'cosa', 'quando', 'dove', 'quale', 'quali', 'questo', 'questa', 'questi', 'queste',
+    'posso', 'puoi', 'devo', 'deve', 'vorrei', 'voglio', 'viene', 'essere', 'sono',
+    'fare', 'anche', 'oppure', 'tutti', 'tutte', 'mio', 'mia');
 
 function IsStopWord(const AWord: string): Boolean;
 var
@@ -264,15 +407,10 @@ begin
                 if LValue is TJSONObject then
                 begin
                   LObj := TJSONObject(LValue);
-                  LEntry := Default(TKXDocEntry);
-                  LEntry.Title := LObj.GetValue<string>('title', '');
-                  LEntry.Url := LObj.GetValue<string>('url', '');
-                  LEntry.Summary := LObj.GetValue<string>('summary', '');
-                  LEntry.Text := LObj.GetValue<string>('text', '');
-                  LEntry.LTitle := LEntry.Title.ToLower;
-                  LEntry.LKeywords := ReadKeywords(LObj).ToLower;
+                  LEntry := KXChatNewDocEntry(LObj.GetValue<string>('title', ''),
+                    LObj.GetValue<string>('url', ''), LObj.GetValue<string>('summary', ''),
+                    LObj.GetValue<string>('text', ''), ReadKeywords(LObj));
                   LEntry.LAreas := ReadAreas(LObj);
-                  LEntry.LText := LEntry.Text.ToLower;
                   if LEntry.Title <> '' then
                     LList.Add(LEntry);
                 end;
@@ -308,16 +446,25 @@ end;
 
 function KXChatTokenize(const AText: string): TArray<string>;
 var
+  I: Integer;
+begin
+  // The stopword list is checked on the whole word, before stemming: stemming
+  // it first would make "come" and "cosa" different tokens again.
+  Result := KXChatTokenizeWords(AText);
+  for I := 0 to High(Result) do
+    Result[I] := KXChatStemToken(Result[I]);
+end;
+
+function KXChatTokenizeWords(const AText: string): TArray<string>;
+var
   LList: TList<string>;
   LCur: string;
   C: Char;
 
   procedure Flush;
   begin
-    // The stopword list is checked on the whole word, before stemming: stemming
-    // it first would make "come" and "cosa" different tokens again.
     if (LCur.Length >= 3) and not IsStopWord(LCur) then
-      LList.Add(KXChatStemToken(LCur));
+      LList.Add(LCur);
     LCur := '';
   end;
 
@@ -378,23 +525,69 @@ begin
   end;
 end;
 
-function ScoreEntry(const AEntry: TKXDocEntry; const ATokens: TArray<string>;
-  const AWeight: Double): Double;
+// The title of a page whose title is a path ("Tables > Ports", "Tables › Ports"):
+// its last segment.
+function LeafOf(const ALowerTitle: string): string;
 var
-  LToken: string;
-  LBody: Integer;
+  P, Q: Integer;
 begin
-  Result := 0;
-  for LToken in ATokens do
-  begin
-    LBody := KXChatCountPrefixOccurrences(AEntry.LText, LToken);
-    if LBody > KX_DOC_BODY_HITS_CAP then
-      LBody := KX_DOC_BODY_HITS_CAP;
-    Result := Result + AWeight * (
-      KXChatCountPrefixOccurrences(AEntry.LTitle, LToken) * KX_DOC_TITLE_WEIGHT +
-      KXChatCountPrefixOccurrences(AEntry.LKeywords, LToken) * KX_DOC_KEYWORD_WEIGHT +
-      LBody);
-  end;
+  P := ALowerTitle.LastIndexOf('>');
+  Q := ALowerTitle.LastIndexOf(#$203A);
+  if Q > P then
+    P := Q;
+  if P >= 0 then
+    Result := Trim(ALowerTitle.Substring(P + 1))
+  else
+    Result := Trim(ALowerTitle);
+end;
+
+function KXChatNewDocEntry(const ATitle, AUrl, ASummary, AText, AKeywords,
+  AAreas: string): TKXDocEntry;
+begin
+  Result := Default(TKXDocEntry);
+  Result.Title := ATitle;
+  Result.Url := AUrl;
+  Result.Summary := ASummary;
+  Result.Text := AText;
+  Result.LTitle := ATitle.ToLower;
+  Result.LKeywords := AKeywords.ToLower;
+  Result.LText := AText.ToLower;
+  if Trim(AAreas) <> '' then
+    Result.LAreas := KXChatNormalizeAreas(AAreas);
+  Result.LLeaf := LeafOf(Result.LTitle);
+  Result.TitleWords := KXChatTokenizeWords(Result.LTitle);
+  Result.LeafWords := KXChatTokenizeWords(Result.LLeaf);
+end;
+
+function KXChatSearchRankingFromText(const AText: string): TKXSearchRankings;
+var
+  LName: string;
+  LMember: TKXSearchRanking;
+begin
+  Result := [];
+  for LName in AText.Split([',', ';', ' ', #9, #10, #13], TStringSplitOptions.ExcludeEmpty) do
+    for LMember := Low(TKXSearchRanking) to High(TKXSearchRanking) do
+      if SameText(Trim(LName), KX_SEARCH_RANKING_NAMES[LMember]) or
+         SameText(Trim(LName), 'sr' + KX_SEARCH_RANKING_NAMES[LMember]) then
+        Include(Result, LMember);
+end;
+
+function KXChatSearchRanking(const AProfile: string): TKXSearchRankings;
+var
+  LNode: TEFNode;
+  LText: string;
+  I: Integer;
+begin
+  // The node, not its value: absent is the default, declared empty is none.
+  LNode := TKConfig.Instance.Config.FindNode(KXChatSettingPath(AProfile, 'SearchRanking'));
+  if not Assigned(LNode) then
+    Exit(KX_DEF_SEARCH_RANKING);
+  // One line ("phrase, exactMatch") or one child per member, as YAML makes
+  // of a list written on several lines.
+  LText := LNode.AsString;
+  for I := 0 to LNode.ChildCount - 1 do
+    LText := LText + ',' + LNode.Children[I].Name + ',' + LNode.Children[I].AsString;
+  Result := KXChatSearchRankingFromText(LText);
 end;
 
 function KXChatBuildExcerpt(const AText, ALowerText: string;
@@ -487,90 +680,308 @@ begin
     Result := Result + '/';
 end;
 
-function KXSearchHelpPages(const AQuery, AControllerType: string;
-  const AMaxPages: Integer; const AAreas: string): TArray<TKXHelpPage>;
+function KXChatRankDocEntries(const AEntries: TArray<TKXDocEntry>;
+  const AQuery, AHint: string; const AMaxPages: Integer;
+  const ARanking: TKXSearchRankings): TArray<TKXRankedEntry>;
+
+  // Word W of a title matches the stem S the way the counting does: W starts with S.
+  function WordMatches(const AWord, AStem: string): Boolean;
+  begin
+    Result := AWord.StartsWith(AStem);
+  end;
+
+  function HasAdjacent(const AWords: TArray<string>; const AFirst, ASecond: string): Boolean;
+  var
+    K: Integer;
+  begin
+    for K := 0 to High(AWords) - 1 do
+      if WordMatches(AWords[K], AFirst) and WordMatches(AWords[K + 1], ASecond) then
+        Exit(True);
+    Result := False;
+  end;
+
+  function HasWord(const AWords: TArray<string>; const AWord: string): Boolean;
+  var
+    W: string;
+  begin
+    for W in AWords do
+      if W = AWord then
+        Exit(True);
+    Result := False;
+  end;
+
 var
-  LTokens, LHintTokens, LAll: TArray<string>;
-  LAreas: string;
-  LScores: TArray<Double>;
+  LWords, LTokens, LHintTokens, LDistinct: TArray<string>;
+  LScores, LRank, LIdf: TArray<Double>;
   LUsed: TArray<Boolean>;
-  LBase: string;
-  LMax, LBestIdx, I, J: Integer;
-  LBestScore: Double;
-  LPages: TList<TKXHelpPage>;
+  LLeaves: TList<string>;
+  LResult: TList<TKXRankedEntry>;
+  LItem: TKXRankedEntry;
+  LQueryCount, LMax, LBestIdx, LPinIdx, I, J, K, S, T, LDf, LTitleHits,
+    LKeywordHits, LBodyHits: Integer;
+  LBestRank, LWeight, LHintWeight, LRunIdf: Double;
+  LToken, LHint, LHintLeaf: string;
+  LRun, LDistinctOnly: Boolean;
+begin
+  Result := [];
+  if Length(AEntries) = 0 then
+    Exit;
+
+  // Stems, not words: counting at the start of a word then matches the
+  // inflected forms. The words of the question first, those of the screen
+  // after; LWords keeps the words of the question as they were, index by index.
+  LWords := KXChatTokenizeWords(AQuery);
+  LTokens := Copy(LWords);
+  for I := 0 to High(LTokens) do
+    LTokens[I] := KXChatStemToken(LTokens[I]);
+  LQueryCount := Length(LTokens);
+  if AHint <> '' then
+    LHintTokens := KXChatTokenize(AHint)
+  else
+    LHintTokens := nil;
+  LHintWeight := KX_DOC_HINT_WEIGHT;
+  if (srNormalizeHint in ARanking) and (Length(LHintTokens) > 0) then
+  begin
+    // Once per word, and a long hint shares the weight of KX_DOC_HINT_BUDGET words.
+    LDistinct := nil;
+    for LToken in LHintTokens do
+      if not HasWord(LDistinct, LToken) then
+        LDistinct := LDistinct + [LToken];
+    LHintTokens := LDistinct;
+    if Length(LHintTokens) > KX_DOC_HINT_BUDGET then
+      LHintWeight := KX_DOC_HINT_WEIGHT * KX_DOC_HINT_BUDGET / Length(LHintTokens);
+  end;
+  LTokens := LTokens + LHintTokens;
+  if Length(LTokens) = 0 then
+    Exit;
+
+  SetLength(LScores, Length(AEntries));
+  SetLength(LRank, Length(AEntries));
+  SetLength(LUsed, Length(AEntries));
+  SetLength(LIdf, Length(LTokens));
+
+  // Whether a page is a result at all: the plain counting, nothing capped.
+  for I := 0 to High(AEntries) do
+    for LToken in LTokens do
+      LScores[I] := LScores[I] +
+        KXChatCountPrefixOccurrences(AEntries[I].LTitle, LToken) * KX_DOC_TITLE_WEIGHT +
+        KXChatCountPrefixOccurrences(AEntries[I].LKeywords, LToken) * KX_DOC_KEYWORD_WEIGHT +
+        KXChatCountPrefixOccurrences(AEntries[I].LText, LToken);
+
+  // The order: rare words weigh more (idf), body hits are capped - and keyword
+  // hits too, with srCapKeywords - so the page about the topic beats the long
+  // page that merely mentions a common word, and the page whose keywords
+  // repeat it.
+  for T := 0 to High(LTokens) do
+  begin
+    LToken := LTokens[T];
+    if T >= LQueryCount then
+      LWeight := LHintWeight
+    else
+      LWeight := 1;
+    LDf := 0;
+    for I := 0 to High(AEntries) do
+      if (FindPrefix(AEntries[I].LTitle, LToken) > 0) or
+         (FindPrefix(AEntries[I].LKeywords, LToken) > 0) or
+         (FindPrefix(AEntries[I].LText, LToken) > 0) then
+        Inc(LDf);
+    if LDf = 0 then
+      Continue;
+    // Both numbers are the assistant's: the entries are already those of its
+    // areas, so a word common in the manual and rare in the area weighs as a
+    // rare one.
+    LIdf[T] := Ln(1 + Length(AEntries) / LDf);
+    for I := 0 to High(AEntries) do
+    begin
+      LTitleHits := KXChatCountPrefixOccurrences(AEntries[I].LTitle, LToken);
+      LKeywordHits := KXChatCountPrefixOccurrences(AEntries[I].LKeywords, LToken);
+      if (srCapKeywords in ARanking) and (LKeywordHits > KX_DOC_KEYWORD_HITS_CAP) then
+        LKeywordHits := KX_DOC_KEYWORD_HITS_CAP;
+      LBodyHits := KXChatCountPrefixOccurrences(AEntries[I].LText, LToken);
+      if LBodyHits > KX_DOC_BODY_HITS_CAP then
+        LBodyHits := KX_DOC_BODY_HITS_CAP;
+      LRank[I] := LRank[I] + LIdf[T] * LWeight * (LTitleHits * KX_DOC_TITLE_WEIGHT +
+        LKeywordHits * KX_DOC_KEYWORD_WEIGHT + LBodyHits);
+    end;
+  end;
+
+  // What the title says beyond the single words: the words of the question
+  // only, never those of the screen.
+  if (ARanking * [srPhrase, srExactMatch] <> []) and (LQueryCount > 0) then
+    for I := 0 to High(AEntries) do
+    begin
+      if LScores[I] <= 0 then
+        Continue;
+      if srPhrase in ARanking then
+      begin
+        // Two consecutive words of the question next to each other in the title.
+        for T := 0 to LQueryCount - 2 do
+          if (LIdf[T] > 0) and (LIdf[T + 1] > 0) and
+             HasAdjacent(AEntries[I].TitleWords, LTokens[T], LTokens[T + 1]) then
+            LRank[I] := LRank[I] + KX_DOC_PHRASE_WEIGHT * (LIdf[T] + LIdf[T + 1]);
+        // A title of two words or more written whole in the question: the page
+        // called like the question. Its last segment, for a title that is a path.
+        K := Length(AEntries[I].LeafWords);
+        if K >= 2 then
+          for S := 0 to LQueryCount - K do
+          begin
+            LRun := True;
+            LRunIdf := 0;
+            for J := 0 to K - 1 do
+              if WordMatches(AEntries[I].LeafWords[J], LTokens[S + J]) then
+                LRunIdf := LRunIdf + LIdf[S + J]
+              else
+              begin
+                LRun := False;
+                Break;
+              end;
+            if LRun then
+            begin
+              LRank[I] := LRank[I] + KX_DOC_TITLE_MATCH_WEIGHT * LRunIdf;
+              Break;
+            end;
+          end;
+      end;
+      if srExactMatch in ARanking then
+        // A word the stemming shortened ("loading" -> "loadi"), unchanged in
+        // the title: the page about it, not the one about a sibling word.
+        for T := 0 to LQueryCount - 1 do
+          if (LWords[T] <> LTokens[T]) and (LIdf[T] > 0) and
+             HasWord(AEntries[I].TitleWords, LWords[T]) then
+            LRank[I] := LRank[I] + KX_DOC_EXACT_WEIGHT * LIdf[T];
+    end;
+
+  LMax := AMaxPages;
+  if LMax <= 0 then
+    LMax := KX_DOC_DEFAULT_MAX_PAGES;
+
+  // The page of the screen, when asked for: the one whose title is the hint or
+  // its last segment, the best ranked if several are.
+  LPinIdx := -1;
+  if (srPinHintPage in ARanking) and (Trim(AHint) <> '') then
+  begin
+    LHint := Trim(AHint).ToLower;
+    LHintLeaf := LeafOf(LHint);
+    for I := 0 to High(AEntries) do
+      if ((Trim(AEntries[I].LTitle) = LHint) or (AEntries[I].LLeaf = LHintLeaf)) and
+         ((LPinIdx < 0) or (LRank[I] > LRank[LPinIdx])) then
+        LPinIdx := I;
+  end;
+
+  LResult := TList<TKXRankedEntry>.Create;
+  LLeaves := TList<string>.Create;
+  try
+    // Greedy top-N by rank; a page must score above zero to be a result at all.
+    for J := 1 to LMax do
+    begin
+      LBestIdx := -1;
+      if (J = 1) and (LPinIdx >= 0) then
+        LBestIdx := LPinIdx
+      else
+      begin
+        // With distinct titles a title already taken waits until no other page
+        // scores; a page with no title of its own never waits.
+        LDistinctOnly := srDistinctTitles in ARanking;
+        repeat
+          LBestRank := 0;
+          for I := 0 to High(AEntries) do
+            if (not LUsed[I]) and (LScores[I] > 0) and (LRank[I] > LBestRank) and
+               not (LDistinctOnly and (AEntries[I].LLeaf <> '') and
+                    LLeaves.Contains(AEntries[I].LLeaf)) then
+            begin
+              LBestRank := LRank[I];
+              LBestIdx := I;
+            end;
+          if (LBestIdx >= 0) or not LDistinctOnly then
+            Break;
+          LDistinctOnly := False;
+        until False;
+      end;
+      if LBestIdx < 0 then
+        Break;
+      LUsed[LBestIdx] := True;
+      LLeaves.Add(AEntries[LBestIdx].LLeaf);
+      LItem.Index := LBestIdx;
+      LItem.Score := LScores[LBestIdx];
+      LItem.Rank := LRank[LBestIdx];
+      LResult.Add(LItem);
+    end;
+    Result := LResult.ToArray;
+  finally
+    LLeaves.Free;
+    LResult.Free;
+  end;
+end;
+
+function KXSearchHelpPages(const AQuery, AControllerType: string;
+  const AMaxPages: Integer; const AAreas: string;
+  const ARanking: TKXSearchRankings): TArray<TKXHelpPage>;
+var
+  LIndex, LVisible: TArray<TKXDocEntry>;
+  LRanked: TArray<TKXRankedEntry>;
+  LTokens: TArray<string>;
+  LAreas, LBase, LLog: string;
+  LEntry: TKXDocEntry;
+  I: Integer;
   LPage: TKXHelpPage;
 begin
   Result := [];
   EnsureLoaded;
-  if Length(FIndex) = 0 then
+  LIndex := FIndex;
+  if Length(LIndex) = 0 then
     Exit;
-
-  // Two groups with different weights: the words of the question, and those of
-  // the screen the chat was opened from, which name the page the user is on and
-  // must beat the words of a generic "how do I use this screen?".
-  LTokens := Tokenize(AQuery);
-  LHintTokens := [];
-  if AControllerType <> '' then
-    LHintTokens := Tokenize(AControllerType);
-  if (Length(LTokens) = 0) and (Length(LHintTokens) = 0) then
-    Exit;
-  LAll := LTokens + LHintTokens;
 
   // The areas this assistant reads. A page that belongs to none is everybody's,
-  // and an assistant that declares none reads the whole manual: a score of zero
-  // is how a page is left out, so nothing else below has to know about areas.
+  // and an assistant that declares none reads the whole manual. The pages of
+  // other areas are left out before the ranking, not after: the rarity of a
+  // word is measured on the pages this assistant reads.
   LAreas := KXChatNormalizeAreas(AAreas);
-
-  SetLength(LScores, Length(FIndex));
-  for I := 0 to High(FIndex) do
-    if not KXChatAreaMatches(FIndex[I].LAreas, LAreas) then
-      LScores[I] := 0
-    else
-      LScores[I] := ScoreEntry(FIndex[I], LTokens, 1.0) +
-                    ScoreEntry(FIndex[I], LHintTokens, KX_DOC_HINT_WEIGHT);
-
-  LBase := DocBaseUrl;
-  LMax := AMaxPages;
-  if LMax <= 0 then
-    LMax := 3;
-  SetLength(LUsed, Length(FIndex));
-
-  LPages := TList<TKXHelpPage>.Create;
-  try
-    // Greedy top-N by score (score must be > 0 to be relevant at all).
-    for J := 1 to LMax do
-    begin
-      LBestIdx := -1;
-      LBestScore := 0;
-      for I := 0 to High(FIndex) do
-        if (not LUsed[I]) and (LScores[I] > LBestScore) then
-        begin
-          LBestScore := LScores[I];
-          LBestIdx := I;
-        end;
-      if LBestIdx < 0 then
-        Break;
-      LUsed[LBestIdx] := True;
-      LPage := Default(TKXHelpPage);
-      LPage.Title := FIndex[LBestIdx].Title;
-      // No base: the manual of this application is not published anywhere, and
-      // a page of it has no address. Half an address - 'invoices.html' against
-      // the root of the application - is a link that leads to a 404, which is
-      // worse for the user than a page named and not linked.
-      if LBase = '' then
-        LPage.Url := ''
-      else
-        LPage.Url := LBase + FIndex[LBestIdx].Url;
-      LPage.Summary := FIndex[LBestIdx].Summary;
-      // The passage that answers, not the first paragraph of a long page.
-      LPage.Excerpt := KXChatBuildExcerpt(FIndex[LBestIdx].Text, FIndex[LBestIdx].LText,
-        LAll, KX_DOC_EXCERPT_MAXCHARS);
-      LPages.Add(LPage);
-    end;
-    Result := LPages.ToArray;
-  finally
-    LPages.Free;
+  if LAreas = '' then
+    LVisible := LIndex
+  else
+  begin
+    LVisible := nil;
+    for LEntry in LIndex do
+      if KXChatAreaMatches(LEntry.LAreas, LAreas) then
+        LVisible := LVisible + [LEntry];
   end;
+
+  // The words of the screen the chat was opened from name the page the user is
+  // on and must beat the words of a generic "how do I use this screen?".
+  LRanked := KXChatRankDocEntries(LVisible, AQuery, AControllerType, AMaxPages, ARanking);
+  if Length(LRanked) = 0 then
+    Exit;
+
+  LTokens := KXChatTokenize(AQuery) + KXChatTokenize(AControllerType);
+  LBase := DocBaseUrl;
+  SetLength(Result, Length(LRanked));
+  LLog := '';
+  for I := 0 to High(LRanked) do
+  begin
+    LEntry := LVisible[LRanked[I].Index];
+    LPage := Default(TKXHelpPage);
+    LPage.Title := LEntry.Title;
+    // No base: the manual of this application is not published anywhere, and
+    // a page of it has no address. Half an address - 'invoices.html' against
+    // the root of the application - is a link that leads to a 404, which is
+    // worse for the user than a page named and not linked.
+    if LBase = '' then
+      LPage.Url := ''
+    else
+      LPage.Url := LBase + LEntry.Url;
+    LPage.Summary := LEntry.Summary;
+    // The passage that answers, not the first paragraph of a long page.
+    LPage.Excerpt := KXChatBuildExcerpt(LEntry.Text, LEntry.LText, LTokens,
+      KX_DOC_EXCERPT_MAXCHARS);
+    LPage.Text := LEntry.Text;
+    LPage.Rank := LRanked[I].Rank;
+    Result[I] := LPage;
+    LLog := LLog + Format(' [%s %.1f/%.2f]', [LEntry.Title, LRanked[I].Score, LRanked[I].Rank]);
+  end;
+  // The pages found, not the words of the question: those are the user's,
+  // and a log is read by others.
+  TEFLogger.Instance.Log(Format('Help Chat: search (%d characters):', [Length(AQuery)]) + LLog,
+    TEFLogger.LOG_DETAILED);
 end;
 
 { TKXDocSearchProvider }
@@ -599,17 +1010,27 @@ begin
       Break;
     end;
 
+  // Without DocBaseUrl there is no manual to link: the sentences end before
+  // the link, instead of offering one that leads nowhere.
   if (Length(FIndex) = 0) then
+  begin
+    if DocBaseUrl = '' then
+      Exit(_('The help index is not available.'));
     Exit(Format(_('The help index is not available. See the [documentation](%s).'),
       [DocBaseUrl]));
+  end;
 
   // Same search the AI provider grounds on: one scoring, one behaviour.
   // Restricted to the areas of the manual this assistant reads, if it says.
   LPages := KXSearchHelpPages(LQuestion, AContext.ControllerType, 2,
-    KXChatSetting(AContext.Profile, 'DocAreas'));
+    KXChatSetting(AContext.Profile, 'DocAreas'), KXChatSearchRanking(AContext.Profile));
   if Length(LPages) = 0 then
+  begin
+    if DocBaseUrl = '' then
+      Exit(_('I could not find a specific page for your question.'));
     Exit(Format(_('I could not find a specific page for your question. Browse the [documentation](%s).'),
       [DocBaseUrl]));
+  end;
 
   // The passage that answers when the page is long, the summary when it is not.
   LBody := LPages[0].Excerpt;
@@ -617,12 +1038,18 @@ begin
     LBody := LPages[0].Summary;
 
   // Markdown: the chat renderer turns links and bold into safe HTML.
-  Result := Format('**%s**'#10#10'%s'#10#10'[%s](%s)',
-    [LPages[0].Title, LBody, _('Read more'), LPages[0].Url]);
+  Result := Format('**%s**'#10#10'%s', [LPages[0].Title, LBody]);
+  if LPages[0].Url <> '' then
+    Result := Result + Format(#10#10'[%s](%s)', [_('Read more'), LPages[0].Url]);
 
   if Length(LPages) > 1 then
-    Result := Result + Format(#10#10'%s [%s](%s)',
-      [_('See also:'), LPages[1].Title, LPages[1].Url]);
+  begin
+    if LPages[1].Url <> '' then
+      Result := Result + Format(#10#10'%s [%s](%s)',
+        [_('See also:'), LPages[1].Title, LPages[1].Url])
+    else
+      Result := Result + Format(#10#10'%s %s', [_('See also:'), LPages[1].Title]);
+  end;
 end;
 
 initialization

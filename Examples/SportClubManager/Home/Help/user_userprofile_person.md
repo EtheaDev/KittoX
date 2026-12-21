@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Dati profilo
 
 Nel [menu utente](/user_application), alla voce Profilo è possibile visualizzare la maschera di modifica/visualizzazione del profilo utente collegato.

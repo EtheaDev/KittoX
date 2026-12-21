@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Elenco delle ritenute d'acconto di un movimento contabile
 Lista delle ritenute d'acconto del [movimento contabile](/admin_accountingentries) .
 

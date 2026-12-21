@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Elenco dei conti automatici della causale automatica
 Lista dei conti automatici della [causale automatica](/admin_automaticreasons).
 

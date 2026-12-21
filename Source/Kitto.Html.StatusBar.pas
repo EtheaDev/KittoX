@@ -76,7 +76,8 @@ var
   LImageName: string;
   LIconHtml: string;
 begin
-  LText := Config.GetExpandedString('Text', 'Ready');
+  // Markup allowed in the text, not in what its macros bring in.
+  LText := ExpandHtmlMacros(Config.GetString('Text', 'Ready'));
   LImageName := Config.GetString('ImageName', '');
   if (LImageName = '') and Assigned(View) then
     LImageName := View.GetString('ImageName', '');

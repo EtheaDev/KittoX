@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Dati profilo
 
 Maschera di gestione del profilo utente.

@@ -672,10 +672,6 @@ msgstr "A reposição da palavra-passe não está disponível: esta aplicação 
 
 # ===== Kitto.Chat.Provider.Claude =====
 #: Kitto.Chat.Provider.Claude.pas
-msgid "Claude API error (HTTP %d %s)."
-msgstr "Erro da API Claude (HTTP %d %s)."
-
-#: Kitto.Chat.Provider.Claude.pas
 msgid "Relevant documentation excerpts:"
 msgstr "Extratos de documentação pertinentes:"
 
@@ -694,111 +690,6 @@ msgstr "O assistente não devolveu nenhum conteúdo."
 #: Kitto.Chat.Provider.Claude.pas
 msgid "The user is currently on the \"%s\" screen (controller type: %s)."
 msgstr "O utilizador encontra-se no ecrã \"%s\" (tipo de controller: %s)."
-
-# ===== Kitto.DebenuQuickPDF =====
-#: Kitto.DebenuQuickPDF.pas
-msgid "An invalid combination of barcode and option was sent to the DrawBarcode function"
-msgstr "Foi passada à função DrawBarcode uma combinação inválida de código de barras e opção"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "Could not open input file"
-msgstr "Não foi possível abrir o ficheiro de entrada"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "Could not open output file"
-msgstr "Não foi possível abrir o ficheiro de saída"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "Document is already encrypted"
-msgstr "O documento já está cifrado"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "Document is not encrypted"
-msgstr "O documento não está cifrado"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "Error on file \"%s\": %s"
-msgstr "Erro no ficheiro \"%s\": %s"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "Error unknown of Debenu Quick PDF Library (DebenuPDFLibraryLite1114.dll)"
-msgstr "Erro desconhecido da Debenu Quick PDF Library (DebenuPDFLibraryLite1114.dll)"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "Error using DebenuPDFLibraryLite1114.dll library: %s"
-msgstr "Erro ao utilizar a biblioteca DebenuPDFLibraryLite1114.dll: %s"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "File not found"
-msgstr "Ficheiro não encontrado"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "Invalid encryption strength"
-msgstr "Nível de cifra inválido"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "Invalid file structure, file is damaged"
-msgstr "Estrutura do ficheiro inválida: o ficheiro está danificado"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "Invalid page range list"
-msgstr "Lista de intervalos de páginas inválida"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "Invalid password"
-msgstr "Palavra-passe inválida"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "Invalid permissions"
-msgstr "Permissões inválidas"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "Non-numeric characters were sent to DrawBarcode using EAN-13"
-msgstr "Foram passados caracteres não numéricos a DrawBarcode com EAN-13"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "One of the input files is encrypted"
-msgstr "Um dos ficheiros de entrada está cifrado"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "Output file already exists and could not be deleted"
-msgstr "O ficheiro de saída já existe e não foi possível eliminá-lo"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "The EAN-13 barcode has an invalid checksum character"
-msgstr "O código de barras EAN-13 tem um carácter de controlo inválido"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "The Encrypt function failed for an unknown reason"
-msgstr "A função Encrypt falhou por um motivo desconhecido"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "The Encrypt function was used on a document that was already encrypted"
-msgstr "A função Encrypt foi utilizada num documento já cifrado"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "The Key parameter passed to the SetInformation function was out of range"
-msgstr "O parâmetro Key passado à função SetInformation está fora do intervalo"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "The Permissions parameter passed to the Encrypt function was invalid."
-msgstr "O parâmetro Permissions passado à função Encrypt não é válido."
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "The SetInformation function failed because the document is encrypted"
-msgstr "A função SetInformation falhou porque o documento está cifrado"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "The Strength parameter passed to the Encrypt function was invalid"
-msgstr "O parâmetro Strength passado à função Encrypt não é válido"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "The function could not be used because the library is not unlocked"
-msgstr "Não foi possível utilizar a função porque a biblioteca não está desbloqueada"
-
-#: Kitto.DebenuQuickPDF.pas
-msgid "The specified FileHandle was invalid"
-msgstr "O FileHandle indicado não é válido"
 
 # ===== Kitto.Html.ChangePassword =====
 #: Kitto.Html.ChangePassword.pas
@@ -845,6 +736,15 @@ msgstr "%s não pode ser eliminado: %s ainda lhe fazem referência."
 #: Kitto.Metadata.ModelImplementation.pas
 msgid "%s cannot be deleted: %s still refers to it."
 msgstr "%s não pode ser eliminado: %s ainda lhe faz referência."
+
+# ===== Kitto.PDFium =====
+#: Kitto.PDFium.pas
+msgid "Error loading %s: %s"
+msgstr "Erro ao carregar %s: %s"
+
+#: Kitto.PDFium.pas
+msgid "Error on file \"%s\": %s"
+msgstr "Erro no ficheiro \"%s\": %s"
 
 # ===== Kitto.Tool.Export =====
 #: Kitto.Tool.Export.pas
@@ -1006,3 +906,497 @@ msgstr "Semana"
 #: Kitto.Html.CalendarPanel.pas
 msgid "Day"
 msgstr "Dia"
+
+#: Kitto.Web.Routing.AppFilters.pas
+msgid "Your session has expired. Press OK to sign in again."
+msgstr "A sua sessão expirou. Prima OK para iniciar sessão novamente."
+
+#: Kitto.Web.Handler.View.pas
+msgid "This form is no longer open on the server, because the session has expired. Close it and open it again."
+msgstr "Este formulário já não está aberto no servidor porque a sessão expirou. Feche-o e abra-o novamente."
+
+# ===== EF.DB =====
+#: EF.DB.pas
+msgid "Invalid Sequence name \"%s\"."
+msgstr "Nome de Sequence inválido \"%s\"."
+
+#: EF.DB.pas
+msgid "Sequence \"%s\" returned no value."
+msgstr "A Sequence \"%s\" não devolveu nenhum valor."
+
+# ===== Kitto.Auth.IniFile =====
+#: Kitto.Auth.IniFile.pas
+msgid "PIN/QR authentication is not supported by the Ini authenticator."
+msgstr "O authenticator Ini não suporta a autenticação PIN/QR."
+
+#: Kitto.Auth.IniFile.pas
+msgid "Password reset is not supported by the Ini authenticator: edit the user list file instead."
+msgstr "O authenticator Ini não suporta a reposição da palavra-passe: edite antes o ficheiro com a lista de utilizadores."
+
+# ===== Kitto.Chat.Attachments =====
+#: Kitto.Chat.Attachments.pas
+msgid "\"%0:s\" is too large (%1:s): the limit is %2:s."
+msgstr "\"%0:s\" é demasiado grande (%1:s): o limite é %2:s."
+
+#: Kitto.Chat.Attachments.pas
+msgid "\"%0:s\" is too large for a picture (%1:s): the limit is %2:s."
+msgstr "\"%0:s\" é demasiado grande para uma imagem (%1:s): o limite é %2:s."
+
+#: Kitto.Chat.Attachments.pas
+msgid "\"%s\" is empty."
+msgstr "\"%s\" está vazio."
+
+#: Kitto.Chat.Attachments.pas
+msgid "Files attached to the question:"
+msgstr "Ficheiros anexados à pergunta:"
+
+#: Kitto.Chat.Attachments.pas
+msgid "No more than %d files can be attached to a conversation."
+msgstr "Não é possível anexar mais de %d ficheiros a uma conversa."
+
+#: Kitto.Chat.Attachments.pas
+msgid "The attachments of this conversation would go over %s in all."
+msgstr "Os anexos desta conversa ultrapassariam %s no total."
+
+#: Kitto.Chat.Attachments.pas
+msgid "The file has no name."
+msgstr "O ficheiro não tem nome."
+
+#: Kitto.Chat.Attachments.pas
+msgid "The question:"
+msgstr "A pergunta:"
+
+# ===== Kitto.Chat.Provider =====
+#: Kitto.Chat.Provider.pas
+msgid "Now it is %s, by the clock of the server the application runs on."
+msgstr "Agora são %s, segundo o relógio do servidor onde a aplicação é executada."
+
+#: Kitto.Chat.Provider.pas
+msgid "Previous question: %s"
+msgstr "Pergunta anterior: %s"
+
+#: Kitto.Chat.Provider.pas
+msgid "Question: %s"
+msgstr "Pergunta: %s"
+
+#: Kitto.Chat.Provider.pas
+msgid "The language of this chat is %0:s. Reply in %0:s."
+msgstr "O idioma deste chat é %0:s. Responde em %0:s."
+
+#: Kitto.Chat.Provider.pas
+msgid "Your field of expertise is %s."
+msgstr "A tua área de especialização é %s."
+
+#: Kitto.Chat.Provider.pas
+msgid "Your name is %s."
+msgstr "O teu nome é %s."
+
+# ===== Kitto.Chat.Runner =====
+#: Kitto.Chat.Runner.pas
+msgid "Reply cancelled."
+msgstr "Resposta cancelada."
+
+# ===== Kitto.Metadata.DataView =====
+#: Kitto.Metadata.DataView.pas
+msgid "%s is required."
+msgstr "%s é obrigatório."
+
+# ===== Kitto.Metadata.ViewBuilders =====
+#: Kitto.Metadata.ViewBuilders.pas
+msgid "AutoCalendar: %s field %s not found in model %s."
+msgstr "AutoCalendar: campo de %s %s não encontrado no model %s."
+
+#: Kitto.Metadata.ViewBuilders.pas
+msgid "AutoChart: %s field %s not found in model %s."
+msgstr "AutoChart: campo de %s %s não encontrado no model %s."
+
+#: Kitto.Metadata.ViewBuilders.pas
+msgid "AutoGoogleMap: %s field %s not found in model %s."
+msgstr "AutoGoogleMap: campo de %s %s não encontrado no model %s."
+
+#: Kitto.Metadata.ViewBuilders.pas
+msgid "AutoGroupingList: field %s not found in model %s."
+msgstr "AutoGroupingList: campo %s não encontrado no model %s."
+
+#: Kitto.Metadata.ViewBuilders.pas
+msgid "address"
+msgstr "endereço"
+
+#: Kitto.Metadata.ViewBuilders.pas
+msgid "end date"
+msgstr "data de fim"
+
+#: Kitto.Metadata.ViewBuilders.pas
+msgid "event notes"
+msgstr "notas do evento"
+
+#: Kitto.Metadata.ViewBuilders.pas
+msgid "event type"
+msgstr "tipo de evento"
+
+#: Kitto.Metadata.ViewBuilders.pas
+msgid "id"
+msgstr "id"
+
+#: Kitto.Metadata.ViewBuilders.pas
+msgid "info"
+msgstr "informações"
+
+#: Kitto.Metadata.ViewBuilders.pas
+msgid "label"
+msgstr "etiqueta"
+
+#: Kitto.Metadata.ViewBuilders.pas
+msgid "start date"
+msgstr "data de início"
+
+#: Kitto.Metadata.ViewBuilders.pas
+msgid "title"
+msgstr "título"
+
+#: Kitto.Metadata.ViewBuilders.pas
+msgid "value"
+msgstr "valor"
+
+# ===== Kitto.Rules =====
+#: Kitto.Rules.pas
+msgid "%s must be at least %s characters long."
+msgstr "%s deve ter pelo menos %s caracteres."
+
+#: Kitto.Rules.pas
+msgid "%s must be at most %s characters long."
+msgstr "%s deve ter no máximo %s caracteres."
+
+#: Kitto.Rules.pas
+msgid "%s must be less than or equal to %s."
+msgstr "%s deve ser menor ou igual a %s."
+
+#: Kitto.Rules.pas
+msgid "%s: \"%s\" is not one of the allowed values."
+msgstr "%s: \"%s\" não é um dos valores permitidos."
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "Attach a file"
+msgstr "Anexar um ficheiro"
+
+#: Kitto.Web.Application.pas
+msgid "Copied"
+msgstr "Copiado"
+
+#: Kitto.Web.Application.pas
+msgid "Copy the conversation"
+msgstr "Copiar a conversa"
+
+#: Kitto.Web.Application.pas
+msgid "Copy this answer"
+msgstr "Copiar esta resposta"
+
+#: Kitto.Web.Application.pas
+msgid "Could not copy to the clipboard"
+msgstr "Não foi possível copiar para a área de transferência"
+
+#: Kitto.Web.Application.pas
+msgid "Print"
+msgstr "Imprimir"
+
+#: Kitto.Web.Application.pas
+msgid "Question"
+msgstr "Pergunta"
+
+#: Kitto.Web.Application.pas
+msgid "Sending..."
+msgstr "A enviar..."
+
+#: Kitto.Web.Application.pas
+msgid "Stop"
+msgstr "Parar"
+
+#: Kitto.Web.Application.pas
+msgid "The file could not be attached."
+msgstr "Não foi possível anexar o ficheiro."
+
+#: Kitto.Web.Application.pas
+msgid "There is nothing to print yet."
+msgstr "Ainda não há nada para imprimir."
+
+# ===== Kitto.Web.Handler.Chat =====
+#: Kitto.Web.Handler.Chat.pas
+msgid "%0:s - printed on %1:s"
+msgstr "%0:s - impresso em %1:s"
+
+#: Kitto.Web.Handler.Chat.pas
+msgid "Attachments are not enabled for this application."
+msgstr "Os anexos não estão ativados nesta aplicação."
+
+#: Kitto.Web.Handler.Chat.pas
+msgid "No file was sent."
+msgstr "Nenhum ficheiro foi enviado."
+
+#: Kitto.Web.Handler.Chat.pas
+msgid "That file is too large: the limit is %s."
+msgstr "O ficheiro é demasiado grande: o limite é %s."
+
+# ===== Kitto.Web.Host =====
+#: Kitto.Web.Host.pas
+msgid "Server/Engine says \"%s\", which this build does not have: starting on Indy."
+msgstr "Server/Engine indica \"%s\", que esta compilação não inclui: a iniciar com Indy."
+
+# ===== Kitto.Web.Server.HttpSys =====
+#: Kitto.Web.Server.HttpSys.pas
+msgid "The request is larger than this server accepts."
+msgstr "O pedido é maior do que este servidor aceita."
+
+# ===== Kitto.Chat.Provider =====
+#: Kitto.Chat.Provider.pas
+msgid "%s API error (HTTP %d %s) from %s, model %s."
+msgstr "Erro da API %s (HTTP %d %s) de %s, modelo %s."
+
+#: Kitto.Chat.Provider.pas
+msgid "%s API error (HTTP %d %s)."
+msgstr "Erro da API %s (HTTP %d %s)."
+
+#: Kitto.Chat.Provider.pas
+msgid "(The answer was cut: it reached the length limit of a reply. Ask to continue.)"
+msgstr "(A resposta foi cortada: atingiu o limite de comprimento de uma resposta. Peça para continuar.)"
+
+# ===== Kitto.Html.HelpChatPanel =====
+#: Kitto.Html.HelpChatPanel.pas
+msgid "Help chat"
+msgstr "Chat de ajuda"
+
+# ===== Kitto.Chat.Provider.Gemini =====
+#: Kitto.Chat.Provider.Gemini.pas
+msgid "The assistant did not return any content (%s)."
+msgstr "O assistente não devolveu nenhum conteúdo (%s)."
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "Model"
+msgstr "Modelo"
+
+#: Kitto.Web.Application.pas
+msgid "Now answering: %s"
+msgstr "Agora responde: %s"
+
+# ===== Kitto.Chat.Prompt =====
+#: Kitto.Chat.Prompt.pas
+msgid "What the tools can reach:"
+msgstr "O que as ferramentas podem alcançar:"
+
+# ===== Kitto.Chat.Runner =====
+#: Kitto.Chat.Runner.pas
+msgid "No more tool calls are allowed in this reply: answer the user now."
+msgstr "Não são permitidas mais chamadas de ferramentas nesta resposta: responda agora ao utilizador."
+
+#: Kitto.Chat.Runner.pas
+msgid "No result was reported."
+msgstr "Nenhum resultado foi comunicado."
+
+#: Kitto.Chat.Runner.pas
+msgid "The action was not confirmed in time."
+msgstr "A ação não foi confirmada a tempo."
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "The assistant wants to:"
+msgstr "O assistente quer:"
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "Open:"
+msgstr "Abrir:"
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "Search:"
+msgstr "Pesquisar:"
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "Run:"
+msgstr "Executar:"
+
+# ===== Kitto.Chat.Runner =====
+#: Kitto.Chat.Runner.pas
+msgid "Not done: one reply may take at most %d actions. Answer the user now with what was done."
+msgstr "Não executada: uma resposta pode realizar no máximo %d ações. Responda agora ao usuário com o que foi feito."
+
+# ===== Kitto.Chat.Runner =====
+#: Kitto.Chat.Runner.pas
+msgid "Failed: %s"
+msgstr "Falhou: %s"
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "Open record:"
+msgstr "Abrir registo:"
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "New record:"
+msgstr "Novo registo:"
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "Ask the assistant"
+msgstr "Perguntar ao assistente"
+
+#: Kitto.Web.Application.pas
+msgid "Why did this error appear, and what should I do?"
+msgstr "Porque apareceu este erro, e o que devo fazer?"
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "File:"
+msgstr "Ficheiro:"
+
+# ===== Kitto.Chat.Runner =====
+#: Kitto.Chat.Runner.pas
+msgid "The user refused this action."
+msgstr "O utilizador recusou esta ação."
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "Send to the assistant:"
+msgstr "Enviar ao assistente:"
+
+#: Kitto.Web.Application.pas
+msgid "columns:"
+msgstr "colunas:"
+
+#: Kitto.Web.Application.pas
+msgid "rows of"
+msgstr "linhas de"
+
+#: Kitto.Web.Application.pas
+msgid "the record open in"
+msgstr "o registo aberto em"
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "row"
+msgstr "linha"
+
+# ===== Kitto.Chat.Runner =====
+#: Kitto.Chat.Runner.pas
+msgid "Not continued: a new question was asked."
+msgstr "Não continuada: foi feita uma nova pergunta."
+
+# ===== Kitto.Web.Handler.Chat =====
+#: Kitto.Web.Handler.Chat.pas
+msgid "Not continued: the page was opened again."
+msgstr "Não continuada: a página foi reaberta."
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "row of"
+msgstr "linha de"
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "Click to rename"
+msgstr "Clique para mudar o nome"
+
+#: Kitto.Web.Application.pas
+msgid "Conversations"
+msgstr "Conversas"
+
+#: Kitto.Web.Application.pas
+msgid "Delete the conversation \"%s\"?"
+msgstr "Eliminar a conversa \"%s\"?"
+
+#: Kitto.Web.Application.pas
+msgid "New conversation"
+msgstr "Nova conversa"
+
+#: Kitto.Web.Application.pas
+msgid "No saved conversations yet."
+msgstr "Ainda não há conversas guardadas."
+
+#: Kitto.Web.Application.pas
+msgid "Pin"
+msgstr "Fixar"
+
+#: Kitto.Web.Application.pas
+msgid "This conversation is no longer there."
+msgstr "Esta conversa já não existe."
+
+#: Kitto.Web.Application.pas
+msgid "Unpin"
+msgstr "Desafixar"
+
+# ===== Kitto.Web.Handler.Chat =====
+#: Kitto.Web.Handler.Chat.pas
+msgid "Not continued: a new conversation was started."
+msgstr "Não continuada: foi iniciada uma nova conversa."
+
+#: Kitto.Web.Handler.Chat.pas
+msgid "Not continued: another conversation was opened."
+msgstr "Não continuada: foi aberta outra conversa."
+
+#: Kitto.Web.Handler.Chat.pas
+msgid "Not continued: the conversation was deleted."
+msgstr "Não continuada: a conversa foi eliminada."
+
+# ===== Kitto.Html.Files =====
+#: Kitto.Html.Files.pas
+msgid "The file %s is too large: the largest allowed is %d bytes."
+msgstr "O ficheiro %s é demasiado grande: o máximo permitido é %d bytes."
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "The file %s is not of an accepted type (%s)."
+msgstr "O ficheiro %s não é de um tipo aceite (%s)."
+
+#: Kitto.Web.Application.pas
+msgid "The file %s is too large: the largest allowed is %s."
+msgstr "O ficheiro %s é demasiado grande: o máximo permitido é %s."
+
+# ===== Kitto.Web.Handler.Chat =====
+#: Kitto.Web.Handler.Chat.pas
+msgid "You have asked the assistant many questions in the last hour: please try again later."
+msgstr "Fez muitas perguntas ao assistente na última hora: tente novamente mais tarde."
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "The conversation changed in another window: this is how it stands now."
+msgstr "A conversa mudou noutra janela: é assim que está agora."
+
+# ===== Kitto.Chat.DocSearch =====
+#: Kitto.Chat.DocSearch.pas
+msgid "I could not find a specific page for your question."
+msgstr "Não encontrei uma página específica para a sua pergunta."
+
+#: Kitto.Chat.DocSearch.pas
+msgid "The help index is not available."
+msgstr "O índice da ajuda não está disponível."
+
+# ===== Kitto.Chat.Runner =====
+#: Kitto.Chat.Runner.pas
+msgid "Note: the attached files were not read, because this assistant cannot read files."
+msgstr "Nota: os ficheiros anexados não foram lidos, porque este assistente não consegue ler ficheiros."
+
+#: Kitto.Chat.Runner.pas
+msgid "The assistant carried out what it could, but did not write an answer. Ask again if something is missing."
+msgstr "O assistente fez o que pôde, mas não escreveu uma resposta. Pergunte novamente se faltar alguma coisa."
+
+#: Kitto.Chat.Runner.pas
+msgid "The assistant is busy: please try again in a moment."
+msgstr "O assistente está ocupado: tente novamente dentro de momentos."
+
+# ===== Kitto.Web.Application =====
+#: Kitto.Web.Application.pas
+msgid "The assistant is still answering: wait for it, or stop it, then ask again."
+msgstr "O assistente ainda está a responder: aguarde, ou pare-o, e pergunte novamente."
+
+# ===== Kitto.Chat.Stream =====
+#: Kitto.Chat.Stream.pas
+msgid "The reply of the service went on for too long and was stopped."
+msgstr "A resposta do serviço prolongou-se demasiado e foi interrompida."
+
+# ===== Kitto.Web.Handler.Chat =====
+#: Kitto.Web.Handler.Chat.pas
+msgid "The question could not be prepared. Please try again."
+msgstr "Não foi possível preparar a pergunta. Tente novamente."
+

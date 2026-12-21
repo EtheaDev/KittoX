@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Registro Iva
 
 Nel [menu amministratore](/administrator_menu), alla voce Contabilità è possibile consultare i registri IVA.

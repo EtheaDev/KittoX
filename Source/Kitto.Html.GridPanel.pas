@@ -225,6 +225,10 @@ begin
         SB.Append(' data-dblclick="view"');
       if LRowClassProvider <> '' then
         SB.Append(' data-row-class-provider="').Append(TNetEncoding.HTML.Encode(LRowClassProvider)).Append('"');
+      // Not loaded until the user searches or refreshes: the Help Chat does
+      // not read such a list (kxchat.js clears the mark at the first load).
+      if not LAutoOpen then
+        SB.Append(' data-kx-unloaded="true"');
       SB.Append('>');
       SB.Append(BuildDataRows(LStore, LViewTable, LViewAlias, LUrlViewName, LGridLayout));
       SB.Append('</tbody></table></div>');
@@ -422,7 +426,8 @@ begin
       end
       else
       begin
-        SB.Append('<th style="text-align:').Append(LAlign).Append(';').Append(LWidthStyle).Append('">');
+        // data-field on every column: the Help Chat reads the rows by it.
+        SB.Append('<th data-field="').Append(LFieldName).Append('" style="text-align:').Append(LAlign).Append(';').Append(LWidthStyle).Append('">');
         SB.Append(TNetEncoding.HTML.Encode(LLabel));
         SB.Append('<span class="kx-col-resize" onmousedown="kxGrid.startColResize(event,this)"></span>');
         SB.Append('</th>');

@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione delle taglie
 
 Maschera di Inserimento/Modifica/Visualizzazione delle [taglie](/size).

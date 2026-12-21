@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Menù operatore/amministatore
 
 Il menu amministratore di [Sport Club Manager](/start) compare quando si [accede all'applicazione](/login) con le credenziali di utente operatore/amministratore.

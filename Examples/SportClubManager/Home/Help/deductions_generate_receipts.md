@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Detrazioni Fiscali - Genera ricevute
 
 Dalla mappa elenco delle [detrazioni fiscali](/admin_taxdeductions), è possibile generare le ricevute fiscali per i genitori aventi diritto.

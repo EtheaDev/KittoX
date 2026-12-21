@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Squadre
 
 Nel [menu amministratore](/administrator_menu), alla voce Attività è possibile gestire le squadre della società sportiva.

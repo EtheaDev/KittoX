@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione di una causale contabile
 
 Maschera di Inserimento/Modifica/Visualizzazione di una [causale contabile](/admin_accountingreasons).

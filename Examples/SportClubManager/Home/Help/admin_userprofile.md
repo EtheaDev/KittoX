@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Dati profilo
 Dal [menu amministratore](/administrator_menu) è possibile accedere alla maschera di modifica/visualizzazione del profilo utente collegato.
 

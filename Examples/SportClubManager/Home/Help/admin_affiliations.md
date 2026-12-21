@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Affiliazioni
 
 Nel [menu amministratore](/administrator_menu), alla voce Attività è possibile gestire le affiliazioni alle federazioni della società sportiva.

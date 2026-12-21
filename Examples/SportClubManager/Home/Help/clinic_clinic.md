@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione degli ambulatori
 
 Maschera di Inserimento/Modifica/Visualizzazione degli [ambulatori](/clinic) per le visite mediche.

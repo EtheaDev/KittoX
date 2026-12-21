@@ -1,0 +1,13 @@
+ModelName: KxScreenPet
+DisplayLabel: Pet
+PluralDisplayLabel: Pets
+Fields:
+  Id: String(10) not null primary key
+    IsVisible: False
+  Name: String(40) not null
+  Owner: Reference(KxScreenOwner)
+    Fields:
+      Owner_Id:
+  Doll: Reference(KxScreenDoll)
+    Fields:
+      Doll_Id:

@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Famiglie
 
 Nel [menu amministratore](/administrator_menu), alla voce Gestione Anagrafiche è possibile gestire le Famiglie.

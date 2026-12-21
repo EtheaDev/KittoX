@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione di una ritenuta d'acconto
 
 Maschera di Inserimento/Modifica/Visualizzazione di una [ritenuta d'acconto](/admin_withholdings).

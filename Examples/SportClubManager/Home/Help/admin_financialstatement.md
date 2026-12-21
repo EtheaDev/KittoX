@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Bilancio
 
 Nel [menu amministratore](/administrator_menu), alla voce Contabilità è possibile consultare il bilancio.

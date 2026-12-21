@@ -1,4 +1,6 @@
 ﻿DisplayLabel: %Config:AppTitle%
+# The members' assistant (HelpChat/Profiles/Soci) for every screen of a USER.
+HelpChatProfile: Soci
 Controller: BorderPanel
   .NorthView:
     Controller: ToolBar

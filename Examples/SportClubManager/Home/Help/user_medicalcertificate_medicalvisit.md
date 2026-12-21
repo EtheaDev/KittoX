@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Maschera di Modifica/Visualizzazione del Certificato medico
 
 Maschera di visualizzazione dei dati del [certificato medico](/user_medicalcertificate).

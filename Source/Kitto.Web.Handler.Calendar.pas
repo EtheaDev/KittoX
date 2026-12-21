@@ -209,8 +209,10 @@ begin
       // The hosting List's filter panel applies to the calendar as to every
       // other presenter: its current values travel as f_N request fields.
       LFilterExpr := BuildRequestFilterExpression(ADataView.FindNode('Controller'));
+      // The '%' of the values typed in the filters were kept from the macros
+      // (which ran when the query was built): back to '%' here.
       if LFilterExpr <> '' then
-        LCommandText := AddToSQLWhereClause(LCommandText, LFilterExpr);
+        LCommandText := AddToSQLWhereClause(LCommandText, SQLRestoreUserText(LFilterExpr));
       if LHasDateRange or (LFilterExpr <> '') then
         LDBQuery.CommandText := LCommandText;
       if LHasDateRange then

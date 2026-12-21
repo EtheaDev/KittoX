@@ -25,5 +25,7 @@ Fields:
       Hair_Id:
   Phone: String(16)
     DisplayLabel: _(Phone)
+    # A personal datum: the Help Chat never sends it to the AI service (read_data).
+    HelpChatExclude: True
     Rules:
       SubType: phone_number

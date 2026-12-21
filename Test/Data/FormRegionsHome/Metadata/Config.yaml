@@ -1,0 +1,5 @@
+﻿# Application used by Kitto.FormRegionsTests: the BorderPanel regions declared
+# around a form (NorthView, SouthView, WestView, EastView under Controller/BorderPanel).
+# Nothing here reads a database.
+AppName: KxFormRegionsTest
+AppTitle: Form regions tests

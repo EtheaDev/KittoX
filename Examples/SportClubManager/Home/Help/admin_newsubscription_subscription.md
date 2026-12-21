@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Nuova Iscrizione
 Maschera di inserimento di una nuova iscrizione.
 

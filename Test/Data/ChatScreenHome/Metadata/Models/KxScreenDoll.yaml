@@ -1,0 +1,27 @@
+ModelName: KxScreenDoll
+DisplayLabel: Doll
+PluralDisplayLabel: Dolls
+Fields:
+  Id: String(10) not null primary key
+    IsVisible: False
+  Name: String(40) not null
+    DisplayLabel: Name of the doll
+    Hint: The name printed on the box
+  Status: String(1)
+    AllowedValues:
+      A: Active
+      S: Suspended
+  Born: Date
+    IsReadOnly: True
+  Price: Currency
+  Notes: Memo
+  Pieces: Integer
+    Rules:
+      MinValue: 1
+      MaxValue: 99
+  OnSale: Boolean
+  TaxCode: String(16)
+    DisplayLabel: Tax code
+    HelpChatExclude: True
+  Secret: String(20)
+    IsPassword: True

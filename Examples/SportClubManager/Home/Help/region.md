@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Regioni
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri geografici è possibile gestire le regioni.

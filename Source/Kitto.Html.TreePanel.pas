@@ -16,7 +16,8 @@
 
 /// <summary>
 ///  KittoX tree menu controller. Renders a navigation tree from TKTreeView
-///  using HTML5 details/summary elements and HTMX links.
+///  using HTML5 details/summary elements and HTMX links. With ShowSearch a
+///  search box above the tree filters the menu items client-side (kxtree.js).
 /// </summary>
 unit Kitto.Html.TreePanel;
 
@@ -40,11 +41,17 @@ type
   strict private
     function RenderTreeNodes(const ANodes: IKTreeViewNodes; const AViews: TKViews): string;
     function GetTreeView: string;
+    function GetShowSearch: Boolean;
+    function GetSearchMinLength: Integer;
   public
     /// <summary>Renders the navigation tree from the referenced TreeView.</summary>
     function Render: string; override;
     [YamlNode('TreeView', 'MainMenu', 'Name of the TreeView to render as tree panel')]
     property TreeView: string read GetTreeView;
+    [YamlNode('ShowSearch', 'False', 'Show a search box above the tree that filters the menu items')]
+    property ShowSearch: Boolean read GetShowSearch;
+    [YamlNode('SearchMinLength', '3', 'Number of characters to type before the search box filters the tree')]
+    property SearchMinLength: Integer read GetSearchMinLength;
   end;
 
 implementation
@@ -144,7 +151,8 @@ begin
               and not MatchText(LView.GetString('Controller'), ['Wizard']) then
             begin
               SB.Append('<a class="kx-tree-leaf" href="#" ');
-              SB.Append('data-view="').Append(LViewName).Append('" ');
+              SB.Append('data-view="').Append(LViewName).Append('"');
+              SB.Append(MenuSkillAttr(LView.ControllerType, LViewName, LView.GetString('HelpChatAction'))).Append(' ');
               SB.Append('data-label="').Append(LDisplayLabel).Append('" ');
               SB.Append('data-tab-label="').Append(LTabLabel).Append('" ');
               SB.Append('title="').Append(TNetEncoding.HTML.Encode(LTabLabel)).Append('" ');
@@ -155,7 +163,8 @@ begin
             else
             begin
               // Modal, Wizard, non-DataView: always append to body as overlay
-              SB.Append('<a class="kx-tree-leaf" ');
+              SB.Append('<a class="kx-tree-leaf"');
+              SB.Append(MenuSkillAttr(LView.ControllerType, LViewName, LView.GetString('HelpChatAction'))).Append(' ');
               SB.Append(GetMenuActionVerb(LView.ControllerType, LViewName)).Append(' ');
               SB.Append('title="').Append(TNetEncoding.HTML.Encode(LTabLabel)).Append('" ');
               SB.Append('hx-target="body" hx-swap="beforeend">');
@@ -179,6 +188,18 @@ begin
     Result := 'MainMenu';
 end;
 
+function TKXTreePanelController.GetShowSearch: Boolean;
+begin
+  Result := Config.GetBoolean('ShowSearch', False);
+end;
+
+function TKXTreePanelController.GetSearchMinLength: Integer;
+begin
+  Result := Config.GetInteger('SearchMinLength', 3);
+  if Result < 1 then
+    Result := 1;
+end;
+
 function TKXTreePanelController.Render: string;
 var
   LTemplatePath: string;
@@ -188,6 +209,7 @@ var
   LTreeViewName: string;
   LTreeView: TKView;
   LChildNodes: IKTreeViewNodes;
+  LSearchBox: string;
 begin
   LHtmlId := GetHtmlId;
   LTitle := Config.GetExpandedString('Title', '');
@@ -203,6 +225,19 @@ begin
   if Assigned(LTreeView) and Supports(LTreeView, IKTreeViewNodes, LChildNodes) then
     LTreeContent := RenderTreeNodes(LChildNodes, TKConfig.Instance.Views);
 
+  // Search box: kxtree.js filters the leaves whose text contains the typed text
+  // (after SearchMinLength characters); a folder hides only when none of its
+  // children is visible.
+  LSearchBox := '';
+  if ShowSearch then
+    LSearchBox := Format(
+      '<div class="kx-tree-search">' +
+      '<input type="search" class="kx-tree-search-input" placeholder="%s" ' +
+      'autocomplete="off" spellcheck="false" data-min-length="%d" ' +
+      'oninput="kxTree.filter(this)" onkeydown="kxTree.keydown(event, this)">' +
+      '</div>',
+      [TNetEncoding.HTML.Encode(_('Search')), SearchMinLength]);
+
   LTemplatePath := TKXTemplateEngine.Instance.FindTemplatePath('', 'TreePanel');
   if LTemplatePath <> '' then
   begin
@@ -212,16 +247,17 @@ begin
         ATemplate.SetData('htmlId', TValue.From<string>(LHtmlId));
         ATemplate.SetData('title', TValue.From<string>(LTitle));
         ATemplate.SetData('treeContent', TValue.From<string>(LTreeContent));
+        ATemplate.SetData('searchBox', TValue.From<string>(LSearchBox));
       end);
   end
   else
   begin
     Result := Format(
       '<nav id="%s" class="kx-tree-panel">' +
-      '<div class="kx-tree-panel-title">%s</div>' +
+      '<div class="kx-tree-panel-title">%s</div>%s' +
       '<div class="kx-tree-panel-body">%s</div>' +
       '</nav>',
-      [LHtmlId, LTitle, LTreeContent]);
+      [LHtmlId, LTitle, LSearchBox, LTreeContent]);
   end;
 end;
 

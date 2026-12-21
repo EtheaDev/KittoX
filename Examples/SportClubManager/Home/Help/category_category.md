@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione delle categorie
 
 Maschera di Inserimento/Modifica/Visualizzazione delle [categorie](/category).

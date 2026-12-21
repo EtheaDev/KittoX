@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Elenco della rosa di una squadra
 Lista della rosa di una [squadra](/admin_teams_team).
 

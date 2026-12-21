@@ -83,6 +83,15 @@ type
     /// </summary>
     [Test]
     procedure GenerateRandomPassword_WithNoValidatePasswordNode_DoesNotCrash;
+    /// <summary>
+    ///  The provisional password is 10 characters, the last one special, and
+    ///  does not depend on the ValidatePassword rule. It used to be built
+    ///  again until the rule matched, always 9 characters long: with a rule
+    ///  asking for 10 or more the loop never ended and every "forgot
+    ///  password" request kept a server thread spinning.
+    /// </summary>
+    [Test]
+    procedure GenerateRandomPassword_IsTenCharactersWhateverTheRule;
   end;
 
 implementation
@@ -179,6 +188,24 @@ begin
     Assert.IsTrue(Length(LPassword) >= 8,
       'A random password must still be produced against the default policy when '
       + 'no ValidatePassword node is configured.');
+  finally
+    LAuth.Free;
+  end;
+end;
+
+procedure TKDBCryptAuthenticatorPolicyTests.GenerateRandomPassword_IsTenCharactersWhateverTheRule;
+var
+  LAuth: TTestableDBCryptAuthenticator;
+  LPassword: string;
+begin
+  LAuth := TTestableDBCryptAuthenticator.Create;
+  try
+    // A rule no 10-character password satisfies: the generator must not try.
+    LAuth.Config.SetString('ValidatePassword/RegEx', '^.{12,64}$');
+    LPassword := LAuth.PublicGenerateRandomPassword;
+    Assert.AreEqual(10, Length(LPassword), 'Password "' + LPassword + '"');
+    Assert.IsFalse(CharInSet(LPassword[10], ['0'..'9', 'A'..'Z', 'a'..'z']),
+      'The last character of "' + LPassword + '" must be a special one.');
   finally
     LAuth.Free;
   end;

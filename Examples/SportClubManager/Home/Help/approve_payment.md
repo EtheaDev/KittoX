@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Approvazione Pagamento
 Dalla finestra di [pagamenti](/admin_payments) di [Sport Club Manager](/start) per gli amministratori è possibile approvare il pagamento di un iscritto.
 

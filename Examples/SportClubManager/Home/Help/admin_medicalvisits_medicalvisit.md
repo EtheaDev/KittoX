@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione delle visite mediche
 
 Maschera di Inserimento/Modifica/Visualizzazione delle  [visite mediche](/admin_medicalvisits) di un atleta.

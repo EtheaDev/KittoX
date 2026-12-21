@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Tipi visite mediche
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri gestionali è possibile gestire le tipologie di visite mediche.

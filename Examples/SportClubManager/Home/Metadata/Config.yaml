@@ -51,12 +51,39 @@ HelpChat:
   # Italian: a question asked in another language is turned into Italian search
   # terms before the manual is searched.
   DocLanguage: it
-  AssistantName: Assistente SCM
+  # Two assistants, one per role. The one at the root answers the secretariat
+  # (ADMIN); the profile Soci answers the members (USER). The profile follows
+  # the home of the user: USER_Home (and its tablet and tiles variants) declares
+  # HelpChatProfile: Soci, so every screen a member opens - those without a
+  # profile of their own included - talks to the members' assistant. The
+  # server accepts from the browser only a profile the user is entitled to.
+  # The manual is split by the "areas:" of each page of Home\Help: segreteria,
+  # soci, and the pages with no areas (access, password, privacy...) for both.
+  AssistantName: Assistente della segreteria
+  AssistantIcon: Manager
+  Expertise: gestione di un'associazione sportiva, anagrafiche, iscrizioni, quote e pagamenti, contabilità, visite mediche, federazioni
+  Greeting: Ciao, sono l'assistente della segreteria. Chiedimi come si usa una schermata o come si fa un'operazione.
+  DocAreas: segreteria
+  DataAccess: Metadata
+  Skills:
+    Enabled: True
   Claude:
     ApiKey: %ENV(ANTHROPIC_API_KEY)%
     Model: claude-haiku-4-5
     MaxTokens: 1024
     GroundingMaxPages: 3
+  Profiles:
+    Soci:
+      AssistantName: Assistente del socio
+      AssistantIcon: CustomerSupport
+      Expertise: iscrizione ai corsi, rate e pagamenti, documenti e certificati medici, profilo personale
+      Greeting: Ciao, sono l'assistente dei soci. Chiedimi come iscriverti a un corso, come pagare una rata o dove caricare un certificato.
+      DocAreas: soci
+      # Nothing of the screen goes to the service, and only the skills that
+      # move around the application or read the manual.
+      DataAccess: None
+      Skills:
+        Allowed: open_menu, search, open_record, explain_error
 
 # Defaults for entire application
 Defaults:
@@ -75,8 +102,8 @@ Defaults:
     Width: 1000
     Height: 700
   Layout:
-    Char_Width_Factor: 0,86
-    Char_Height_Factor: 0,95
+    Char_Width_Factor: 0.86
+    Char_Height_Factor: 0.95
     MemoWidth: 70
     MaxFieldWidth: 70
     MinFieldWidth: 6
@@ -90,7 +117,7 @@ Databases:
   Main: FD
     Connection:
       DriverID: MSSQL
-      Server: 127.0.0.1, 1435
+      Server: 127.0.0.1, 1433
       ApplicationName: %APPTITLE%
       Database: KITTOXSCM
       OSAuthent: No

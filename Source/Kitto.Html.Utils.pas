@@ -92,11 +92,54 @@ procedure SetDefaultIconSize(const ASize: string);
 /// </summary>
 function GetMenuActionVerb(const AControllerType, AViewName: string): string;
 
+/// <summary>
+///  The attribute that marks a menu item for the help chat skills
+///  (<c>data-kx-menu</c>, the view name): the browser collects every marked
+///  item of every menu on the page - already filtered by the access control
+///  when it was rendered - and the assistant opens one by clicking it, the way
+///  the user would. Empty for what an assistant must never trigger (Logout,
+///  and a view whose <c>HelpChatAction</c> is <c>Never</c>, passed in
+///  <c>AHelpChatAction</c>). Starts with a blank.
+///  <para>An item whose controller is a tool does not open a screen: clicking
+///  it runs the tool. It is marked <c>data-kx-confirm="ask"</c> as well, and
+///  the assistant asks the user before clicking it - as it does for the same
+///  tool in a toolbar - unless the view says <c>HelpChatAction: Allowed</c>.</para>
+/// </summary>
+function MenuSkillAttr(const AControllerType, AViewName: string;
+  const AHelpChatAction: string = ''): string;
+
+/// <summary>
+///  True when a <c>HelpChatAction</c> value forbids the assistant the thing it
+///  is set on. The values: <c>Allowed</c> (no confirmation), <c>Confirm</c>
+///  (the default) and <c>Never</c>.
+/// </summary>
+function IsHelpChatNever(const AHelpChatAction: string): Boolean;
+
+/// <summary>
+///  The attributes that offer a toolbar command to the help chat skills:
+///  <c>data-kx-cmd</c> with the command, and <c>data-kx-confirm="no"</c> when
+///  its <c>HelpChatAction</c> is <c>Allowed</c>. Empty when it is
+///  <c>Never</c>. Starts with a blank.
+/// </summary>
+function CommandSkillAttr(const ACommand, AHelpChatAction: string): string;
+
+/// <summary>
+///  Expands the macros of a text that is HTML -- an HtmlPanel's markup, a
+///  status bar's text -- encoding what each macro brings in, not the markup
+///  around it. A macro's value can be data (<c>%Auth:UserName%</c>, a user's
+///  e-mail, a field of a record): as is, it would become markup in the page.
+///  A macro that expands to markup on purpose is written with a trailing
+///  <c>$</c> before the closing percent sign, like the raw output of the
+///  templates (<c>%Config:Banner$%</c>), and goes in unchanged.
+/// </summary>
+function ExpandHtmlMacros(const AText: string): string;
+
 implementation
 
 uses
   System.Types,
   System.StrUtils,
+  System.NetEncoding,
   System.Rtti,
   System.Generics.Collections,
   {$IFDEF MSWINDOWS}
@@ -109,10 +152,132 @@ uses
   Kitto.Html.Controller,
   Kitto.Web.Application;
 
+// The '_(...)' of a text translated, as the macro engine does, with the
+// macros still in it: the catalogue holds 'User: %Auth:UserName%'.
+function TranslateDirectives(const AText: string): string;
+var
+  LStart, LEnd, LFrom: Integer;
+  LLocalized: string;
+begin
+  Result := AText;
+  LFrom := 1;
+  LStart := Pos('_(', Result, LFrom);
+  while LStart > 0 do
+  begin
+    LEnd := Pos(')', Result, LStart + 2);
+    if LEnd > LStart + 2 then
+    begin
+      LLocalized := _(Copy(Result, LStart + 2, LEnd - LStart - 2));
+      Result := Copy(Result, 1, LStart - 1) + LLocalized + Copy(Result, LEnd + 1, MaxInt);
+      LFrom := LStart + Length(LLocalized);
+    end
+    else
+      LFrom := LStart + 2;
+    LStart := Pos('_(', Result, LFrom);
+  end;
+end;
+
+function ExpandHtmlMacros(const AText: string): string;
+var
+  I, LStart, LEnd: Integer;
+  LText, LToken, LValue: string;
+  LRaw: Boolean;
+begin
+  Result := '';
+  LText := TranslateDirectives(AText);
+  I := 1;
+  while I <= Length(LText) do
+  begin
+    LStart := Pos('%', LText, I);
+    if LStart = 0 then
+      Break;
+    LEnd := Pos('%', LText, LStart + 1);
+    if LEnd = 0 then
+      Break;
+    LToken := Copy(LText, LStart, LEnd - LStart + 1);
+    // A macro has no blank and no markup inside: '50% and 60%' is text.
+    if (Length(LToken) < 3) or (LToken.IndexOfAny([' ', #9, #10, #13, '<', '>', '"', '''']) >= 0) then
+    begin
+      Result := Result + Copy(LText, I, LStart - I + 1);
+      I := LStart + 1;
+      Continue;
+    end;
+    LRaw := LToken[Length(LToken) - 1] = '$';
+    if LRaw then
+      LValue := Copy(LToken, 1, Length(LToken) - 2) + '%'
+    else
+      LValue := LToken;
+    TEFMacroExpansionEngine.Instance.Expand(LValue);
+    Result := Result + Copy(LText, I, LStart - I);
+    if LRaw then
+      Result := Result + LValue
+    else if LValue = LToken then
+      // Not a macro, or one nobody knows: left as written.
+      Result := Result + LToken
+    else
+      // Its '%' as an entity: the same on screen, never a macro.
+      Result := Result + StringReplace(TNetEncoding.HTML.Encode(LValue), '%', '&#37;', [rfReplaceAll]);
+    I := LEnd + 1;
+  end;
+  Result := Result + Copy(LText, I, MaxInt);
+end;
+
 var
   _IconMap: TDictionary<string, string>;
   _IconStyle: string;
   _DefaultIconSize: TKXIconSize;
+
+function IsHelpChatNever(const AHelpChatAction: string): Boolean;
+begin
+  Result := SameText(Trim(AHelpChatAction), 'Never');
+end;
+
+function CommandSkillAttr(const ACommand, AHelpChatAction: string): string;
+begin
+  if (ACommand = '') or IsHelpChatNever(AHelpChatAction) then
+    Exit('');
+  Result := ' data-kx-cmd="' + TNetEncoding.HTML.Encode(ACommand) + '"';
+  if SameText(Trim(AHelpChatAction), 'Allowed') then
+    Result := Result + ' data-kx-confirm="no"';
+end;
+
+// True when the controller registered as AControllerType is a tool: something
+// that runs when its menu item is clicked, instead of opening a screen. Told
+// by the name of the ancestor, not to make this unit depend on the tools.
+function IsToolControllerType(const AControllerType: string): Boolean;
+var
+  LClass: TClass;
+begin
+  Result := False;
+  if AControllerType = '' then
+    Exit;
+  try
+    if not TKXControllerRegistry.Instance.HasClass(AControllerType) then
+      Exit;
+    LClass := TKXControllerRegistry.Instance.GetClass(AControllerType);
+    while Assigned(LClass) do
+    begin
+      if LClass.ClassNameIs('TKXToolController') then
+        Exit(True);
+      LClass := LClass.ClassParent;
+    end;
+  except
+    Result := False;
+  end;
+end;
+
+function MenuSkillAttr(const AControllerType, AViewName: string;
+  const AHelpChatAction: string): string;
+begin
+  if (AViewName = '') or SameText(AControllerType, 'Logout') or IsHelpChatNever(AHelpChatAction) then
+    Result := ''
+  else
+  begin
+    Result := ' data-kx-menu="' + TNetEncoding.HTML.Encode(AViewName) + '"';
+    if IsToolControllerType(AControllerType) and not SameText(Trim(AHelpChatAction), 'Allowed') then
+      Result := Result + ' data-kx-confirm="ask"';
+  end;
+end;
 
 function GetMenuActionVerb(const AControllerType, AViewName: string): string;
 begin

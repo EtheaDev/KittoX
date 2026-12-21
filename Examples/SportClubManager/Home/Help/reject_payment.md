@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Rifiuto Pagamento
 Dalla finestra di [pagamenti](/admin_payments) di [Sport Club Manager](/start) per gli amministratori è possibile rifiutare il pagamento di un iscritto.
 

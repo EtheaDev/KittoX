@@ -75,6 +75,52 @@ function SQLQuotedStr(const AString: string): string;
 ///	</summary>
 function RemoveSQLQuotes(const AString: string): string;
 
+const
+  /// <summary>Stands for a '%' typed by a user while the SQL around it still
+  /// goes through the macro engine: a value is data, and a '%Auth:...%' in it
+  /// must not be expanded. A character of the private use area, which no
+  /// user types and no macro contains. <see cref="SQLRestoreUserText" />
+  /// puts the '%' back when the macros are done.</summary>
+  SQL_USER_PERCENT = #$E000;
+  /// <summary>The escape character of the LIKE patterns that hold a value of
+  /// the user (<see cref="SQLEscapeLikeValue" />): a '!' is accepted by every
+  /// supported engine in an <c>escape '!'</c> clause.</summary>
+  SQL_LIKE_ESCAPE = '!';
+  /// <summary>The clause that goes after such a LIKE pattern.</summary>
+  SQL_LIKE_ESCAPE_CLAUSE = ' escape ''' + SQL_LIKE_ESCAPE + '''';
+
+/// <summary>AValue with the wildcards of LIKE ('%', '_') and the escape
+/// character itself preceded by <c>SQL_LIKE_ESCAPE</c>, so that the pattern
+/// finds them as written: what the user types is text, not a wildcard. Only
+/// valid in a LIKE followed by <c>SQL_LIKE_ESCAPE_CLAUSE</c>.</summary>
+function SQLEscapeLikeValue(const AValue: string): string;
+
+/// <summary>AText with its '%' turned into <c>SQL_USER_PERCENT</c>.</summary>
+function SQLProtectUserText(const AText: string): string;
+
+/// <summary>The '%' of the users back in a statement whose macros have been
+/// expanded: call it last, right before the statement is executed.</summary>
+function SQLRestoreUserText(const AText: string): string;
+
+/// <summary>
+///  Replaces every APlaceholder (e.g. <c>{value}</c>, <c>{CustomerId}</c>) in
+///  the SQL text AExpression with AValue, a value that came from a user, so
+///  that it can only ever be a value:
+///  <para>inside a string literal (an odd number of quotes before it) its
+///  quotes are doubled and its '%' protected from the macros
+///  (<see cref="SQLProtectUserText" />); when the literal is the pattern of a
+///  LIKE (<c>x like '%{value}%'</c>, also inside functions such as
+///  <c>like upper('%{value}%')</c>) its '%' and '_' are text, not wildcards
+///  (<see cref="SQLEscapeLikeValue" />), and the LIKE gets
+///  <c>escape '!'</c>. A pattern written otherwise (a concatenation, an
+///  escape clause of its own) keeps the value as it is;</para>
+///  <para>outside one only a number (dot or comma as the decimal separator)
+///  or True/False goes in as it is; anything else becomes NULL, which
+///  matches nothing.</para>
+///  The placeholder is matched ignoring case.
+/// </summary>
+procedure SQLReplaceUserValue(var AExpression: string; const APlaceholder, AValue: string);
+
 ///	<summary>Returns the SQL select clause (field list) from a given SQL
 /// statement. The return value does not include the "select" keyword.</summary>
 function GetSQLSelectClause(const ASQL: string): string;
@@ -386,6 +432,205 @@ begin
   // Insert is faster than concatenation + assignment.
   Insert(SQLQuote, Result, 1);
   Insert(SQLQuote, Result, Length(Result) + 1);
+end;
+
+function SQLProtectUserText(const AText: string): string;
+begin
+  Result := StringReplace(AText, '%', SQL_USER_PERCENT, [rfReplaceAll]);
+end;
+
+function SQLRestoreUserText(const AText: string): string;
+begin
+  Result := StringReplace(AText, SQL_USER_PERCENT, '%', [rfReplaceAll]);
+end;
+
+// A number as SQL writes it, or '' when AValue is not one.
+function SQLNumberLiteral(const AValue: string): string;
+var
+  LText: string;
+  I, LDigits, LSeparators: Integer;
+begin
+  Result := '';
+  LText := Trim(AValue);
+  if LText = '' then
+    Exit;
+  LDigits := 0;
+  LSeparators := 0;
+  for I := 1 to Length(LText) do
+  begin
+    if CharInSet(LText[I], ['0'..'9']) then
+      Inc(LDigits)
+    else if CharInSet(LText[I], ['.', ',']) then
+    begin
+      Inc(LSeparators);
+      LText[I] := '.';
+    end
+    else if not ((I = 1) and CharInSet(LText[I], ['+', '-'])) then
+      Exit;
+  end;
+  if (LDigits > 0) and (LSeparators <= 1) then
+    Result := LText;
+end;
+
+function SQLEscapeLikeValue(const AValue: string): string;
+begin
+  Result := ReplaceStr(AValue, SQL_LIKE_ESCAPE, SQL_LIKE_ESCAPE + SQL_LIKE_ESCAPE);
+  Result := ReplaceStr(Result, '%', SQL_LIKE_ESCAPE + '%');
+  Result := ReplaceStr(Result, '_', SQL_LIKE_ESCAPE + '_');
+end;
+
+type
+  // What SQLReplaceUserValue does with a value inside a literal.
+  TSQLLikeMode = (
+    slmNone,      // not a LIKE pattern: the value as it is
+    slmAddClause, // a LIKE pattern: escape the value and add the clause
+    slmEscape);   // a LIKE pattern that already has our clause: escape only
+
+// Whether the string literal holding the placeholder at APos (inside it) is the
+// pattern of a LIKE, and where the escape clause goes (AInsertPos, the position
+// right after the pattern). Recognized: like 'p', like f('p'), like f(g('p')),
+// ilike too; anything else is slmNone.
+function SQLLikeMode(const AExpression: string; const APos, APlaceholderLength: Integer;
+  out AInsertPos: Integer): TSQLLikeMode;
+var
+  I, LOpen, LLastClose, LParens, LTokens, LStart: Integer;
+  LInLiteral, LAfterParen, LFound: Boolean;
+  LWord, LRest: string;
+begin
+  Result := slmNone;
+  AInsertPos := 0;
+  // The quote that opened the literal ('' inside it is a quote, not an end).
+  LOpen := 0;
+  LLastClose := -1;
+  LInLiteral := False;
+  for I := 1 to APos - 1 do
+    if AExpression[I] = '''' then
+    begin
+      if LInLiteral then
+      begin
+        LInLiteral := False;
+        LLastClose := I;
+      end
+      else
+      begin
+        LInLiteral := True;
+        if LLastClose <> I - 1 then
+          LOpen := I;
+      end;
+    end;
+  if LOpen = 0 then
+    Exit;
+  // Back from the literal: '(' and function names, then LIKE.
+  I := LOpen - 1;
+  LParens := 0;
+  LAfterParen := False;
+  LFound := False;
+  for LTokens := 1 to 8 do
+  begin
+    while (I > 0) and (AExpression[I] <= ' ') do
+      Dec(I);
+    if I < 1 then
+      Exit;
+    if AExpression[I] = '(' then
+    begin
+      Inc(LParens);
+      LAfterParen := True;
+      Dec(I);
+      Continue;
+    end;
+    LStart := I;
+    while (LStart > 0) and CharInSet(AExpression[LStart], ['A'..'Z', 'a'..'z', '0'..'9', '_', '.']) do
+      Dec(LStart);
+    LWord := Copy(AExpression, LStart + 1, I - LStart);
+    if SameText(LWord, 'like') or SameText(LWord, 'ilike') then
+    begin
+      LFound := True;
+      Break;
+    end;
+    // A function name must come right before a '(' already seen.
+    if (LWord = '') or not LAfterParen then
+      Exit;
+    LAfterParen := False;
+    I := LStart;
+  end;
+  if not LFound then
+    Exit;
+  // Forward from the placeholder: the end of the literal, then the ')'.
+  I := APos + APlaceholderLength;
+  while I <= Length(AExpression) do
+  begin
+    if AExpression[I] = '''' then
+    begin
+      if (I < Length(AExpression)) and (AExpression[I + 1] = '''') then
+        Inc(I)
+      else
+        Break;
+    end;
+    Inc(I);
+  end;
+  if I > Length(AExpression) then
+    Exit;
+  Inc(I);
+  while LParens > 0 do
+  begin
+    while (I <= Length(AExpression)) and (AExpression[I] <= ' ') do
+      Inc(I);
+    if (I > Length(AExpression)) or (AExpression[I] <> ')') then
+      Exit;
+    Inc(I);
+    Dec(LParens);
+  end;
+  AInsertPos := I;
+  LRest := TrimLeft(Copy(AExpression, I, MaxInt));
+  if StartsText('escape', LRest) and ((Length(LRest) = 6) or not CharInSet(LRest[7], ['A'..'Z', 'a'..'z', '0'..'9', '_'])) then
+  begin
+    // An escape clause of the template: ours is reused, another one is the
+    // author's choice and the value is left alone.
+    if StartsText(TrimLeft(SQL_LIKE_ESCAPE_CLAUSE), LRest) then
+      Result := slmEscape;
+  end
+  else
+    Result := slmAddClause;
+end;
+
+procedure SQLReplaceUserValue(var AExpression: string; const APlaceholder, AValue: string);
+var
+  LPos, LQuotes, I, LInsertPos: Integer;
+  LValue: string;
+  LLikeMode: TSQLLikeMode;
+begin
+  if APlaceholder = '' then
+    Exit;
+  LPos := Pos(UpperCase(APlaceholder), UpperCase(AExpression));
+  while LPos > 0 do
+  begin
+    LQuotes := 0;
+    for I := 1 to LPos - 1 do
+      if AExpression[I] = '''' then
+        Inc(LQuotes);
+    if Odd(LQuotes) then
+    begin
+      LValue := ReplaceStr(AValue, '''', '''''');
+      LLikeMode := SQLLikeMode(AExpression, LPos, Length(APlaceholder), LInsertPos);
+      if LLikeMode <> slmNone then
+        LValue := SQLEscapeLikeValue(LValue);
+      // The clause goes after the placeholder: inserted first, LPos holds.
+      if LLikeMode = slmAddClause then
+        Insert(SQL_LIKE_ESCAPE_CLAUSE, AExpression, LInsertPos);
+      LValue := SQLProtectUserText(LValue);
+    end
+    else
+    begin
+      LValue := SQLNumberLiteral(AValue);
+      if (LValue = '') and (SameText(Trim(AValue), 'True') or SameText(Trim(AValue), 'False')) then
+        LValue := Trim(AValue);
+      if LValue = '' then
+        LValue := 'NULL';
+    end;
+    AExpression := Copy(AExpression, 1, LPos - 1) + LValue +
+      Copy(AExpression, LPos + Length(APlaceholder), MaxInt);
+    LPos := PosEx(UpperCase(APlaceholder), UpperCase(AExpression), LPos + Length(LValue));
+  end;
 end;
 
 function RemoveSQLQuotes(const AString: string): string;

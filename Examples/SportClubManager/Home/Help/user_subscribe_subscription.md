@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Iscriviti
 
 Nel [menu utente](/user_application), alla voce Iscrizione è possibile iscriversi ad un corso della società sportiva.

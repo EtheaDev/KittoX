@@ -1,0 +1,14 @@
+﻿# Fields with a DefaultValue that the view KxInsDefaults does not list.
+ModelName: KxInsDefaults
+PhysicalName: kx_test_insert
+Fields:
+  Id: String(20) not null primary key
+  Nome: String(40) not null
+  Flag: Boolean
+    DefaultValue: True
+  Numero: Integer
+    DefaultValue: 7
+  Testo: String(40)
+    DefaultValue: dal modello
+  # No DefaultValue: the column keeps the database default.
+  Nota: String(40)

@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Nominativi
 
 Nel [menu amministratore](/administrator_menu), alla voce Gestione Anagrafiche è possibile gestire i nominativi.

@@ -42,7 +42,7 @@ uses
   SCM.DbUtils, Kitto.DbUtils,
   ShellApi,
   SCM.Mail
-  ,Kitto.Tool.DebenuQuickPDF;
+  ,Kitto.Tool.PDFium;
 
 Type
 
@@ -137,7 +137,7 @@ uses
   , EF.VariantUtils
   , SCM.Rules.MedicalVisit
   , SCM.Accounting
-  , Kitto.DebenuQuickPDF  ;
+  , Kitto.PDFium  ;
 
 { TApproveSubscription }
 

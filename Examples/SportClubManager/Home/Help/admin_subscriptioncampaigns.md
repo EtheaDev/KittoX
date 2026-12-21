@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Campagne iscrizioni
 
 Nel [menu amministratore](/administrator_menu), alla voce Gestione Iscrizioni è possibile gestire le Campagne iscrizioni.

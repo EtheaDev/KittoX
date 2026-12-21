@@ -161,6 +161,7 @@ uses
   Kitto.Config,
   Kitto.Config.Auth,
   Kitto.Web.Routing.Registry,
+  Kitto.Web.Application,
   Kitto.Html.Response,
   Kitto.Web.Types;
 
@@ -634,6 +635,8 @@ end;
 procedure TKWebEngine.FinishRequest(const ARequest: TKWebRequest;
   const AResponse: TKWebResponse; const AURL: TKWebURL; const AIsFatalError: Boolean);
 begin
+  // The files a save touched: kept or taken back as the request ended.
+  TKWebApplication.SettlePendingFiles(not AIsFatalError and (AResponse.StatusCode < 400));
   inherited AfterHandleRequest(ARequest, AResponse, AURL, AIsFatalError);
   TEFLogger.Instance.LogDebug('AfterHandleRequest: ' + AURL.GetURI);
   if not FActive then

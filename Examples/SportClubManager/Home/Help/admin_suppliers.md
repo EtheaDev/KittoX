@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Fornitori
 
 Nel [menu amministratore](/administrator_menu), alla voce Contabilità è possibile gestire i fornitori della società sportiva.

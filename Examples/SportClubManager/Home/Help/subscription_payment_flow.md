@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Schema del processo di iscrizione e pagamento
 Schema a step del processo di iscrizione e pagamento quote di [Sport Club Manager](/start).
 

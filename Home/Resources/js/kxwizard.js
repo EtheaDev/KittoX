@@ -119,7 +119,7 @@ var kxWizard = {
       }
     })
     .catch(function(err) {
-      kxGrid.showConfirm('Error', err.message || 'Wizard finish failed', 'OK', '', null);
+      kxGrid.showConfirm('Error', kxEscHtml(err.message || 'Wizard finish failed'), 'OK', '', null);
     })
     .finally(function() {
       if (loadingEl) loadingEl.classList.remove('kx-busy');

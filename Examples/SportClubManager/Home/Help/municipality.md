@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Città/Comuni
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri geografici è possibile gestire i comuni.

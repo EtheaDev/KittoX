@@ -358,6 +358,14 @@ type
     function IsPasswordMatching(const ASuppliedPasswordHash: string;
       const AStoredPasswordHash: string): Boolean; override;
 
+    /// <summary>Called when the supplied user name matches no user: spends
+    /// the time a password check would have taken, so that the time of the
+    /// answer does not tell existing users from the others. Does nothing by
+    /// default (a plain comparison takes no time worth measuring); the
+    /// BCrypt authenticator checks the password against a hash of the same
+    /// cost.</summary>
+    procedure SpendPasswordCheckTime(const ASuppliedPasswordHash: string); virtual;
+
     /// <summary>Generates a new random password for the user identified by
     /// UserName/EmailAddress in AParams, stores it (flagged as must-change) in
     /// the database and returns it via the AParams "Password" node.</summary>
@@ -399,7 +407,10 @@ type
     procedure StorePassword(const AValue: string; const AValidatePolicy: Boolean;
       const AForcedCost: Integer = 0);
   protected
-    /// <summary>Generates and returns a random password compatible with special rules defined in SetPassword.</summary>
+    /// <summary>Returns the provisional password of a reset: 10 characters,
+    /// the last one special. It does not follow ValidatePassword: an
+    /// application with a stricter rule overrides it in its own
+    /// authenticator.</summary>
     function GenerateRandomPassword: string; override;
 
     /// <summary>
@@ -450,6 +461,9 @@ type
     /// its strength (cost) is below the configured threshold.</summary>
     function IsPasswordMatching(const ASuppliedPasswordHash: string;
       const AStoredPasswordHash: string): Boolean; override;
+    /// <summary>Checks the password against a BCrypt hash of the configured
+    /// cost, made once per process, and ignores the result.</summary>
+    procedure SpendPasswordCheckTime(const ASuppliedPasswordHash: string); override;
     /// <summary>Resets the user's password to a new random, BCrypt-hashed value
     /// respecting the ValidatePassword rules.</summary>
     procedure ResetPassword(const AParams: TEFNode); override;
@@ -720,13 +734,21 @@ begin
           Result := IsPasswordMatching(LSuppliedPasswordHash, LUser.PasswordHash);
       end
       else
+      begin
+        // No such user: as long as a wrong password for an existing one.
+        SpendPasswordCheckTime(LSuppliedPasswordHash);
         Result := False;
+      end;
     finally
       FreeAndNil(LUser);
     end;
   end
   else
     Result := False;
+end;
+
+procedure TKDBAuthenticator.SpendPasswordCheckTime(const ASuppliedPasswordHash: string);
+begin
 end;
 
 function TKDBAuthenticator.IsPasswordTheStoredCredential: Boolean;
@@ -1067,23 +1089,15 @@ begin
 end;
 
 function TKDBCryptAuthenticator.GenerateRandomPassword: string;
-var
-  LRegEx: string;
-  LErrorMsg: string;
-  LRegularExpression : TRegEx;
-  LMatch: TMatch;
 begin
-  // ValidatePassword is optional; GetPasswordPolicy defaults it instead of
-  // dereferencing a nil node (which used to access-violate here).
-  GetPasswordPolicy(LRegEx, LErrorMsg);
-  LRegularExpression.Create(LRegEx);
-  Result := GetRandomStringEx(8)+GetRandomSpecialChar;
-  LMatch := LRegularExpression.Match(Result);
-  while (not LMatch.Success) do
-  begin
-    Result := GetRandomStringEx(8)+GetRandomSpecialChar;
-    LMatch := LRegularExpression.Match(Result);
-  end;
+  // The provisional password of a reset, to be changed at the next login:
+  // 9 random characters and a special one, without looking at the
+  // ValidatePassword rule. It used to be built again until the rule matched,
+  // always 9 characters long: a rule asking for 10 or more never matched, and
+  // every "forgot password" request kept a server thread spinning for ever.
+  // An application with a stricter rule redefines this method in its own
+  // authenticator (see TasKitto and SportClubManager).
+  Result := GetRandomStringEx(9) + GetRandomSpecialChar;
 end;
 
 function TKDBCryptAuthenticator.GetSuppliedPasswordHash(const AAuthData: TEFNode; const AHashNeeded: Boolean): string;
@@ -1286,6 +1300,30 @@ begin
   end;
 end;
 
+var
+  // A BCrypt hash of a random text, made the first time a user name matches
+  // nobody (with the cost of the configuration): never a credential of anyone.
+  _DummyBCryptHash: string;
+  _DummyBCryptLock: TObject;
+
+procedure TKDBCryptAuthenticator.SpendPasswordCheckTime(const ASuppliedPasswordHash: string);
+var
+  LHash: string;
+  LIsRehashNeeded: Boolean;
+begin
+  if IsClearPassword then
+    Exit;
+  TMonitor.Enter(_DummyBCryptLock);
+  try
+    if _DummyBCryptHash = '' then
+      _DummyBCryptHash := GetBCryptedString(CreateGuidStr);
+    LHash := _DummyBCryptHash;
+  finally
+    TMonitor.Exit(_DummyBCryptLock);
+  end;
+  TBCrypt.CheckPassword(ASuppliedPasswordHash, LHash, LIsRehashNeeded);
+end;
+
 procedure TKDBCryptAuthenticator.ReadUserFromRecord(const AUser: TKAuthUser;
   const ADBQuery: TEFDBQuery; const AAuthData: TEFNode);
 var
@@ -1394,10 +1432,12 @@ begin
 end;
 
 initialization
+  _DummyBCryptLock := TObject.Create;
   TKAuthenticatorRegistry.Instance.RegisterClass('DB', TKDBAuthenticator);
   TKAuthenticatorRegistry.Instance.RegisterClass('DBCrypt',TKDBCryptAuthenticator);
 
 finalization
+  FreeAndNil(_DummyBCryptLock);
   TKAuthenticatorRegistry.Instance.UnregisterClass('DB');
   TKAuthenticatorRegistry.Instance.UnregisterClass('DBCrypt');
 

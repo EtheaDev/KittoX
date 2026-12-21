@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione delle regioni
 
 Maschera di Inserimento/Modifica/Visualizzazione delle [regioni](/region) e delle [province](/region_province) della regione.

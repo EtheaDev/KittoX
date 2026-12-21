@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Nucleo familiare
 
 Nel [menu utente](/user_application), alla voce Profilo è possibile visualizzare i dati del proprio nucleo familiare.

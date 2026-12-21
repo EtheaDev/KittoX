@@ -47,6 +47,10 @@ uses
   IdAttachmentFile,
   IdExplicitTLSClientServerBase,
   IdSSLOpenSSL,
+  {$IFDEF MSWINDOWS}
+  System.Classes,
+  IdSSLOpenSSLHeaders,
+  {$ENDIF}
   IdText,
   EF.Localization,
   Kitto.Web.Application,
@@ -417,8 +421,52 @@ begin
   Result := 'email_go';
 end;
 
+{$IFDEF MSWINDOWS}
+function IsModuleOfThisPlatform(const AFileName: string): Boolean;
+const
+  MACHINE = {$IFDEF WIN64}$8664{$ELSE}$014C{$ENDIF};
+var
+  LStream: TFileStream;
+  LOffset: Integer;
+  LMachine: Word;
+begin
+  Result := False;
+  if not FileExists(AFileName) then
+    Exit;
+  LStream := TFileStream.Create(AFileName, fmOpenRead or fmShareDenyNone);
+  try
+    // PE header: its offset is at $3C, the machine follows the signature.
+    LStream.Position := $3C;
+    if LStream.Read(LOffset, SizeOf(LOffset)) <> SizeOf(LOffset) then
+      Exit;
+    LStream.Position := LOffset + 4;
+    Result := (LStream.Read(LMachine, SizeOf(LMachine)) = SizeOf(LMachine)) and
+      (LMachine = MACHINE);
+  finally
+    LStream.Free;
+  end;
+end;
+
+procedure SetOpenSSLLibPath;
+var
+  LPath: string;
+begin
+  // OpenSSL (libeay32.dll, ssleay32.dll) in the System Home: one copy for every
+  // application. Under Apache or IIS all the modules share a process, and two
+  // copies of OpenSSL in one process do not work together; a bare name would
+  // also be searched from the folder of the host process. Used only when it is
+  // of the platform of the module: otherwise Indy keeps searching as before.
+  LPath := ExcludeTrailingPathDelimiter(TKConfig.SystemHomePath);
+  if IsModuleOfThisPlatform(LPath + PathDelim + 'libeay32.dll') then
+    IdOpenSSLSetLibPath(LPath);
+end;
+{$ENDIF}
+
 initialization
   TKXControllerRegistry.Instance.RegisterClass('SendEmail', TSendEmailToolController);
+  {$IFDEF MSWINDOWS}
+  SetOpenSSLLibPath;
+  {$ENDIF}
 
 finalization
   TKXControllerRegistry.Instance.UnregisterClass('SendEmail');

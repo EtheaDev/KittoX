@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Tipi d'impianti
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri gestionali è possibile gestire i tipi d'impianti.

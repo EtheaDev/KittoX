@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Elenco dei ruoli/mansioni di un nominativo
 Lista dei ruoli/mansioni di un nominativo all'interno della società sportiva.
 

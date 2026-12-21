@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Ambulatori
 
 Nel [menu amministratore](/administrator_menu), alla voce Gestione Anagrafiche è possibile gestire gli ambulatori per le visite mediche della società sportiva.

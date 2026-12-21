@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Maschera di Visualizzazione delle rate dell'iscrizione
 
 Maschera di visualizzazione delle rate per il [pagamento dell'iscrizione](/user_subscriptioninstalments).

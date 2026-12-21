@@ -1,0 +1,15 @@
+﻿# Calculated fields, one per data type, that the view KxInsCalculated does not list.
+ModelName: KxInsCalculated
+PhysicalName: kx_test_insert
+Fields:
+  Id: String(20) not null primary key
+  Nome: String(40) not null
+  CalcString: String(100)
+    IsReadOnly: True
+    Expression: {Q}nome || '!'
+  CalcHtml: HTMLMemo
+    IsReadOnly: True
+    Expression: '<b>' || {Q}nome || '</b>'
+  CalcInt: Integer
+    IsReadOnly: True
+    Expression: length({Q}nome)

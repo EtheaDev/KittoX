@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Riepilogo pagamenti
 
 Nel [menu utente](/user_application), alla voce Riepilogo pagamenti è possibile visualizzare il riepilogo dei pagamenti del proprio nucleo familiare.

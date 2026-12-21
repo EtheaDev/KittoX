@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Riepilogo Documenti
 
 Nel [menu utente](/user_application), alla voce Documenti è possibile visualizzare il riepilogo dei documenti del proprio nucleo familiare.

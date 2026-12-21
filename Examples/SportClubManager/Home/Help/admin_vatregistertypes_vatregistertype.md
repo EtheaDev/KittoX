@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione di un tipo registro IVA
 
 Maschera di Inserimento/Modifica/Visualizzazione di un [tipo registro IVA](/admin_vatregistertypes).

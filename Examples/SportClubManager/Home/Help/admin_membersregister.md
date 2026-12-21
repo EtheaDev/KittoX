@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Libro soci
 
 Nel [menu amministratore](/administrator_menu), alla voce Amministrazione è possibile gestire il libro soci della società sportiva.

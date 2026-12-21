@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione dei Città/Comuni
 
 Maschera di Inserimento/Modifica/Visualizzazione dei [comuni](/municipality).

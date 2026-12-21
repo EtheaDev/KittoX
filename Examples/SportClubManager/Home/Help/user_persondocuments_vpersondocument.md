@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Maschera visualizzazione dati del documento
 
 Dai [documenti](/user_persondocuments) è possibile visualizzare i dati del documento.

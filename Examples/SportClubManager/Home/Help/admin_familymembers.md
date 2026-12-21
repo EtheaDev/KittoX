@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Membri famiglia
 
 Nel [menu amministratore](/administrator_menu), alla voce Gestione Anagrafiche è possibile visualizzare i Membri delle famiglie.

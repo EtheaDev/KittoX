@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Maschera di Modifica/Visualizzazione iscrizioni
 Maschera di modifica/visualizzazione delle iscrizioni è possibile visualizzare anche le  [rate](/user_subscriptions_subscriptioninstalment) per il pagamento dell'iscrizione.
 

@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Documenti
 
 Nel [menu amministratore](/administrator_menu), alla voce Gestione Anagrafiche è possibile visualizzare i Documenti dei nominativi.

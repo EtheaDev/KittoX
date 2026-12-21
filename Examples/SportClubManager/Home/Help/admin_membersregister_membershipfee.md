@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione soci
 Maschera di inserimento/modifica/visualizzazione dei [soci](/admin_membersregister) è possibile anche inserire/modificare/visualizzare/cancellare anche le quote associative per i vari anni.
 

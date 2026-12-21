@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Maschera di Visualizzazione dei pagamenti
 
 Maschera di visualizzazione dei [pagamenti](/user_paymentsummary).

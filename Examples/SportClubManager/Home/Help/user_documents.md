@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Gestione Documenti
 
 Nel [menu utente](/user_application), alla voce Documenti è possibile visualizzare la gestione dei documenti del proprio nucleo familiare.

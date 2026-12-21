@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione dei tipi visite mediche
 
 Maschera di Inserimento/Modifica/Visualizzazione dei [tipi visite mediche](/medicalvisittype).

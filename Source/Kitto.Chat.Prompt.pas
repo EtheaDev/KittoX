@@ -52,7 +52,8 @@ function KXChatPreviousUserMessage(const AHistory: TArray<TKXChatMessage>): stri
 ///  The system prompt: the base instruction (or the configured override), who
 ///  the assistant is and when, its field of expertise, the rule that governs
 ///  that field, the rule about the language, the screen the chat was opened
-///  from, and the documentation pages that best match the question.
+///  from, the documentation pages that best match the question and, while
+///  documents are attached, the rule about them.
 ///  <para><c>APages</c> comes back with the pages that were actually injected,
 ///  which is what <see cref="KXChatSourcesLine" /> needs afterwards.</para>
 ///  <para>Every setting is read through <c>AContext.Profile</c>: this is where
@@ -62,6 +63,29 @@ function KXChatBuildSystemPrompt(const AHistory: TArray<TKXChatMessage>;
   const AContext: TKXChatContext; const ASystemPromptOverride: string;
   const AGroundingMaxPages: Integer; const ASearchTerms: string;
   out APages: TArray<TKXHelpPage>): string;
+
+/// <summary>
+///  The part of the system prompt that does not change from one question to
+///  the next: the base instruction, who the assistant is (its name, not the
+///  time), its field of expertise with the rule that governs it, and the rule
+///  about the language. Kept apart so that a provider can have it read from
+///  the prompt cache of its service: nothing in it may vary per question.
+/// </summary>
+function KXChatBuildStablePrompt(const AContext: TKXChatContext;
+  const ASystemPromptOverride: string): string;
+
+/// <summary>
+///  What changes with every question, for the provider that sends it with the
+///  question instead of in the system prompt: now, the screen the chat was
+///  opened from, the documentation excerpts found for the question and, while
+///  documents are attached, the rule about them. <c>APages</c> as in
+///  <see cref="KXChatBuildSystemPrompt" />.
+///  <para>It never goes back into the history: the next question is sent
+///  without it, so everything before it stays the prefix the cache knows.</para>
+/// </summary>
+function KXChatBuildQuestionContext(const AHistory: TArray<TKXChatMessage>;
+  const AContext: TKXChatContext; const AGroundingMaxPages: Integer;
+  const ASearchTerms: string; out APages: TArray<TKXHelpPage>): string;
 
 /// <summary>
 ///  The line of search terms for this question, in the language the manual is
@@ -125,12 +149,15 @@ function KXChatBuildSystemPrompt(const AHistory: TArray<TKXChatMessage>;
   const AContext: TKXChatContext; const ASystemPromptOverride: string;
   const AGroundingMaxPages: Integer; const ASearchTerms: string;
   out APages: TArray<TKXHelpPage>): string;
+begin
+  Result := KXChatBuildStablePrompt(AContext, ASystemPromptOverride) + #10#10 +
+    KXChatBuildQuestionContext(AHistory, AContext, AGroundingMaxPages, ASearchTerms, APages);
+end;
+
+function KXChatBuildStablePrompt(const AContext: TKXChatContext;
+  const ASystemPromptOverride: string): string;
 var
-  LBase, LQuestion, LScreen, LLanguageRule, LAreas: string;
-  LSb: TStringBuilder;
-  LPages: TArray<TKXHelpPage>;
-  LText: string;
-  I: Integer;
+  LBase, LLanguageRule: string;
 begin
   // Use the configured override if present, else the localized default. The
   // literal is kept here (not a constant) so dxgettext can extract it.
@@ -151,7 +178,7 @@ begin
   LBase := KXChatComposeSystemPrompt(
     KXChatComposeIdentity(
       KXChatPromptField(KXChatSetting(AContext.Profile, 'AssistantName', _('Help'))),
-      KXChatNowText),
+      ''),
     KXChatSetting(AContext.Profile, 'Expertise'), LBase);
 
   // The language of the chat is the language of the session the question was
@@ -167,9 +194,34 @@ begin
   if LLanguageRule <> '' then
     LBase := LBase + ' ' + LLanguageRule;
 
+  // Only when skills are on: the same at every question while they are, so the
+  // cached prefix holds. What they can reach on this screen goes with the
+  // question.
+  if Length(AContext.Tools) > 0 then
+    LBase := LBase + ' ' + _('You can act in the application on the user''s behalf with the tools you are given. ' +
+      'Use one when the user asks you to do something the tools can do, not to answer a question. ' +
+      'Use only the items listed under "What the tools can reach", by their id. ' +
+      'The user may be asked to confirm, and may refuse: if a tool reports that, do not insist.');
+
+  Result := LBase;
+end;
+
+function KXChatBuildQuestionContext(const AHistory: TArray<TKXChatMessage>;
+  const AContext: TKXChatContext; const AGroundingMaxPages: Integer;
+  const ASearchTerms: string; out APages: TArray<TKXHelpPage>): string;
+var
+  LQuestion, LScreen, LAreas: string;
+  LSb: TStringBuilder;
+  LPages: TArray<TKXHelpPage>;
+  LText: string;
+  I: Integer;
+begin
+  APages := nil;
   LSb := TStringBuilder.Create;
   try
-    LSb.Append(LBase);
+    // When it is answering: here and not with the name, because it changes
+    // with every question and the system prompt must not.
+    LSb.Append(KXChatComposeIdentity('', KXChatNowText));
 
     // Context of the screen the chat was opened from, when available.
     if (AContext.ViewName <> '') or (AContext.ControllerType <> '') then
@@ -204,10 +256,10 @@ begin
       LAreas := KXChatSetting(AContext.Profile, 'DocAreas');
       if ASearchTerms <> '' then
         LPages := KXSearchHelpPages(LQuestion + ' ' + ASearchTerms, '',
-          AGroundingMaxPages, LAreas)
+          AGroundingMaxPages, LAreas, KXChatSearchRanking(AContext.Profile))
       else
         LPages := KXSearchHelpPages(LQuestion, AContext.ControllerType,
-          AGroundingMaxPages, LAreas);
+          AGroundingMaxPages, LAreas, KXChatSearchRanking(AContext.Profile));
       APages := LPages;
       if Length(LPages) > 0 then
       begin
@@ -216,7 +268,11 @@ begin
         for I := Low(LPages) to High(LPages) do
         begin
           LSb.Append(#10#10);
+          // The passage of a long page, a short page whole: the summary is
+          // only its first paragraph, and the answer is often further down.
           LText := LPages[I].Excerpt;
+          if Trim(LText) = '' then
+            LText := LPages[I].Text;
           if Trim(LText) = '' then
             LText := LPages[I].Summary;
           // A page with no address is named and not linked: its manual is not
@@ -229,6 +285,25 @@ begin
             LSb.Append(Format('## %s'#10'%s', [LPages[I].Title, LText]));
         end;
       end;
+    end;
+
+    // What the skills can reach from here: it changes with the screen.
+    if (Length(AContext.Tools) > 0) and (AContext.SkillCatalog <> '') then
+    begin
+      LSb.Append(#10#10);
+      LSb.Append(_('What the tools can reach:'));
+      LSb.Append(#10);
+      LSb.Append(AContext.SkillCatalog);
+    end;
+
+    // Last, after the excerpts it has to be weighed against: with documents
+    // attached, the rule that confines the model to the manual would have it
+    // decline them as off topic.
+    if Length(AContext.Attachments) > 0 then
+    begin
+      LSb.Append(#10#10);
+      LSb.Append(KXChatComposeAttachmentsRule(
+        KXChatSetting(AContext.Profile, 'AttachmentsRule')));
     end;
 
     Result := LSb.ToString;
@@ -263,8 +338,14 @@ begin
 
   Result := KXChatCleanSearchTerms(
     AProvider.CompleteText(LPrompt, KX_HELPCHAT_SEARCHTERMS_TOKENS, ACancel));
+  // Stop pressed while this short request was out: it is honoured here, before
+  // the real one is sent - which would be billed for a prompt nobody waits for.
+  if Assigned(ACancel) and ACancel.IsCancelled then
+    raise EKXChatCancelled.Create('cancelled');
+  // How many, not which: they are drawn from the user's question.
   if Result <> '' then
-    TEFLogger.Instance.Log('Help Chat: search terms: ' + Result, TEFLogger.LOG_DETAILED);
+    TEFLogger.Instance.Log(Format('Help Chat: search terms of %d characters', [Length(Result)]),
+      TEFLogger.LOG_DETAILED);
 end;
 
 function KXChatSourcesLine(const AReply: string;

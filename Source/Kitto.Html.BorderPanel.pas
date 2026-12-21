@@ -54,6 +54,17 @@ function RenderNamedRegion(AConfig: TEFComponentConfig; AView: TKView;
   const AIsRequired: Boolean = False;
   const AHook: TKXRegionRenderHook = nil): string;
 
+/// <summary>
+///  Wraps the body of a form in the regions its BorderPanel node declares
+///  (NorthView, WestView, EastView, SouthView): a registration or
+///  reset-password dialog with the logo above and a note or the privacy
+///  policy below. Returns ABodyHtml as it is when AConfig has no BorderPanel
+///  node or no region in it. The regions are drawn also when the form is a
+///  dialog, inside it, around the body and above the buttons.
+/// </summary>
+function RenderFormBorderRegions(AConfig: TEFTree; AView: TKView;
+  const ABodyHtml: string): string;
+
 type
   /// <summary>
   ///  Border-layout container controller. Arranges its regions (North, West,
@@ -88,6 +99,47 @@ uses
   Kitto.Config,
   Kitto.Html.TemplateEngine,
   Kitto.Html.Utils;
+
+function RenderFormBorderRegions(AConfig: TEFTree; AView: TKView;
+  const ABodyHtml: string): string;
+var
+  LBorderNode: TEFNode;
+  LRegionConfig: TEFComponentConfig;
+  LNorthHtml, LWestHtml, LEastHtml, LSouthHtml: string;
+begin
+  // The base panel draws the regions it finds directly in its Config, and
+  // never for a dialog (TKXPanelControllerBase.RenderWithRegions), because a
+  // form opened from a list may carry the list's; these are declared under
+  // BorderPanel on purpose, so they are drawn also in a dialog.
+  Result := ABodyHtml;
+  if not Assigned(AConfig) then
+    Exit;
+  LBorderNode := AConfig.FindNode('BorderPanel');
+  if not Assigned(LBorderNode) or (LBorderNode.ChildCount = 0) then
+    Exit;
+
+  // RenderNamedRegion reads the {Region}View nodes of a component config and
+  // takes the region-level properties away from the controller it creates:
+  // it works on a copy, so the view definition stays as it is.
+  LRegionConfig := TEFComponentConfig.Create;
+  try
+    LRegionConfig.Assign(LBorderNode);
+    LNorthHtml := RenderNamedRegion(LRegionConfig, AView, 'North', 'kx-region-north');
+    LWestHtml := RenderNamedRegion(LRegionConfig, AView, 'West', 'kx-region-west');
+    LEastHtml := RenderNamedRegion(LRegionConfig, AView, 'East', 'kx-region-east');
+    LSouthHtml := RenderNamedRegion(LRegionConfig, AView, 'South', 'kx-region-south');
+  finally
+    FreeAndNil(LRegionConfig);
+  end;
+  if (LNorthHtml = '') and (LWestHtml = '') and (LEastHtml = '') and (LSouthHtml = '') then
+    Exit;
+
+  Result := '<div class="kx-border-panel kx-form-border-panel">' +
+    LNorthHtml + LWestHtml +
+    '<div class="kx-region-center">' + ABodyHtml + '</div>' +
+    LEastHtml + LSouthHtml +
+    '</div>';
+end;
 
 { TKXBorderPanelController }
 

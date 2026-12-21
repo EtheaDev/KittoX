@@ -1,0 +1,222 @@
+﻿# Layout of Kitto.PDFiumTests: every element and option of MergePDFTool on a
+# blank A4 page (595 x 842 points, origin at the bottom left). The tests look
+# for the marker texts and check position, font, color and bounds; keep the
+# values below in step with the constants of the test unit.
+DefaultFont: Helvetica
+  Size: 10
+  Color: Black
+
+Information:
+  Author: KittoX tests
+  Title: PDFium test {DESCRIPTION}
+  Subject: {DESCRIPTION}
+  Creator: Kitto.PDFiumTests
+  Keywords: PDFium, MergePDFTool, {DESCRIPTION}
+  CreationDate: %DATETIME%
+
+Items:
+  # Images: one from the Resources of the application (TasKitto), one from
+  # the Resources of the framework.
+  Image:
+    FileName: taskitto_logo_150.png
+    Left: 300
+    Top: 40
+    Width: 220
+    Height: 47
+  Image:
+    FileName: kittoX_logo_100.png
+    Left: 300
+    Top: 100
+    Width: 100
+    Height: 31
+
+  # Alignment: (XPos, YPos) is the alignment point on the baseline.
+  Text:
+    Expression: LEFTALIGNED
+    XPos: 100
+    YPos: 780
+    Align: Left
+  Text:
+    Expression: CENTERALIGNED
+    XPos: 300
+    YPos: 760
+    Align: Center
+  Text:
+    Expression: RIGHTALIGNED
+    XPos: 500
+    YPos: 740
+    Align: Right
+  # Left/Top instead of XPos/YPos: Top is measured from the top of the page.
+  Text:
+    Expression: TOPLEFTPLACED
+    Left: 40
+    Top: 130
+
+  # Record fields, macros and characters outside ASCII.
+  Text:
+    Expression: FIELD={DESCRIPTION}
+    XPos: 40
+    YPos: 690
+  Text:
+    Expression: ACCENTS àèéìòù €
+    XPos: 40
+    YPos: 670
+
+  # Colors: a named one and a hexadecimal one.
+  Text:
+    Expression: COLORGREEN
+    XPos: 40
+    YPos: 650
+    Font: HelveticaBold
+      Size: 12
+      Color: Green
+  Text:
+    Expression: COLORHEX
+    XPos: 200
+    YPos: 650
+    Font: HelveticaBold
+      Size: 12
+      Color: #FF8000
+
+  # The 14 standard fonts.
+  Text:
+    Expression: FONTA
+    XPos: 40
+    YPos: 620
+    Font: Courier
+  Text:
+    Expression: FONTB
+    XPos: 110
+    YPos: 620
+    Font: CourierBold
+  Text:
+    Expression: FONTC
+    XPos: 180
+    YPos: 620
+    Font: CourierBoldOblique
+  Text:
+    Expression: FONTD
+    XPos: 250
+    YPos: 620
+    Font: CourierOblique
+  Text:
+    Expression: FONTE
+    XPos: 320
+    YPos: 620
+    Font: Helvetica
+  Text:
+    Expression: FONTF
+    XPos: 390
+    YPos: 620
+    Font: HelveticaBold
+  Text:
+    Expression: FONTG
+    XPos: 460
+    YPos: 620
+    Font: HelveticaBoldOblique
+  Text:
+    Expression: FONTH
+    XPos: 40
+    YPos: 600
+    Font: HelveticaOblique
+  Text:
+    Expression: FONTI
+    XPos: 110
+    YPos: 600
+    Font: TimesRoman
+  Text:
+    Expression: FONTJ
+    XPos: 180
+    YPos: 600
+    Font: TimesBold
+  Text:
+    Expression: FONTK
+    XPos: 250
+    YPos: 600
+    Font: TimesItalic
+  Text:
+    Expression: FONTL
+    XPos: 320
+    YPos: 600
+    Font: TimesBoldItalic
+  Text:
+    Expression: abc
+    XPos: 390
+    YPos: 600
+    Font: Symbol
+  Text:
+    Expression: abc
+    XPos: 460
+    YPos: 600
+    Font: ZapfDingbats
+
+  # Text boxes: Left/Top is the top-left corner, the text wraps inside.
+  TextBox:
+    Expression: BOXONE left top. Lorem ipsum dolor sit amet, consectetuer adipiscing elit, aenean commodo ligula eget dolor, aenean massa cum sociis natoque.
+    Left: 40
+    Top: 300
+    Width: 240
+    Height: 90
+    Align: Left
+    VertAlign: Top
+    Font: TimesRoman
+      Size: 10
+  TextBox:
+    Expression: BOXTWO center center. Lorem ipsum dolor sit amet, consectetuer adipiscing elit, aenean commodo ligula eget dolor, aenean massa cum sociis natoque.
+    Left: 310
+    Top: 300
+    Width: 240
+    Height: 90
+    Align: Center
+    VertAlign: Center
+    Font: Helvetica
+      Size: 9
+  TextBox:
+    Expression: BOXTHREE right bottom. Lorem ipsum dolor sit amet, consectetuer adipiscing elit, aenean commodo ligula eget dolor, aenean massa cum sociis natoque.
+    Left: 40
+    Top: 410
+    Width: 240
+    Height: 90
+    Align: Right
+    VertAlign: Bottom
+    Font: Courier
+      Size: 8
+  TextBox:
+    Expression: |
+      BOXFOUR justified. Lorem ipsum dolor sit amet, consectetuer adipiscing elit, aenean commodo ligula eget dolor, aenean massa cum sociis natoque penatibus.
+      Second paragraph of the box, short.
+    Left: 310
+    Top: 410
+    Width: 240
+    Height: 90
+    Align: Justified
+    VertAlign: Top
+    Font: TimesRoman
+      Size: 10
+      Color: #0000FF
+
+  # QR codes: Left/Top of the square; the symbol turns counterclockwise.
+  QRCode:
+    Expression: KittoX PDFium QR {DESCRIPTION}
+    Left: 40
+    Top: 560
+    Size: 100
+    Rotation: 0
+  QRCode:
+    Expression: KittoX PDFium QR {DESCRIPTION}
+    Left: 170
+    Top: 560
+    Size: 100
+    Rotation: 90
+  QRCode:
+    Expression: KittoX PDFium QR {DESCRIPTION}
+    Left: 300
+    Top: 560
+    Size: 100
+    Rotation: 180
+  QRCode:
+    Expression: KittoX PDFium QR {DESCRIPTION}
+    Left: 430
+    Top: 560
+    Size: 100
+    Rotation: 270

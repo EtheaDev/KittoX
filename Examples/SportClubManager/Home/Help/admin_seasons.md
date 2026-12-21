@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Stagioni
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri gestionali è possibile gestire le stagioni sportive.

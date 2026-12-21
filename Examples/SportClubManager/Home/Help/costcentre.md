@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Centri di costo
 
 Elenco/gestione dei centri di costo per la contabilità

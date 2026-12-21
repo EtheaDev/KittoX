@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Maschera visualizzazione dati del nominativo
 
 Dal [nucleo familiare](/user_people) è possibile visualizzare i dati del nominativo.

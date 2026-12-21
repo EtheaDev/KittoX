@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Rifiuto dell'iscrizione
 Dalla finestra di [iscrizione](/admin_subscriptions) di [Sport Club Manager](/start) per gli amministratori è possibile rifiutare l'iscrizione di un iscritto.
 

@@ -37,6 +37,12 @@ uses
   , Kitto.Chat.Provider
   ;
 
+const
+  /// <summary>The most a streamed reply may weigh, as bytes on the wire.</summary>
+  KX_CHAT_STREAM_MAX_BYTES = 16 * 1024 * 1024;
+  /// <summary>The longest a streamed reply may last, in minutes.</summary>
+  KX_CHAT_STREAM_MAX_MINUTES = 20;
+
 type
   /// <summary>
   ///  Base of the streaming sinks. A provider derives from it and overrides
@@ -53,6 +59,7 @@ type
     FRaw: TStringBuilder;   // full decoded body (for error extraction)
     FError: string;         // set by Fail
     FWritten: Int64;
+    FStarted: TDateTime;
     procedure Drain(const AFlushRemainder: Boolean);
     function GetText: string;
     function GetRaw: string;
@@ -88,6 +95,9 @@ type
 
 implementation
 
+uses
+  EF.Localization;
+
 { TKXChatSSEStream }
 
 constructor TKXChatSSEStream.Create(const AOnToken: TKXChatTokenProc;
@@ -98,6 +108,7 @@ begin
   FCancel := ACancel;
   FText := TStringBuilder.Create;
   FRaw := TStringBuilder.Create;
+  FStarted := Now;
 end;
 
 destructor TKXChatSSEStream.Destroy;
@@ -152,6 +163,13 @@ begin
   // the store, and the runner keeps it.
   if Assigned(FCancel) and FCancel.IsCancelled then
     raise EKXChatCancelled.Create('cancelled');
+  // A reply has an end. The timeout of the client is between one piece and
+  // the next, so a service that keeps sending - a fault, or an endpoint that
+  // is not what the configuration believes - would hold a worker, and fill
+  // the memory, for as long as it likes. Far above any real answer.
+  if (FWritten > KX_CHAT_STREAM_MAX_BYTES) or
+     ((Now - FStarted) * MinsPerDay > KX_CHAT_STREAM_MAX_MINUTES) then
+    raise Exception.Create(_('The reply of the service went on for too long and was stopped.'));
   if Count > 0 then
   begin
     LOld := Length(FPending);

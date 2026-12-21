@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione dei tipi d'impianti
 
 Maschera di Inserimento/Modifica/Visualizzazione dei [tipi d'impianti](/facilitytype).

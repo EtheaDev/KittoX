@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione di un cliente della società sportiva
 
 Maschera di Inserimento/Modifica/Visualizzazione di un [cliente](/admin_customers) della società sportiva.

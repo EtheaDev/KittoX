@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Dati società
 Nel [menu amministratore](/administrator_menu), alla voce Amministrazione è possibile gestire i dati della società sportiva.
 

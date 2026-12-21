@@ -1,0 +1,7 @@
+﻿Type: Data
+Controller: List
+MainTable:
+  Model: KxInsDefaults
+  Fields:
+    Id:
+    Nome:

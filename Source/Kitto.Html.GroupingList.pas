@@ -300,6 +300,10 @@ begin
         SB.Append(' data-dblclick="view"');
       if LRowClassProvider <> '' then
         SB.Append(' data-row-class-provider="').Append(TNetEncoding.HTML.Encode(LRowClassProvider)).Append('"');
+      // Not loaded until the user searches or refreshes: the Help Chat does
+      // not read such a list (kxchat.js clears the mark at the first load).
+      if not LAutoOpen then
+        SB.Append(' data-kx-unloaded="true"');
       SB.Append('>');
       SB.Append(BuildGroupedRows(LStore, LViewTable, LViewName,
         LGroupingFieldName, LGroupingNode, '', LGridLayout));

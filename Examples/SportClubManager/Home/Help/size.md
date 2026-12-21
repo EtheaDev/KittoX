@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Taglie
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri gestionali è possibile gestire le taglie per le divise.

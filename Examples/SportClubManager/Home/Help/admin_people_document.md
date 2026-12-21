@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Elenco dei documenti di un nominativo
 Lista dei documenti del [nominativo](/admin_people).
 

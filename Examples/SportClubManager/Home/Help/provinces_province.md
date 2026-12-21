@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione delle province
 
 Maschera di Inserimento/Modifica/Visualizzazione delle [province](/provinces).

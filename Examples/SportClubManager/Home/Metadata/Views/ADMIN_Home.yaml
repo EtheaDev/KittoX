@@ -21,6 +21,8 @@ Controller: BorderPanel
         Controller: TreePanel
           #Tree Menu
           TreeView: %Auth:PROFILEID%_TreeMenu
+          # Search box above the menu: filters the items after 3 characters
+          ShowSearch: True
       # SCM logo with the user-selectable theme switcher (Light / Auto / Dark)
       # docked at the very bottom of the menu, like TasKitto. The switcher
       # renders only when Theme: Auto / UserSelection: True; otherwise its

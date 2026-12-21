@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Visite mediche
 
 Nel [menu amministratore](/administrator_menu), alla voce Gestione Anagrafica è possibile gestire le visite mediche delgi atleti iscritti.

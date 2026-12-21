@@ -1,0 +1,10 @@
+﻿# The same form without regions: its markup must not change.
+Type: Data
+Controller: Form
+  Operation: Add
+  # Declared: the defaults would be read from the web application, absent in a test.
+  Width: 600
+  Height: 500
+  Layout: KxFormRegions_Form
+MainTable:
+  Model: KxFormRegions

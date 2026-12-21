@@ -1,0 +1,4 @@
+﻿ModelName: KxFormRegions
+Fields:
+  Id: String(20) not null primary key
+  Nome: String(40)

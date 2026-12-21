@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Tipi Ruoli/Mansioni
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri gestionali è possibile gestire i tipi ruoli e/o mansioni nella società sportiva.

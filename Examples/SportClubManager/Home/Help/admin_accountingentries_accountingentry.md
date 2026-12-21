@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione di un movimento contabile
 
 Maschera di Inserimento/Modifica/Visualizzazione di un [movimento contabile](/admin_accountingentries)

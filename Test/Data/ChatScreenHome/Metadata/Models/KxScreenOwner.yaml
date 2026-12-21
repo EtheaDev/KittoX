@@ -1,0 +1,9 @@
+ModelName: KxScreenOwner
+DisplayLabel: Owner
+PluralDisplayLabel: Owners
+CaptionField: Description
+Fields:
+  Id: String(10) not null primary key
+    IsVisible: False
+  Description: String(80) not null
+    HelpChatExclude: True

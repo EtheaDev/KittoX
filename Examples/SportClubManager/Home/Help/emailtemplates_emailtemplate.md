@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Modifica Testo Email
 Maschera di modifica dei [testi e-mail](/emailtemplates) automatiche di [Sport Club Manager](/start).
 

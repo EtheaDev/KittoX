@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Conti contabili
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri Contabili è possibile gestire i conti contabili.

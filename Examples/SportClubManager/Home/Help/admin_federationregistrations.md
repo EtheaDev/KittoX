@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Tesseramenti
 
 Nel [menu amministratore](/administrator_menu), alla voce Attività è possibile gestire i tesserati.

@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Righe contabili
 
 Nel [menu amministratore](/administrator_menu), alla voce Consultazione Contabilità è possibile consultare le righe contabili.

@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Testi E-mail
 
 Nel [menu amministratore](/administrator_menu), alla voce Gestione Email è possibile gestire i testi delle mail automatiche inviate da [Sport Club Manager](/start).

@@ -520,6 +520,34 @@ body.kx-preview .kx-preview-host {
 
 /* .kx-tree-icon: additional tree-specific icon styling if needed */
 
+/* Tree search box (TreePanel ShowSearch, filtered by kxtree.js) */
+.kx-tree-search {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--kx-border, #ddd);
+}
+
+.kx-tree-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  font: inherit;
+  color: var(--kx-text);
+  background: var(--kx-input-bg, var(--kx-bg, #fff));
+  border: 1px solid var(--kx-border, #ccc);
+  border-radius: 4px;
+}
+
+.kx-tree-panel .kx-tree-hidden {
+  display: none;
+}
+
+.kx-tree-leaf mark.kx-tree-match {
+  background: var(--kx-accent-bg);
+  color: inherit;
+  font-weight: 600;
+  padding: 0;
+}
+
 /* ===== Tab Panel ===== */
 .kx-tab-panel {
   height: 100%;
@@ -1143,6 +1171,25 @@ body.kx-preview .kx-preview-host {
 
 .kx-msgbox-footer button + button {
   margin-left: 8px;
+}
+
+/* The help assistant, offered on an error or warning (kxchat.js, explain_error):
+   on the left, apart from the buttons that close the dialog. */
+.kx-msgbox-footer .kx-msgbox-ask {
+  float: left;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 14px 4px 8px;
+}
+.kx-msgbox-footer:has(.kx-msgbox-ask) {
+  display: flow-root;
+}
+.kx-msgbox-ask-face {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
 }
 
 .kx-msgbox-dialog.kx-msgbox-confirm .kx-msgbox-btn-yes {
@@ -2343,6 +2390,48 @@ body.kx-col-resize-active * {
   flex: 1;
   overflow: auto;
   padding: 12px 12px;
+}
+
+/* Regions declared around a form under BorderPanel (Kitto.Html.Form,
+   RenderBorderRegions): the border grid of the page, sized by the form
+   instead of the viewport. The centre holds the form body (or its tabs) and
+   lets it scroll; a region with a Height scrolls its own content. */
+.kx-form-border-panel {
+  height: auto;
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.kx-form-border-panel > .kx-region-center {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: transparent;
+}
+
+.kx-form-border-panel > .kx-region-north,
+.kx-form-border-panel > .kx-region-south {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  background: transparent;
+}
+
+.kx-form-border-panel > .kx-region-south {
+  border-top: 1px solid var(--kx-border);
+}
+
+/* A collapsible region scrolls its body only, below the header. The panel
+   inside gets the region's Height as well (inline style): it fills the body
+   instead, or body and panel would both scroll. */
+.kx-form-border-panel > .kx-region-collapsible {
+  overflow: hidden;
+}
+
+.kx-form-border-panel > .kx-region-collapsible > .kx-region-body > * {
+  height: 100% !important;
 }
 
 /* Multi-page form tabs (PageBreak layout + detail pages).
@@ -4719,6 +4808,11 @@ body.kx-mobile .kx-flex-item {
    Help chat — floating assistant button (bottom-right) + drawer
    ========================================================================== */
 .kx-chat { position: fixed; bottom: 20px; right: 20px; z-index: 3000; }
+/* Over the veil of a modal form (9000), under the message boxes (10000): the
+   help is asked about the form in front of the user, the error it refused
+   above all (explain_error), and the form must not have to be closed first. */
+body:has(.kx-dialog-overlay) .kx-chat { z-index: 9500; }
+body:has(.kx-dialog-overlay) .kx-chat-host-region { position: relative; z-index: 9500; }
 
 /* Same diameter as the notification bell; selected-theme-button look (accent bg,
    chrome text), theme-aware. Hover = subtle brightness, no vertical shift. */
@@ -4730,6 +4824,15 @@ body.kx-mobile .kx-flex-item {
   box-shadow: 0 1px 4px rgba(0,0,0,.2);
   transition: background 120ms ease, color 120ms ease, filter 120ms ease; }
 .kx-chat-fab:hover { filter: brightness(1.08); }
+/* With the face of the assistant (HelpChat/AssistantIcon): the bubble of
+   Delphi-HelpChat, the face on a light disc, a size larger than the bell. */
+.kx-chat-fab.kx-chat-fab-face { width: 48px; height: 48px; padding: 0;
+  background: var(--kx-surface, #fff); border: 1px solid var(--kx-border, rgba(0,0,0,.12));
+  box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.kx-chat-fab-face .kx-chat-face { width: 38px; height: 38px; }
+.kx-chat-fab.kx-chat-fab-face:hover { filter: none; transform: scale(1.05); }
+.kx-chat-fab.kx-chat-fab-face { transition: transform 120ms ease; }
+.kx-chat:has(.kx-chat-fab-face) .kx-chat-panel { bottom: 58px; }
 
 .kx-chat-panel { position: absolute; bottom: calc(var(--kx-font-size, 13px) + 30px); right: 0; display: none;
   flex-direction: column; width: 380px; height: 70vh; max-height: 560px; overflow: hidden;
@@ -4737,10 +4840,62 @@ body.kx-mobile .kx-flex-item {
   box-shadow: 0 8px 28px rgba(0,0,0,.28); }
 .kx-chat-open .kx-chat-panel { display: flex; }
 
+/* The edges and corners the floating window is resized from (kxchat.js).
+   Invisible strips over the border; the corners are larger, so they are easy
+   to catch inside the rounded corner, which clips what is beyond it. */
+.kx-chat-grip { position: absolute; z-index: 2; }
+.kx-chat-grip-l { left: 0; top: 16px; bottom: 16px; width: 6px; cursor: ew-resize; }
+.kx-chat-grip-r { right: 0; top: 16px; bottom: 16px; width: 6px; cursor: ew-resize; }
+.kx-chat-grip-t { top: 0; left: 16px; right: 16px; height: 6px; cursor: ns-resize; }
+.kx-chat-grip-b { bottom: 0; left: 16px; right: 16px; height: 6px; cursor: ns-resize; }
+.kx-chat-grip-tl { top: 0; left: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+.kx-chat-grip-br { bottom: 0; right: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+.kx-chat-grip-tr { top: 0; right: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+.kx-chat-grip-bl { bottom: 0; left: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+.kx-chat-resizing { user-select: none; }
+/* Moved by its title bar: fixed to the screen at its own left and top
+   (inline), no longer in the corner of the button. */
+.kx-chat-panel.kx-chat-moved { position: fixed; bottom: auto; right: auto; }
+.kx-chat-panel:not(.kx-chat-panel-docked) .kx-chat-header { cursor: move; touch-action: none; }
+.kx-chat-panel:not(.kx-chat-panel-docked) .kx-chat-header :is(button, a, summary, select, input) { cursor: pointer; }
+.kx-chat-hbtn[hidden] { display: none; }
+
+/* Docked: the panel fills the region of the home that hosts it
+   (HelpChatPanel), always on view; no floating button, no grips - the width
+   is the region's, changed with its splitter. */
+.kx-chat-docked .kx-chat-fab { display: none; }
+.kx-chat-host { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; }
+.kx-chat-panel.kx-chat-panel-docked { position: static; display: flex; flex: 1; min-height: 0;
+  width: auto !important; height: auto !important; max-height: none !important;
+  border: none; border-radius: 0; box-shadow: none; }
+.kx-chat-panel-docked .kx-chat-grip { display: none; }
+/* The region scrolls nothing of its own: the conversation does. */
+.kx-region-east:has(> .kx-chat-host), .kx-region-west:has(> .kx-chat-host),
+.kx-region-body:has(> .kx-chat-host) { overflow: hidden; }
+/* Help chat off: the region declared as its host is not an empty band. */
+.kx-region-east:has(.kx-chat-host-off), .kx-region-west:has(.kx-chat-host-off) { display: none; }
+/* Narrow screens (same breakpoint as kxchat.js): a region beside the workspace
+   leaves no room for either, so it is hidden and the chat floats again. */
+@media (max-width: 900px) {
+  .kx-region-east:has(.kx-chat-host), .kx-region-west:has(.kx-chat-host) { display: none; }
+}
+/* KIDEX preview, where the chat never runs: where it would go. */
+.kx-chat-host-preview { align-items: center; justify-content: center; color: var(--kx-text-muted, #999);
+  font-style: italic; border: 1px dashed var(--kx-border, #ddd); margin: 6px; }
+
 .kx-chat-header { display: flex; align-items: center; justify-content: space-between;
   padding: 10px 12px; background: var(--kx-chrome-dark, #2e7d32); color: var(--kx-chrome-text, #fff);
   flex-shrink: 0; }
-.kx-chat-title { font-weight: 600; font-size: 14px; }
+.kx-chat-title { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The assistant first, as in Delphi-HelpChat: its face as tall as the header
+   allows, then its name. Square, never a circle: the faces are drawn to the
+   corners of their box, and a round clip would cut their speech bubble. */
+.kx-chat-brand { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
+.kx-chat-face { width: 32px; height: 32px; flex: 0 0 auto; object-fit: contain; display: block; }
+.kx-chat-header { padding-top: 6px; padding-bottom: 6px; }
+/* The whole face inside the header: a negative margin made it overflow the
+   brand, whose overflow clips the title, and cut its edges. */
+.kx-chat-header .kx-chat-face { margin: 0; }
 .kx-chat-actions { display: flex; gap: 4px; }
 .kx-chat-hbtn { display: inline-flex; align-items: center; justify-content: center;
   background: transparent; border: none; color: inherit; cursor: pointer;
@@ -4759,6 +4914,9 @@ body.kx-mobile .kx-flex-item {
 .kx-chat-user .kx-chat-bubble { background: var(--kx-accent, #d9534f); color: #fff; border-top-right-radius: 0; }
 .kx-chat-assistant .kx-chat-bubble { background: var(--kx-surface, #fff); color: var(--kx-text, #222);
   border: 1px solid var(--kx-border, #e2e2e2); border-top-left-radius: 0; }
+/* The answers take the whole width of the panel: they carry tables and
+   lists. min-width lets what is wider scroll inside them. */
+.kx-chat-assistant .kx-chat-bubble { max-width: none; flex: 1 1 auto; min-width: 0; padding-left: 9px; padding-right: 9px; }
 .kx-chat-msg-error .kx-chat-bubble { background: var(--kx-danger-bg, #fdecea); color: var(--kx-danger, #b71c1c);
   border-color: var(--kx-danger, #b71c1c); }
 .kx-chat-bubble a { color: inherit; text-decoration: underline; font-weight: 600; }
@@ -4784,9 +4942,14 @@ body.kx-mobile .kx-flex-item {
   overflow-x: auto; background: rgba(0,0,0,.07); }
 .kx-chat-bubble pre code { background: none; padding: 0; border-radius: 0;
   display: block; white-space: pre; font-size: .9em; }
-.kx-chat-bubble table { border-collapse: collapse; margin: .35em 0; }
+/* A table stays in its bubble: smaller text, cells that wrap, and what still
+   does not fit scrolls inside the table, never the whole panel. */
+.kx-chat-bubble table { border-collapse: collapse; margin: .35em 0; display: block; max-width: 100%;
+  overflow-x: auto; font-size: .82em; line-height: 1.3; }
 .kx-chat-bubble th, .kx-chat-bubble td { border: 1px solid var(--kx-border, #e2e2e2);
-  padding: 2px 6px; text-align: left; }
+  padding: 2px 2px; text-align: left; vertical-align: top; overflow-wrap: break-word; hyphens: auto; }
+.kx-chat-bubble td.kx-chat-num { white-space: nowrap; text-align: right; }
+.kx-chat-bubble th { white-space: normal; }
 
 /* "typing" indicator (three bouncing dots) */
 .kx-chat-typing { display: inline-flex; gap: 3px; align-items: center; height: 14px; }
@@ -4843,13 +5006,105 @@ body.kx-mobile .kx-flex-item {
 .kx-chat-header .kx-lang-flag { width: 17px; height: 17px; }
 .kx-chat-header .kx-lang-menu { left: auto; right: 0; }
 
-/* The copy button of a single answer: next to its bubble, aligned with its
-   bottom edge, and visible when the pointer is on the answer. Where there is no
-   hover (touch) it is always there, faint. */
-.kx-chat-assistant { align-items: flex-end; gap: 4px; }
+/* The menu of the models, in the header next to the flag: the current model as
+   a compact button with its name, the list opening downward over the
+   conversation, aligned to the right edge like the menu of the languages. */
+.kx-chat-modelslot:empty { display: none; }
+.kx-chat-models { position: relative; }
+.kx-chat-models > summary { list-style: none; }
+.kx-chat-models > summary::-webkit-details-marker { display: none; }
+/* The model in use as its icon (the ones of Delphi-HelpChat, inline so a
+   monochrome one takes the colour of the header), name and id in the tooltip;
+   with more than one to choose from it opens the menu. */
+.kx-chat-model-current, .kx-chat-model-badge { display: inline-flex; align-items: center;
+  justify-content: center; padding: 3px; border-radius: 4px; user-select: none; }
+.kx-chat-model-current { cursor: pointer; opacity: .9; }
+.kx-chat-model-current:hover, .kx-chat-models[open] > .kx-chat-model-current {
+  opacity: 1; background: rgba(255,255,255,.15); }
+.kx-chat-model-current svg, .kx-chat-model-badge svg,
+.kx-chat-model-current .kx-chat-mimg, .kx-chat-model-badge .kx-chat-mimg { width: 20px; height: 20px; flex: 0 0 auto; }
+.kx-chat-micon { display: inline-block; width: 20px; height: 20px; }
+.kx-chat-model-menu { position: absolute; z-index: 1100; top: calc(100% + 4px); right: 0;
+  min-width: 200px; max-width: 280px; padding: 4px; border-radius: 8px;
+  border: 1px solid var(--kx-border, rgba(0,0,0,0.12));
+  background: var(--kx-surface, var(--kx-card-bg, #fff)); color: var(--kx-text, #222);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.18); }
+.kx-chat-model-opt { display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 6px 8px; border: none; border-radius: 6px; background: transparent;
+  color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.kx-chat-model-opt:hover { background: var(--kx-hover-bg, rgba(0,0,0,.06)); }
+/* The chat history (HelpChat/History). The header button that opens the list
+   shows when it is open; the list drops below the header, over the top of the
+   conversation, one chat per row: title and date, pin and bin. */
+.kx-chat-hbtn.kx-chat-hbtn-on { opacity: 1; background: rgba(255,255,255,.22); }
+.kx-chat-chats { flex: 0 0 auto; max-height: 55%; overflow-y: auto; padding: 4px;
+  border-bottom: 1px solid var(--kx-border, rgba(0,0,0,0.12));
+  background: var(--kx-surface, var(--kx-card-bg, #fff)); color: var(--kx-text, #222);
+  box-shadow: 0 6px 14px rgba(0,0,0,0.12); position: relative; z-index: 2; }
+.kx-chat-chats[hidden] { display: none; }
+.kx-chat-chats-empty { padding: 10px 8px; font-size: 13px; opacity: .7; }
+.kx-chat-chat { display: flex; align-items: center; gap: 4px; padding: 5px 4px 5px 8px;
+  border-radius: 6px; cursor: pointer; outline: none; }
+.kx-chat-chat:hover, .kx-chat-chat:focus { background: var(--kx-hover-bg, rgba(0,0,0,.06)); }
+.kx-chat-chat:focus-visible { box-shadow: inset 0 0 0 2px var(--kx-accent, #d9534f); }
+.kx-chat-chat-current { background: var(--kx-selected-bg, rgba(0,0,0,.09)); }
+.kx-chat-chat-current .kx-chat-chat-title { font-weight: 600; }
+.kx-chat-chat-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.kx-chat-chat-title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kx-chat-chat-date { font-size: 11px; opacity: .6; }
+.kx-chat-chat-btn { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  padding: 4px; border: none; border-radius: 4px; background: transparent; color: inherit;
+  cursor: pointer; opacity: .45; }
+.kx-chat-chat-btn:hover { opacity: 1; background: var(--kx-hover-bg, rgba(0,0,0,.08)); }
+.kx-chat-chat-btn .kx-icon { width: 16px; height: 16px; background-color: currentColor; }
+/* A pinned chat keeps its pin in view, in the colour of the accent. */
+.kx-chat-chat-pinned .kx-chat-chat-pin { opacity: 1; color: var(--kx-accent, #d9534f); }
+/* The name of the open chat, a thin line above (or below) the conversation;
+   a click renames it. */
+.kx-chat-name { flex: 0 0 auto; padding: 4px 12px; font-size: 12px; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text;
+  border-bottom: 1px solid var(--kx-border, rgba(0,0,0,0.08));
+  background: var(--kx-surface-alt, rgba(0,0,0,.03)); color: var(--kx-text, #222); }
+.kx-chat-name[hidden] { display: none; }
+.kx-chat-footer + .kx-chat-name, .kx-chat-attbar + .kx-chat-name { border-bottom: none; }
+.kx-chat-name.kx-chat-name-new { font-weight: normal; font-style: italic; opacity: .7; }
+.kx-chat-name:hover { background: var(--kx-hover-bg, rgba(0,0,0,.06)); }
+.kx-chat-name-input { width: 100%; box-sizing: border-box; padding: 1px 4px; font: inherit;
+  font-style: normal; border: 1px solid var(--kx-accent, #d9534f); border-radius: 3px;
+  background: var(--kx-input-bg, #fff); color: var(--kx-text, #222); }
+/* A file produced by export_file, offered under the reply that made it. */
+.kx-chat-file { display: flex; justify-content: flex-start; margin: 2px 0 8px; }
+.kx-chat-file-link { display: inline-flex; align-items: center; gap: 8px; max-width: 85%;
+  padding: 8px 12px; border: 1px solid var(--kx-accent, #d9534f); border-radius: 10px;
+  background: var(--kx-surface, #fff); color: var(--kx-text, #222); text-decoration: none; }
+.kx-chat-file-link:hover { background: var(--kx-hover-bg, rgba(0,0,0,.06)); }
+.kx-chat-file-link .kx-icon { background-color: var(--kx-accent, #d9534f); flex: 0 0 auto; }
+.kx-chat-file-name { font-weight: 600; overflow-wrap: anywhere; }
+.kx-chat-file-size { font-size: 11px; opacity: .65; white-space: nowrap; }
+/* Skill confirmation card inside the assistant bubble. */
+.kx-chat-action-card { margin-top: 8px; padding: 8px; border: 1px solid var(--kx-accent, #d9534f);
+  border-radius: 8px; background: var(--kx-surface, #fff); }
+.kx-chat-action-what { font-size: 12.5px; margin-bottom: 6px; overflow-wrap: anywhere; }
+.kx-chat-action-bar { display: flex; gap: 6px; justify-content: flex-end; }
+.kx-chat-action-bar button { padding: 4px 12px; border-radius: 6px; cursor: pointer; font: inherit;
+  border: 1px solid var(--kx-border, #ccc); background: var(--kx-surface, #fff); color: inherit; }
+.kx-chat-action-bar .kx-chat-action-yes { background: var(--kx-accent, #d9534f); color: var(--kx-accent-text, #fff);
+  border-color: var(--kx-accent, #d9534f); }
+.kx-chat-model-active { font-weight: 600; box-shadow: inset 3px 0 0 var(--kx-accent, #d9534f); }
+.kx-chat-model-opt-name { font-size: 13px; }
+.kx-chat-model-opt-id { font-size: 11px; opacity: .65; }
+.kx-chat-model-opt svg, .kx-chat-model-opt .kx-chat-mimg, .kx-chat-model-opt .kx-chat-micon {
+  width: 22px; height: 22px; flex: 0 0 auto; }
+.kx-chat-model-opt-text { display: flex; flex-direction: column; min-width: 0; }
+
+/* The copy button of a single answer: over the bottom right corner of its
+   bubble, so the answer keeps the whole width, and visible when the pointer is
+   on the answer. Where there is no hover (touch) it is always there, faint. */
+.kx-chat-assistant { position: relative; }
 .kx-chat-copy { display: inline-flex; align-items: center; justify-content: center;
-  flex: 0 0 auto; padding: 3px; margin-bottom: 2px; border: none; border-radius: 4px;
-  background: transparent; color: var(--kx-text-muted, #999); cursor: pointer;
+  position: absolute; right: 4px; bottom: 4px; z-index: 1;
+  padding: 3px; border: none; border-radius: 4px;
+  background: var(--kx-surface, #fff); color: var(--kx-text-muted, #999); cursor: pointer;
   opacity: 0; transition: opacity 120ms ease, color 120ms ease; }
 .kx-chat-copy .kx-icon { width: 14px; height: 14px; }
 .kx-chat-msg:hover .kx-chat-copy, .kx-chat-copy:focus-visible { opacity: .8; }
@@ -4904,6 +5159,7 @@ body.kx-mobile .kx-flex-item {
 .kx-chat-panel.kx-chat-dropping { outline: 2px dashed var(--kx-accent, #d9534f); outline-offset: -4px; }
 
 @media (max-width: 520px) {
-  .kx-chat-panel { width: calc(100vw - 24px); height: calc(100vh - 96px); }
+  .kx-chat-panel { width: calc(100vw - 24px) !important; height: calc(100vh - 96px) !important; max-height: none; }
+  .kx-chat-grip { display: none; }
   .kx-chat-att-name { max-width: 120px; }
 }

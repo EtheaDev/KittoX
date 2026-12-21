@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera visualizzazione pagamento iscrizione - Rate iscrizione
 
 Visualizzazione della situazione delle rate dell'iscrizione.

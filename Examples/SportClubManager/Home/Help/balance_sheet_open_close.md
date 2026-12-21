@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Bilancio - Apertura/Chiusura bilancio
 
 Dalla mappa elenco del [biilancio](/admin_financialstatement), è possibile generare le scritture contabili di Apertura e chiusura del bilancio, dell'utile o perdita d'esercizio e la chiusura dell'esercizio del bilancio selezionato.

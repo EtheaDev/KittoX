@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione delle partite
 
 Maschera di Inserimento/Modifica/Visualizzazione delle [partite](/match).

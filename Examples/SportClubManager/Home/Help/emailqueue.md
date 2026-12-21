@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Coda Email
 
 Nel [menu amministratore](/administrator_menu), alla voce Gestione Email è possibile visualizzare la coda delle email automatiche di [Sport Club Manager](/start).

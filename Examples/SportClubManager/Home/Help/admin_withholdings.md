@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Ritenute d'acconto
 
 Nel [menu amministratore](/administrator_menu), alla voce Contabilità è possibile gestire le ritenute d’acconto.

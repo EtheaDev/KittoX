@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Visite mediche - Notifica appuntamento
 
 Dalle [visite mediche](/admin_medicalvisits) è possibile notificare l'appuntamento.

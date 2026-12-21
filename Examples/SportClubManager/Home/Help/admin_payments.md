@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Pagamenti
 
 Nel [menu amministratore](/administrator_menu), alla voce Gestione Iscrizioni è possibile gestire i pagamenti delle rate di iscrizione.

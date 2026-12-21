@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Esercizi contabili
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri Contabili è possibile gestire gli esercizi contabili.

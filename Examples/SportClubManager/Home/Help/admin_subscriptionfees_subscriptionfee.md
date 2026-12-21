@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera Quote iscrizioni
 
 Maschera per inserire, modificare e visualizzare le [quote di iscrizione](/admin_subscriptionfees).

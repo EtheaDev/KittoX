@@ -15,11 +15,13 @@
     htmlId        DOM id of the nav element
     title         panel title (escaped; omitted when empty)
     treeContent$  rendered tree/menu markup (raw)
+    searchBox$    search box that filters the tree (raw; empty unless ShowSearch)
 #}}
 <nav id="{{:htmlId}}" class="kx-tree-panel">
   {{if title}}
   <div class="kx-tree-panel-title">{{:title}}</div>
   {{endif}}
+  {{:searchBox$}}
   <div class="kx-tree-panel-body">
     {{:treeContent$}}
   </div>

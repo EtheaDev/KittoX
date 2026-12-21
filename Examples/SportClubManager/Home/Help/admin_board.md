@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Consiglio
 
 Nel [menu amministratore](/administrator_menu), alla voce Aministrazione è possibile gestire il consiglio amministrativo della società sportiva.

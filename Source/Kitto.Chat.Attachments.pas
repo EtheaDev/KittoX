@@ -270,6 +270,27 @@ const
 
 var
   FInstance: TKXChatAttachments;
+  FInstanceLock: TCriticalSection;
+
+// A fence no run of backticks in AText can close: one longer than the longest.
+function FenceFor(const AText: string): string;
+var
+  LChar: Char;
+  LRun, LMax: Integer;
+begin
+  LRun := 0;
+  LMax := 2;
+  for LChar in AText do
+    if LChar = '`' then
+    begin
+      Inc(LRun);
+      if LRun > LMax then
+        LMax := LRun;
+    end
+    else
+      LRun := 0;
+  Result := StringOfChar('`', LMax + 1);
+end;
 
 function NormalizedExt(const AFileName: string): string;
 begin
@@ -383,6 +404,7 @@ var
   I: Integer;
   LSb: TStringBuilder;
   LAny: Boolean;
+  LFence: string;
 begin
   Result := AQuestion;
   LAny := False;
@@ -405,11 +427,14 @@ begin
         // The name goes on the fence: the model quotes it back when it says
         // where a value came from, and with two files attached that is the
         // only way the user can tell the two answers apart.
-        LSb.Append('```').Append(AAttachments[I].FileName).Append(sLineBreak);
+        // The fence is longer than any in the file: a file cannot close it
+        // and go on in its own voice ("The question: ...").
+        LFence := FenceFor(AAttachments[I].Text);
+        LSb.Append(LFence).Append(AAttachments[I].FileName).Append(sLineBreak);
         LSb.Append(AAttachments[I].Text);
         if not AAttachments[I].Text.EndsWith(sLineBreak) then
           LSb.Append(sLineBreak);
-        LSb.Append('```');
+        LSb.Append(LFence);
       end;
     LSb.Append(sLineBreak).Append(sLineBreak);
     LSb.Append(_('The question:')).Append(sLineBreak).Append(AQuestion);
@@ -490,7 +515,17 @@ end;
 class function TKXChatAttachments.Instance: TKXChatAttachments;
 begin
   if not Assigned(FInstance) then
-    FInstance := TKXChatAttachments.Create;
+  begin
+    // Two first requests at once must not make two, one of them lost with
+    // the files it was given.
+    FInstanceLock.Enter;
+    try
+      if not Assigned(FInstance) then
+        FInstance := TKXChatAttachments.Create;
+    finally
+      FInstanceLock.Leave;
+    end;
+  end;
   Result := FInstance;
 end;
 
@@ -732,8 +767,10 @@ begin
 end;
 
 initialization
+  FInstanceLock := TCriticalSection.Create;
 
 finalization
   FreeAndNil(FInstance);
+  FreeAndNil(FInstanceLock);
 
 end.

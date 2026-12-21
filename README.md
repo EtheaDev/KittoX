@@ -7,8 +7,8 @@
 [![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d6.svg)](https://www.microsoft.com/windows)
 [![Linux64](https://img.shields.io/badge/Linux64-Ubuntu%2024.04-e95420.svg)](https://ethea.it/docs/kittox/DeployLinux.html)
 
-[![HTMX 2.0.10](https://img.shields.io/badge/HTMX-2.0.10-3d72d7.svg)](https://htmx.org)
-[![Alpine.js 3.17.3](https://img.shields.io/badge/Alpine.js-3.17.3-77c1d2.svg)](https://alpinejs.dev)
+[![HTMX 2.0.11](https://img.shields.io/badge/HTMX-2.0.11-3d72d7.svg)](https://htmx.org)
+[![Alpine.js 3.17.6](https://img.shields.io/badge/Alpine.js-3.17.6-77c1d2.svg)](https://alpinejs.dev)
 [![Chart.js 4.5.1](https://img.shields.io/badge/Chart.js-4.5.1-ff6384.svg)](https://www.chartjs.org)
 [![EventCalendar 5.13.1](https://img.shields.io/badge/EventCalendar-5.13.1-2f6fab.svg)](https://github.com/vkurko/calendar)
 [![SunEditor 2.47.12](https://img.shields.io/badge/SunEditor-2.47.12-4b89dc.svg)](https://github.com/JiHong88/SunEditor)
@@ -63,6 +63,21 @@ Visit [this site](https://ethea.it/Kitto-Demo/) for online demos.
 ---
 
 # Release Notes
+
+## 21 Dec 2026: ver. 4.5.0
+
+- **Help Chat skills**: the assistant acts in the application, within the user's rights and always asking before a change: opens menu items, fills a list's filters and searches, presses toolbar commands (also of detail tables and form tools), opens a record or prepares a new one, explains the screen and an error message, exports a file, reads the data on screen when the application allows it (`DataAccess: Visible`), runs the application's own actions. See [Help Chat skills](https://ethea.it/docs/kittox/HelpChatSkills.html)
+- **Help Chat**: conversation history (`HelpChat/History`), several models chosen by the user, `gemini` provider, prompt caching, a panel that moves and resizes from every side or sits in a region of the Home, full screen on phones, assistant faces and model icons, `IdleTimeout` for idle conversations
+- **Help Chat review**: the model's answer can no longer bring active HTML into the page; `Enabled: False` also turns the endpoints off; without a login the conversation belongs to the session; at most three replies in progress per conversation; denied views, fields and data never reach the model
+- **TreePanel**: a search box that filters the menu (`ShowSearch`, `SearchMinLength`)
+- **Form** and *Password forgotten?*: `BorderPanel` regions around the form (a logo above, the privacy notice below), also in a dialog; the reset dialog takes its labels from `FormPanel`, as the Login does
+- **Expired session or token**: one clear dialog that leads back to the login, instead of empty tabs and *Resource not found*; a save on a form no longer open on the server says so
+- **Changed**: on insert the `ADD` right on a field is enough; in `LIKE` searches a `%` typed by the user is a character, not a wildcard; the temporary password of a `DBCrypt` reset is 10 characters and no longer follows `ValidatePassword` (a rule of 10 or more characters made every reset request spin for ever)
+- **Fixed**: in a view with two levels of details (TasKitto *Customers*: customer, projects, phases) the phases added, changed or deleted from a project opened inside its customer were lost without warning; they are now saved by Save All, at any depth. A detail row refused by a rule no longer stays in memory to be saved later
+- **Fixed**: insert of model fields not in the view that declare a `DefaultValue`, and of calculated fields; a view field taken from a reference gets the type of the referenced field; configuration macros (`%HOME_PATH%`...) in background threads; the configuration created twice by threads that reached it together on first use
+- **Server window** (VCL): takes the icon of the executable
+- **JavaScript libraries**: Alpine.js 3.17.6 (security fixes in attribute binding and CSP expression evaluation) and htmx 2.0.11
+- **Setup and deploy**: PDFium instead of Debenu; OpenSSL, Firebird client and Access Runtime for Win64, from `Redist`
 
 ## 11 Dec 2026: ver. 4.4.0
 
@@ -297,7 +312,7 @@ First public release of **Kitto<sup>x</sup>**, the fourth generation of the Kitt
 ### Authentication and tools
 
 - Pluggable authenticators `DB`, `DBCrypt`, `TextFile`, `Ini`, `DBServer`, `OSDB`, `Null` and access controllers `DB`, `Null`, with BCrypt hashing, TOTP two-factor and QR code generation
-- CSV and Excel export, SQL tool, file download and upload; FlexCel, ReportBuilder and DebenuQuickPDF integration (commercial)
+- CSV and Excel export, SQL tool, file download and upload; FlexCel and ReportBuilder integration (commercial); PDF merge with PDFium
 
 ### Deployment
 

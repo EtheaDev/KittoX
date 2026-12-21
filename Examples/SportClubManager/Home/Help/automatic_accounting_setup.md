@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Registrazione contabili automatiche Sport Club Manager
 
 In [SportClubManager](/start) ci sono alcune funzioni gestionali che generano in automatico le relative scritture contabili.

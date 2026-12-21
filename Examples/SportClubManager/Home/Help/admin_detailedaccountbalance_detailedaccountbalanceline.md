@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Visualizzazione di un saldo conto
 
 Maschera di Visualizzazione di un [saldo conto](/admin_detailedaccountbalance)

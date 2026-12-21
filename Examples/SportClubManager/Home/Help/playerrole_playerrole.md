@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione dei ruoli dei giocatori
 
 Maschera di Inserimento/Modifica/Visualizzazione dei [ruoli dei giocatori](/playerrole).

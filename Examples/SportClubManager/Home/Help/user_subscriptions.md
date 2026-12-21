@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Riepilogo iscrizioni
 
 Nel [menu utente](/user_application), alla voce Iscrizioni è possibile visualizzare le iscrizioni del proprio nucleo familiare.

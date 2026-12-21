@@ -57,6 +57,7 @@
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
         <VerInfo_MajorVer>4</VerInfo_MajorVer>
         <VerInfo_Release>19</VerInfo_Release>
+        <PostBuildEvent><![CDATA[call "$(MSBuildProjectDirectory)\..\..\..\Tools\CopyRedist.cmd" "$(Platform)" "$(DCC_ExeOutput)" "$(MSBuildProjectDirectory)" PDFium OpenSSL]]></PostBuildEvent>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Cfg_1)'!=''">
         <DCC_LocalDebugSymbols>false</DCC_LocalDebugSymbols>

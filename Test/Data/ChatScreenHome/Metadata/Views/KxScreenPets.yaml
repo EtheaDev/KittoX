@@ -1,0 +1,6 @@
+# A list with two references: one to a model whose caption may not be read.
+Type: Data
+DisplayLabel: Pet list
+Controller: List
+MainTable:
+  Model: KxScreenPet

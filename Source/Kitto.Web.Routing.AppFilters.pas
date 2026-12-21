@@ -67,12 +67,14 @@ type
     function OnException(const AContext: IKXRequestContext; E: Exception): Boolean;
   end;
 
-  /// Session-lost fatal check + unauthenticated 404 gate, honouring the context
+  /// Session-lost check + authentication gate, honouring the context
   /// AllowSessionLost / AllowUnauthenticated flags computed by the pipeline.
   TKXAuthorizationFilter = class(TInterfacedObject, IKXRequestFilter)
   public
-    /// <summary>Raises on a lost session, and 404s an unauthenticated request to a
-    /// protected endpoint (sets Handled), honouring the context exemptions.</summary>
+    /// <summary>Answers a lost session, and an unauthenticated request to a
+    /// protected endpoint, without dispatching it (sets Handled): the fatal
+    /// "session expired" dialog for the application's page, 401 JSON for REST,
+    /// the opaque 404 for anything else. Honours the context exemptions.</summary>
     procedure BeforeInvoke(const AContext: IKXRequestContext);
     /// <summary>No-op.</summary>
     procedure AfterInvoke(const AContext: IKXRequestContext);
@@ -192,14 +194,56 @@ const
   VIEW_CHANGE_PASSWORD = 'ChangePassword';
   VIEW_CONFIRM_ACCESS = 'ConfirmAccess';
 
+/// <summary>
+///  True when the request comes from the application's own page (every HTMX
+///  call and every fetch of the client sends X-KittoX: true).
+/// </summary>
+function IsSPARequest: Boolean;
+begin
+  Result := SameText(TKWebRequest.Current.GetHeaderField('X-KittoX'), 'true');
+end;
+
+/// <summary>
+///  Answers a request of the application's page whose user is no longer
+///  signed in: the fatal dialog that says so, whose OK reloads the page and
+///  lands on the login, with status 401 and the X-KittoX-Session-Expired
+///  marker.
+/// </summary>
+/// <remarks>
+///  This used to be the opaque 404 the gate gives anyone. The client, which
+///  can only read the status, reported "Resource not found" and offered Retry,
+///  which fails in the same way forever: the user of an application left open
+///  overnight, whose token had expired, clicked menu items that opened empty
+///  tabs. The marker lets the client show the dialog once, whichever request
+///  noticed first (a menu item, a save, the notification poll), and drop the
+///  answers that follow instead of stacking dialogs.
+///  It gives away nothing the 404 hid: the gate runs before the view is
+///  resolved, so an existing view and a missing one get the same answer.
+/// </remarks>
+procedure RenderSessionExpired;
+begin
+  TKWebApplication.Current.RenderErrorDialog(
+    _('Your session has expired. Press OK to sign in again.'), True, 401);
+  TKWebResponse.Current.SetCustomHeader('X-KittoX-Session-Expired', 'true');
+end;
+
 procedure TKXAuthorizationFilter.BeforeInvoke(const AContext: IKXRequestContext);
 var
   LRequiredView: string;
 begin
-  // Session lost after a server restart: raise so the error filter shows a fatal
-  // dialog with reload. Recovery endpoints (home + login/reset/change) pass through.
+  // Session lost (expired, or the server restarted) for an authenticator that
+  // keeps the identity in the session only. Recovery endpoints (home +
+  // login/reset/change) pass through. It used to raise, and the error filter
+  // rendered a NON-fatal dialog: dismissed, it left the user on a page where
+  // nothing worked any more.
   if TKWebSession.Current.IsSessionLost and not AContext.AllowSessionLost then
-    raise Exception.Create(_('Session lost or expired, please restart!'));
+  begin
+    TEFLogger.Instance.LogFmt('Request on a lost session: %s', [AContext.Path],
+      TEFLogger.LOG_DETAILED);
+    RenderSessionExpired;
+    AContext.Handled := True;
+    Exit;
+  end;
 
   // Authentication gate: a protected endpoint must not be served to a session
   // whose IsAuthenticated flag is False. 404 keeps the same response shape used
@@ -210,8 +254,7 @@ begin
   begin
     if Assigned(TKWebResponse.Current) then
     begin
-      // REST (/api) clients get a JSON 401; the SPA keeps the opaque 404 (so
-      // probing can't tell "protected" from "absent"). The envelope shape matches
+      // REST (/api) clients get a JSON 401. The envelope shape matches
       // TKXApiErrorFilter; no JSON framework is linked into the core for this.
       if ContainsText(AContext.Path, TKWebApplication.Current.Config.RestBasePath) then
       begin
@@ -220,6 +263,13 @@ begin
         TKWebResponse.Current.ReplaceContentStream(TStringStream.Create(
           '{"error":"Authentication required","code":"unauthorized"}', TEncoding.UTF8));
       end
+      // The application's own page: its user was signed in and no longer is
+      // (the token expired, was revoked, or the session cap was reached).
+      // Bell and help chat only start on the authenticated home, so the login
+      // page sends nothing that lands here.
+      else if IsSPARequest then
+        RenderSessionExpired
+      // Anything else keeps the opaque 404.
       else
         TKWebResponse.Current.StatusCode := 404;
     end;

@@ -48,7 +48,7 @@ const
   /// BaseUrl away.</summary>
   KX_OPENAI_DEF_BASEURL = 'https://api.openai.com/v1';
   /// <summary>Default cap on the length of a reply.</summary>
-  KX_OPENAI_DEF_MAXTOKENS = 1024;
+  KX_OPENAI_DEF_MAXTOKENS = 4096;
   /// <summary>Default number of documentation pages injected in the prompt.</summary>
   KX_OPENAI_DEF_GROUNDING = 3;
   /// <summary>Name of the parameter that caps the reply. OpenAI renamed it and
@@ -87,8 +87,14 @@ type
     FReasoningEffort: string;
     FConnectTimeoutMs: Integer;
     FResponseTimeoutMs: Integer;
+    FSectionKey: string;
+    FSectionBaseUrl: string;
   public
     constructor Create(const AConfig: TEFTree; const AProfile: string = '');
+
+    /// <summary>The model the user chose replaces the section's model,
+    /// endpoint and key where it names them (see KXChatResolveApiKey).</summary>
+    procedure ApplyModel(const AEntry: TKXChatModelEntry);
 
     [YamlNode('ApiKey', 'API key of the service (macro-expanded; falls back to the OPENAI_API_KEY environment variable). A local service usually needs none')]
     property ApiKey: string read FApiKey;
@@ -125,7 +131,7 @@ type
   ///  Answers through a Chat Completions endpoint, streaming the reply as it
   ///  is produced (name <c>openai</c>).
   /// </summary>
-  TKXOpenAIProvider = class(TKXChatProviderBase)
+  TKXOpenAIProvider = class(TKXChatProviderBase, IKXChatToolProvider)
   private
     FConfig: TKOpenAIProviderConfig;
   public
@@ -137,9 +143,23 @@ type
     function CompleteText(const APrompt: string; const AMaxTokens: Integer;
       const ACancel: IKXChatCancelToken): string; override;
     procedure Configure(const AProfile: string); override;
+    procedure ApplyModel(const AEntry: TKXChatModelEntry); override;
+    function ConfigurationIssue: string; override;
+    function ModelId: string; override;
     function Generate(const AHistory: TArray<TKXChatMessage>;
       const AContext: TKXChatContext; const AOnToken: TKXChatTokenProc;
       const ACancel: IKXChatCancelToken): string; override;
+    /// <summary>Generate with the skills offered as <c>tools</c> and the
+    /// rounds replayed as <c>tool_calls</c> and <c>tool</c> messages
+    /// (IKXChatToolProvider).</summary>
+    function GenerateWithTools(const AHistory: TArray<TKXChatMessage>;
+      const AContext: TKXChatContext; const AOnToken: TKXChatTokenProc;
+      const ACancel: IKXChatCancelToken; out ACalls: TArray<TKXChatToolCall>): string;
+  strict private
+    function DoGenerate(const AHistory: TArray<TKXChatMessage>;
+      const AContext: TKXChatContext; const AOnToken: TKXChatTokenProc;
+      const ACancel: IKXChatCancelToken; const AWithTools: Boolean;
+      out ACalls: TArray<TKXChatToolCall>): string;
   end;
 
 const
@@ -171,17 +191,91 @@ type
   ///  in the same shape.
   /// </summary>
   TKXOpenAIStream = class(TKXChatSSEStream)
+  strict private
+    FFinishReason: string;
+    FInputTokens: Integer;
+    FCachedTokens: Integer;
+    FOutputTokens: Integer;
+    FCalls: TArray<TKXChatToolCall>;
+    procedure ReadUsage(const AUsage: TJSONValue);
+    procedure ReadToolCalls(const ACalls: TJSONArray);
   protected
     procedure ProcessLine(const ALine: string); override;
+  public
+    /// <summary>The tool calls of the reply, arguments complete.</summary>
+    property Calls: TArray<TKXChatToolCall> read FCalls;
+    /// <summary>finish_reason of the choice: stop, length, content_filter...
+    /// Empty until the last chunk says it.</summary>
+    property FinishReason: string read FFinishReason;
+    /// <summary>The usage of the last chunk (asked with stream_options): the
+    /// prompt, the part of it read from the cache, and the reply. Zero when the
+    /// service does not report it.</summary>
+    property InputTokens: Integer read FInputTokens;
+    property CachedTokens: Integer read FCachedTokens;
+    property OutputTokens: Integer read FOutputTokens;
   end;
 
 { TKXOpenAIStream }
+
+procedure TKXOpenAIStream.ReadUsage(const AUsage: TJSONValue);
+
+  function Counter(const AObject: TJSONValue; const AName: string; const ALast: Integer): Integer;
+  var
+    LValue: TJSONValue;
+  begin
+    Result := ALast;
+    if not (AObject is TJSONObject) then
+      Exit;
+    LValue := TJSONObject(AObject).GetValue(AName);
+    if LValue is TJSONNumber then
+      Result := TJSONNumber(LValue).AsInt;
+  end;
+
+begin
+  if not (AUsage is TJSONObject) then
+    Exit;
+  FInputTokens := Counter(AUsage, 'prompt_tokens', FInputTokens);
+  FOutputTokens := Counter(AUsage, 'completion_tokens', FOutputTokens);
+  FCachedTokens := Counter(TJSONObject(AUsage).GetValue('prompt_tokens_details'),
+    'cached_tokens', FCachedTokens);
+end;
+
+// The pieces of the calls: each chunk names the call by its index; the id and
+// the name come with the first piece, the arguments are JSON text in pieces.
+procedure TKXOpenAIStream.ReadToolCalls(const ACalls: TJSONArray);
+var
+  I, LIndex: Integer;
+  LCall, LFunction: TJSONObject;
+begin
+  for I := 0 to ACalls.Count - 1 do
+  begin
+    if not (ACalls.Items[I] is TJSONObject) then
+      Continue;
+    LCall := TJSONObject(ACalls.Items[I]);
+    LIndex := LCall.GetValue<Integer>('index', I);
+    if (LIndex < 0) or (LIndex > 63) then
+      Continue;
+    if LIndex > High(FCalls) then
+      SetLength(FCalls, LIndex + 1);
+    if LCall.GetValue<string>('id', '') <> '' then
+      FCalls[LIndex].Id := LCall.GetValue<string>('id', '');
+    if LCall.TryGetValue<TJSONObject>('function', LFunction) then
+    begin
+      if LFunction.GetValue<string>('name', '') <> '' then
+        FCalls[LIndex].Name := LFunction.GetValue<string>('name', '');
+      FCalls[LIndex].Arguments := FCalls[LIndex].Arguments +
+        LFunction.GetValue<string>('arguments', '');
+    end;
+  end;
+end;
 
 procedure TKXOpenAIStream.ProcessLine(const ALine: string);
 var
   LData: string;
   LRoot, LChoice, LDelta, LErr: TJSONObject;
   LChoices: TJSONArray;
+  LReason: TJSONValue;
+  LToolCalls: TJSONArray;
 begin
   if not ALine.StartsWith('data:') then
     Exit;
@@ -190,7 +284,7 @@ begin
     Exit;
 
   try
-    LRoot := TJSONObject.ParseJSONValue(LData) as TJSONObject;
+    LRoot := KXChatParseJsonObject(LData);
   except
     LRoot := nil; // a malformed fragment is ignored, not fatal to the reply
   end;
@@ -203,6 +297,8 @@ begin
       Fail(LErr.GetValue<string>('message', _('The AI provider returned an error.')));
       Exit;
     end;
+    // The usage comes in a chunk of its own at the end, with no choice.
+    ReadUsage(LRoot.GetValue('usage'));
     if not LRoot.TryGetValue<TJSONArray>('choices', LChoices) then
       Exit;
     if LChoices.Count = 0 then
@@ -215,6 +311,12 @@ begin
     if not LChoice.TryGetValue<TJSONObject>('delta', LDelta) then
       if not LChoice.TryGetValue<TJSONObject>('message', LDelta) then
         Exit;
+    // Null on every chunk but the last: only a string says why it ended.
+    LReason := LChoice.GetValue('finish_reason');
+    if LReason is TJSONString then
+      FFinishReason := TJSONString(LReason).Value;
+    if LDelta.TryGetValue<TJSONArray>('tool_calls', LToolCalls) then
+      ReadToolCalls(LToolCalls);
     Emit(LDelta.GetValue<string>('content', ''));
   finally
     LRoot.Free;
@@ -229,9 +331,7 @@ const
   PFX = 'OpenAI/';
 begin
   inherited Create;
-  FApiKey := Trim(KXChatSetting(AProfile, PFX + 'ApiKey'));
-  if FApiKey = '' then
-    FApiKey := Trim(GetEnvironmentVariable('OPENAI_API_KEY'));
+  FSectionKey := Trim(KXChatSetting(AProfile, PFX + 'ApiKey'));
   FModel := KXChatSettingRaw(AProfile, PFX + 'Model', KX_OPENAI_DEF_MODEL);
   FMaxTokens := KXChatSettingInteger(AProfile, PFX + 'MaxTokens', KX_OPENAI_DEF_MAXTOKENS);
   FGroundingMaxPages := KXChatSettingInteger(AProfile, PFX + 'GroundingMaxPages',
@@ -240,6 +340,11 @@ begin
   FBaseUrl := KXChatSettingRaw(AProfile, PFX + 'BaseUrl', KX_OPENAI_DEF_BASEURL);
   if FBaseUrl.EndsWith('/') then
     FBaseUrl := FBaseUrl.Substring(0, FBaseUrl.Length - 1);
+  FSectionBaseUrl := FBaseUrl;
+  // The environment variable only for OpenAI itself: a local or third-party
+  // server pointed at by BaseUrl never receives the key of OpenAI.
+  FApiKey := KXChatResolveApiKey('', '', FSectionKey, FSectionBaseUrl,
+    KX_OPENAI_DEF_BASEURL, ['OPENAI_API_KEY']);
   FTokensParam := Trim(KXChatSettingRaw(AProfile, PFX + 'TokensParam',
     KX_OPENAI_DEF_TOKENSPARAM));
   if FTokensParam = '' then
@@ -249,6 +354,16 @@ begin
     KX_OPENAI_DEF_CONNECTTIMEOUTMS);
   FResponseTimeoutMs := KXChatSettingInteger(AProfile, PFX + 'ResponseTimeoutMs',
     KX_OPENAI_DEF_RESPONSETIMEOUTMS);
+end;
+
+procedure TKOpenAIProviderConfig.ApplyModel(const AEntry: TKXChatModelEntry);
+begin
+  if AEntry.Model <> '' then
+    FModel := AEntry.Model;
+  if AEntry.BaseUrl <> '' then
+    FBaseUrl := AEntry.BaseUrl;
+  FApiKey := KXChatResolveApiKey(AEntry.ApiKey, AEntry.BaseUrl, FSectionKey,
+    FSectionBaseUrl, KX_OPENAI_DEF_BASEURL, ['OPENAI_API_KEY']);
 end;
 
 { helpers }
@@ -304,7 +419,7 @@ end;
 // is what every one of these services answers, and what is not that is reported
 // by its status.
 function ExtractApiError(const ARaw: string; const AStatus: Integer;
-  const AStatusText: string): string;
+  const AStatusText, AUrl, AModel: string): string;
 var
   LRoot, LErr: TJSONObject;
 begin
@@ -312,7 +427,7 @@ begin
   if Trim(ARaw) <> '' then
   begin
     try
-      LRoot := TJSONObject.ParseJSONValue(ARaw) as TJSONObject;
+      LRoot := KXChatParseJsonObject(ARaw);
     except
       LRoot := nil;
     end;
@@ -325,7 +440,7 @@ begin
       end;
   end;
   if Trim(Result) = '' then
-    Result := Format(_('The AI provider answered %d (%s).'), [AStatus, AStatusText]);
+    Result := KXChatApiErrorText('OpenAI', AStatus, AStatusText, AUrl, AModel);
 end;
 
 { TKXOpenAIProvider }
@@ -350,6 +465,27 @@ begin
     FreeAndNil(FConfig);
     FConfig := TKOpenAIProviderConfig.Create(TKConfig.Instance.Config, AProfile);
   end;
+end;
+
+procedure TKXOpenAIProvider.ApplyModel(const AEntry: TKXChatModelEntry);
+begin
+  inherited;
+  FConfig.ApplyModel(AEntry);
+end;
+
+function TKXOpenAIProvider.ConfigurationIssue: string;
+begin
+  // A key is not always needed: a local service usually has none.
+  if (FConfig.ApiKey = '') and FConfig.BaseUrl.Contains('api.openai.com') then
+    Result := _('The OpenAI help provider is not configured: set ' +
+      'HelpChat/OpenAI/ApiKey in Config.yaml (or the OPENAI_API_KEY environment variable).')
+  else
+    Result := '';
+end;
+
+function TKXOpenAIProvider.ModelId: string;
+begin
+  Result := FConfig.Model;
 end;
 
 function TKXOpenAIProvider.GetName: string;
@@ -414,14 +550,17 @@ begin
     try
       LClient.ConnectionTimeout := FConfig.ConnectTimeoutMs;
       LClient.ResponseTimeout := FConfig.ResponseTimeoutMs;
+      // No redirect is followed: the client would repeat the headers - the
+      // key among them - at whatever address the answer names.
+      LClient.HandleRedirects := False;
       LHeaders := [TNetHeader.Create('content-type', 'application/json')];
       if FConfig.ApiKey <> '' then
         LHeaders := LHeaders + [TNetHeader.Create('authorization', 'Bearer ' + FConfig.ApiKey)];
       LResponse := LClient.Post(FConfig.BaseUrl + '/chat/completions', LSource, nil, LHeaders);
-      if LResponse.StatusCode >= 400 then
+      if LResponse.StatusCode >= 300 then
         Exit;
 
-      LRoot := TJSONObject.ParseJSONValue(LResponse.ContentAsString(TEncoding.UTF8)) as TJSONObject;
+      LRoot := KXChatParseJsonObject(LResponse.ContentAsString(TEncoding.UTF8));
       if not Assigned(LRoot) then
         Exit;
       try
@@ -453,8 +592,48 @@ function TKXOpenAIProvider.Generate(const AHistory: TArray<TKXChatMessage>;
   const AContext: TKXChatContext; const AOnToken: TKXChatTokenProc;
   const ACancel: IKXChatCancelToken): string;
 var
-  LSystem, LBody, LTerms: string;
+  LCalls: TArray<TKXChatToolCall>;
+begin
+  Result := DoGenerate(AHistory, AContext, AOnToken, ACancel, False, LCalls);
+end;
+
+function TKXOpenAIProvider.GenerateWithTools(const AHistory: TArray<TKXChatMessage>;
+  const AContext: TKXChatContext; const AOnToken: TKXChatTokenProc;
+  const ACancel: IKXChatCancelToken; out ACalls: TArray<TKXChatToolCall>): string;
+begin
+  Result := DoGenerate(AHistory, AContext, AOnToken, ACancel, True, ACalls);
+end;
+
+// A JSON object from text, or an empty object. The caller owns the result.
+function ParseObjectOrEmpty(const AText: string): TJSONObject;
+var
+  LValue: TJSONValue;
+begin
+  LValue := nil;
+  if Trim(AText) <> '' then
+    LValue := TJSONObject.ParseJSONValue(AText);
+  if LValue is TJSONObject then
+    Result := TJSONObject(LValue)
+  else
+  begin
+    LValue.Free;
+    Result := TJSONObject.Create;
+  end;
+end;
+
+function TKXOpenAIProvider.DoGenerate(const AHistory: TArray<TKXChatMessage>;
+  const AContext: TKXChatContext; const AOnToken: TKXChatTokenProc;
+  const ACancel: IKXChatCancelToken; const AWithTools: Boolean;
+  out ACalls: TArray<TKXChatToolCall>): string;
+var
+  LCtx: TKXChatContext;
+  LTools, LCallsJson: TJSONArray;
+  LTool, LFunction, LCallJson: TJSONObject;
+  J: Integer;
+  LSystem, LQuestionContext, LBody, LTerms: string;
   LGrounded: TArray<TKXHelpPage>;
+  LContent: TJSONArray;
+  LPart: TJSONObject;
   LClient: THTTPClient;
   LSource: TStringStream;
   LStream: TKXOpenAIStream;
@@ -466,12 +645,24 @@ var
 begin
   // A key is not always needed: a local service usually has none, and refusing
   // to start without one would make the common local setup impossible.
-  if (FConfig.ApiKey = '') and FConfig.BaseUrl.Contains('api.openai.com') then
-    raise Exception.Create(_('The OpenAI help provider is not configured: set ' +
-      'HelpChat/OpenAI/ApiKey in Config.yaml (or the OPENAI_API_KEY environment variable).'));
+  ACalls := nil;
+  if ConfigurationIssue <> '' then
+    raise Exception.Create(ConfigurationIssue);
+  // Without skills the prompt says nothing of them.
+  LCtx := AContext;
+  if not AWithTools then
+  begin
+    LCtx.Tools := nil;
+    LCtx.Rounds := nil;
+  end;
 
   LTerms := KXChatSearchTerms(Self, AHistory, AContext, ACancel);
-  LSystem := KXChatBuildSystemPrompt(AHistory, AContext, FConfig.SystemPrompt,
+  // Two parts: what stays the same for every question is the system prompt;
+  // the time, the screen and the excerpts go with the question. The service
+  // caches by itself the prefix it has already seen, so the system prompt and
+  // the conversation are read again at the next question, at a discount.
+  LSystem := KXChatBuildStablePrompt(LCtx, FConfig.SystemPrompt);
+  LQuestionContext := KXChatBuildQuestionContext(AHistory, LCtx,
     FConfig.GroundingMaxPages, LTerms, LGrounded);
 
   LRoot := TJSONObject.Create;
@@ -481,18 +672,22 @@ begin
     LRoot.AddPair('stream', TJSONBool.Create(True));
     if FConfig.ReasoningEffort <> '' then
       LRoot.AddPair('reasoning_effort', FConfig.ReasoningEffort);
+    // The usage record at the end of the stream, with the part of the prompt
+    // read from the cache: ignored where it is not supported.
+    LPart := TJSONObject.Create;
+    LPart.AddPair('include_usage', TJSONBool.Create(True));
+    LRoot.AddPair('stream_options', LPart);
 
     // Which turn carries the attachments: the last user one, the question being
     // asked. They belong to the conversation and go up again with every later
     // question, but they travel once per request, on that turn.
     LLastUser := -1;
-    if Length(AContext.Attachments) > 0 then
-      for I := High(AHistory) downto Low(AHistory) do
-        if (AHistory[I].Role = crUser) and (Trim(AHistory[I].Content) <> '') then
-        begin
-          LLastUser := I;
-          Break;
-        end;
+    for I := High(AHistory) downto Low(AHistory) do
+      if (AHistory[I].Role = crUser) and (Trim(AHistory[I].Content) <> '') then
+      begin
+        LLastUser := I;
+        Break;
+      end;
 
     LMessages := TJSONArray.Create;
     // Here the system prompt is a turn of its own, the first one: this is the
@@ -514,8 +709,24 @@ begin
         LMsg.AddPair('role', 'user')
       else
         LMsg.AddPair('role', 'assistant');
-      if I = LLastUser then
-        LMsg.AddPair('content', BuildUserContent(AHistory[I].Content, AContext.Attachments))
+      if (I = LLastUser) and (Length(AContext.Attachments) > 0) then
+      begin
+        LContent := BuildUserContent(AHistory[I].Content, AContext.Attachments);
+        LMsg.AddPair('content', LContent);
+        LPart := TJSONObject.Create;
+        LPart.AddPair('type', 'text');
+        LPart.AddPair('text', LQuestionContext);
+        LContent.AddElement(LPart);
+      end
+      // The context in the message of the question, in front of it: a system
+      // message after the first is not something every server of this API
+      // accepts (the chat template of several local models refuses it), and
+      // with the excerpts after the question a small local model lost the
+      // request (measured in the sibling project). The question goes up again
+      // next time without it, so everything before it is still the prefix the
+      // cache knows.
+      else if I = LLastUser then
+        LMsg.AddPair('content', LQuestionContext + #10#10 + AHistory[I].Content)
       else
         LMsg.AddPair('content', AHistory[I].Content);
       LMessages.AddElement(LMsg);
@@ -524,10 +735,70 @@ begin
     begin
       LMsg := TJSONObject.Create;
       LMsg.AddPair('role', 'user');
-      LMsg.AddPair('content', KXChatLastUserMessage(AHistory));
+      LMsg.AddPair('content', LQuestionContext + #10#10 + KXChatLastUserMessage(AHistory));
       LMessages.AddElement(LMsg);
     end;
+    // The rounds of this reply, after the question: the assistant turn with
+    // its calls, then one tool message per call.
+    for I := 0 to High(LCtx.Rounds) do
+    begin
+      LMsg := TJSONObject.Create;
+      LMsg.AddPair('role', 'assistant');
+      if Trim(LCtx.Rounds[I].Text) <> '' then
+        LMsg.AddPair('content', LCtx.Rounds[I].Text)
+      else
+        LMsg.AddPair('content', TJSONNull.Create);
+      LCallsJson := TJSONArray.Create;
+      LMsg.AddPair('tool_calls', LCallsJson);
+      for J := 0 to High(LCtx.Rounds[I].Calls) do
+      begin
+        LCallJson := TJSONObject.Create;
+        LCallJson.AddPair('id', LCtx.Rounds[I].Calls[J].Id);
+        LCallJson.AddPair('type', 'function');
+        LFunction := TJSONObject.Create;
+        LFunction.AddPair('name', LCtx.Rounds[I].Calls[J].Name);
+        // A string here, not an object: the shape of this API.
+        if Trim(LCtx.Rounds[I].Calls[J].Arguments) <> '' then
+          LFunction.AddPair('arguments', LCtx.Rounds[I].Calls[J].Arguments)
+        else
+          LFunction.AddPair('arguments', '{}');
+        LCallJson.AddPair('function', LFunction);
+        LCallsJson.AddElement(LCallJson);
+      end;
+      LMessages.AddElement(LMsg);
+      for J := 0 to High(LCtx.Rounds[I].Calls) do
+      begin
+        LMsg := TJSONObject.Create;
+        LMsg.AddPair('role', 'tool');
+        LMsg.AddPair('tool_call_id', LCtx.Rounds[I].Calls[J].Id);
+        if J <= High(LCtx.Rounds[I].Results) then
+          LMsg.AddPair('content', LCtx.Rounds[I].Results[J])
+        else
+          LMsg.AddPair('content', '');
+        LMessages.AddElement(LMsg);
+      end;
+    end;
     LRoot.AddPair('messages', LMessages);
+
+    if Length(LCtx.Tools) > 0 then
+    begin
+      LTools := TJSONArray.Create;
+      for I := 0 to High(LCtx.Tools) do
+      begin
+        LTool := TJSONObject.Create;
+        LTool.AddPair('type', 'function');
+        LFunction := TJSONObject.Create;
+        LFunction.AddPair('name', LCtx.Tools[I].Name);
+        LFunction.AddPair('description', LCtx.Tools[I].Description);
+        if LCtx.Tools[I].ParametersSchema <> '' then
+          LFunction.AddPair('parameters', ParseObjectOrEmpty(LCtx.Tools[I].ParametersSchema))
+        else
+          LFunction.AddPair('parameters', TJSONObject.ParseJSONValue('{"type":"object","properties":{}}'));
+        LTool.AddPair('function', LFunction);
+        LTools.AddElement(LTool);
+      end;
+      LRoot.AddPair('tools', LTools);
+    end;
 
     LBody := LRoot.ToJSON;
   finally
@@ -540,6 +811,9 @@ begin
   try
     LClient.ConnectionTimeout := FConfig.ConnectTimeoutMs;
     LClient.ResponseTimeout := FConfig.ResponseTimeoutMs;
+    // No redirect is followed: the client would repeat the headers - the key
+    // among them - at whatever address the answer names.
+    LClient.HandleRedirects := False;
 
     LHeaders := [
       TNetHeader.Create('content-type', 'application/json'),
@@ -559,13 +833,30 @@ begin
     end;
     LStream.Finish;
 
-    if LResponse.StatusCode >= 400 then
+    // A redirect is an error too: it was not followed.
+    if LResponse.StatusCode >= 300 then
       raise Exception.Create(ExtractApiError(LStream.Raw, LResponse.StatusCode,
-        LResponse.StatusText));
+        LResponse.StatusText, FConfig.BaseUrl + '/chat/completions', FConfig.Model));
     if LStream.Error <> '' then
       raise Exception.Create(LStream.Error);
 
+    TEFLogger.Instance.Log(Format('Help Chat: openai tokens (%s): input %d, cache read %d, ' +
+      'output %d', [FConfig.Model, LStream.InputTokens, LStream.CachedTokens,
+       LStream.OutputTokens]), TEFLogger.LOG_DETAILED);
     Result := LStream.Text;
+    // The model asked for skills: what it wrote before is the round's text.
+    // A call with no id cannot be answered: one is made up for it.
+    if AWithTools and (Length(LStream.Calls) > 0) then
+    begin
+      ACalls := LStream.Calls;
+      for J := 0 to High(ACalls) do
+        if ACalls[J].Id = '' then
+          ACalls[J].Id := 'call_' + IntToStr(J);
+      Exit;
+    end;
+    // Cut at the limit of tokens: say so, or the answer just stops.
+    if LStream.FinishReason = 'length' then
+      Result := KXChatAppendReplyCut(Result);
     // The model was asked to cite; when it names a page without linking it, the
     // line is added here from the pages that were actually injected.
     if Trim(Result) <> '' then

@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Tipi Registri IVA
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri Contabili è possibile gestire i tipi registri iva.

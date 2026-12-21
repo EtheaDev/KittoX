@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione delle tipologie di sport
 
 Maschera di Inserimento/Modifica/Visualizzazione dei [tipologie di sport](/sporttype).

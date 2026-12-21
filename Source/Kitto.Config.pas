@@ -30,6 +30,7 @@ interface
 uses
   System.SysUtils,
   System.Types,
+  System.SyncObjs,
   System.Generics.Collections,
   EF.Tree,
   EF.Macros,
@@ -92,10 +93,23 @@ type
     FSystemHomePath: string;
     FConfigClass: TKConfigClass;
     FOnGetAppName: TKConfigGetAppNameEvent;
+    // Guards what is created at first use - the instance, and of each
+    // instance the models, the views and the macro engine. A thread that is
+    // not serving a request (a Help Chat worker, a job, a timer) reaches the
+    // global instance, and two of them may be the first to do so together.
+    // Re-entrant: the thread that is creating may come back in (the views ask
+    // for the models, a view being loaded asks for the views).
+    FCreationLock: TCriticalSection;
   var
     FMacroExpansionEngine: TEFMacroExpansionEngine;
     FModels: TKModels;
     FViews: TKViews;
+    // True once the object is complete. The field is assigned before it is -
+    // the thread building it must find it when it comes back in - so another
+    // thread goes by these, not by the field.
+    FMacroExpansionEngineReady: Boolean;
+    FModelsReady: Boolean;
+    FViewsReady: Boolean;
     FServer: TKServerConfig;
     FAuth: TKAuthConfig;
     FEmail: TKEmailConfig;
@@ -115,6 +129,8 @@ type
     class threadvar FDatabase: TEFDBConnection;
     class threadvar FDatabases: TObjectDictionary<string, TEFDBConnection>;
     class function GetInstance: TKConfig; static;
+    class procedure EnterCreation; static;
+    class procedure LeaveCreation; static;
     class function GetAppName: string; static;
     class function GetAppHomePath: string; static;
     class procedure SetAppHomePath(const AValue: string); static;
@@ -297,6 +313,14 @@ type
     ///   accessor is `Instance` above.
     /// </summary>
     class function GetCanonicalInstance: TKConfig; static;
+
+    /// <summary>
+    ///   The framework-owned singleton if it has already been created, nil
+    ///   otherwise: unlike GetCanonicalInstance it never creates it. Used where
+    ///   creating the config would recurse, e.g. to pick the macro expansion
+    ///   engine of a thread that is not serving a request.
+    /// </summary>
+    class function ExistingInstance: TKConfig; static;
 
     /// <summary>
     ///   Returns the per-thread cached connection for the default database.
@@ -732,8 +756,15 @@ end;
 
 procedure TKConfig.InvalidateCatalogs;
 begin
-  FreeAndNil(FViews);
-  FreeAndNil(FModels);
+  EnterCreation;
+  try
+    FViewsReady := False;
+    FModelsReady := False;
+    FreeAndNil(FViews);
+    FreeAndNil(FModels);
+  finally
+    LeaveCreation;
+  end;
 end;
 
 function TKConfig.CreateDBConnection(const ADatabaseName: string): TEFDBConnection;
@@ -849,20 +880,41 @@ begin
   Result := (LDbAdapterKey <> '') and TEFDBAdapterRegistry.Instance.HasDBAdapter(LDbAdapterKey);
 end;
 
+class procedure TKConfig.EnterCreation;
+begin
+  // Nil only while the unit is being finalized, when one thread is left.
+  if Assigned(FCreationLock) then
+    FCreationLock.Enter;
+end;
+
+class procedure TKConfig.LeaveCreation;
+begin
+  if Assigned(FCreationLock) then
+    FCreationLock.Leave;
+end;
+
 function TKConfig.GetMacroExpansionEngine: TEFMacroExpansionEngine;
 begin
-  if not Assigned(FMacroExpansionEngine) then
-  begin
-    FMacroExpansionEngine := TEFMacroExpansionEngine.Create;
-    FMacroExpansionEngine.OnGetFormatSettings :=
-      function: TFormatSettings
-      begin
-        Result := TKWebSession.CurrentFormatSettings;
-      end;
-    AddStandardMacroExpanders(FMacroExpansionEngine);
-    FMacroExpansionEngine.AddExpander(TKConfigMacroExpander.Create(Self));
+  if FMacroExpansionEngineReady then
+    Exit(FMacroExpansionEngine);
+  EnterCreation;
+  try
+    if not Assigned(FMacroExpansionEngine) then
+    begin
+      FMacroExpansionEngine := TEFMacroExpansionEngine.Create;
+      FMacroExpansionEngine.OnGetFormatSettings :=
+        function: TFormatSettings
+        begin
+          Result := TKWebSession.CurrentFormatSettings;
+        end;
+      AddStandardMacroExpanders(FMacroExpansionEngine);
+      FMacroExpansionEngine.AddExpander(TKConfigMacroExpander.Create(Self));
+      FMacroExpansionEngineReady := True;
+    end;
+    Result := FMacroExpansionEngine;
+  finally
+    LeaveCreation;
   end;
-  Result := FMacroExpansionEngine;
 end;
 
 class function TKConfig.GetMetadataPath: string;
@@ -872,14 +924,22 @@ end;
 
 function TKConfig.GetModels: TKModels;
 begin
-  if not Assigned(FModels) then
-  begin
-    FModels := TKModels.Create;
-    FModels.AttachObserver(Self);
-    FModels.Path := GetMetadataPath + 'Models';
-    FModels.Open;
+  if FModelsReady then
+    Exit(FModels);
+  EnterCreation;
+  try
+    if not Assigned(FModels) then
+    begin
+      FModels := TKModels.Create;
+      FModels.AttachObserver(Self);
+      FModels.Path := GetMetadataPath + 'Models';
+      FModels.Open;
+      FModelsReady := True;
+    end;
+    Result := FModels;
+  finally
+    LeaveCreation;
   end;
-  Result := FModels;
 end;
 
 function TKConfig.GetMultiFieldSeparator: string;
@@ -908,15 +968,23 @@ end;
 
 function TKConfig.GetViews: TKViews;
 begin
-  if not Assigned(FViews) then
-  begin
-    FViews := TKViews.Create(Models);
-    FViews.AttachObserver(Self);
-    FViews.Layouts.AttachObserver(Self);
-    FViews.Path := GetMetadataPath + 'Views';
-    FViews.Open;
+  if FViewsReady then
+    Exit(FViews);
+  EnterCreation;
+  try
+    if not Assigned(FViews) then
+    begin
+      FViews := TKViews.Create(Models);
+      FViews.AttachObserver(Self);
+      FViews.Layouts.AttachObserver(Self);
+      FViews.Path := GetMetadataPath + 'Views';
+      FViews.Open;
+      FViewsReady := True;
+    end;
+    Result := FViews;
+  finally
+    LeaveCreation;
   end;
-  Result := FViews;
 end;
 
 class constructor TKConfig.Create;
@@ -924,6 +992,7 @@ var
   LAppName: string;
   LDefaultConfig: string;
 begin
+  FCreationLock := TCriticalSection.Create;
   LAppName := ChangeFileExt(ExtractFileName(GetModuleName(HInstance)),'');
   FConfigClass := TKConfig;
   LDefaultConfig := Format('Config_%s.yaml',[LAppName]);
@@ -976,6 +1045,7 @@ begin
   // end of each unit of work (the web engine does it automatically).
   ClearDatabase;
   FreeAndNil(FInstance);
+  FreeAndNil(FCreationLock);
 end;
 
 function TKConfig.GetAppTitle: string;
@@ -1084,6 +1154,11 @@ begin
   Result := Config.GetString('AppIcon', 'kitto_128');
 end;
 
+class function TKConfig.ExistingInstance: TKConfig;
+begin
+  Result := FInstance;
+end;
+
 class function TKConfig.GetCanonicalInstance: TKConfig;
 begin
   // Lazily allocate the framework-owned singleton, ignoring any hook.
@@ -1093,9 +1168,19 @@ begin
   // notably TKideConfig.GetInstance, which returns the KIDEX-specific
   // config even when a project's hook redirects TKConfig.Instance to
   // a TProjectConfig.
-  if not Assigned(FInstance) then
-    FInstance := FConfigClass.Create;
   Result := FInstance;
+  if Assigned(Result) then
+    Exit;
+  // Assigned only when the object is whole: another thread either finds it
+  // complete or waits here, and none makes a second one.
+  EnterCreation;
+  try
+    if not Assigned(FInstance) then
+      FInstance := FConfigClass.Create;
+    Result := FInstance;
+  finally
+    LeaveCreation;
+  end;
 end;
 
 class function TKConfig.GetInstance: TKConfig;
@@ -1104,11 +1189,7 @@ begin
   if Assigned(FOnGetInstance) then
     Result := FOnGetInstance();
   if not Assigned(Result) then
-  begin
-    if not Assigned(FInstance) then
-      FInstance := FConfigClass.Create;
-    Result := FInstance;
-  end;
+    Result := GetCanonicalInstance;
 end;
 
 class function TKConfig.GetDatabase: TEFDBConnection;
@@ -1314,7 +1395,12 @@ begin
   // Release any per-thread cached connections first: they hold references
   // that may depend on FInstance's config tree.
   ClearDatabase;
-  FreeAndNil(FInstance);
+  EnterCreation;
+  try
+    FreeAndNil(FInstance);
+  finally
+    LeaveCreation;
+  end;
 end;
 
 function TKConfig.GetServer: TKServerConfig;

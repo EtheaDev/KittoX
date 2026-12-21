@@ -1,0 +1,4 @@
+# Not a data view: only its label and controller can be described.
+DisplayLabel: Welcome note
+Controller: HtmlPanel
+  Html: <p>Hello</p>

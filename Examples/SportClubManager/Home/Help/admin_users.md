@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Utenti
 
 Nel [menu amministratore](/administrator_menu), alla voce Amministrazione è possibile gestire gli utenti di [Sport Club Manager](/start).

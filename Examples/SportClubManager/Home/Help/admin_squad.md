@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Rosa
 
 Nel [menu amministratore](/administrator_menu), alla voce Attività è possibile visualizzare l'elenco della rosa delle squadre.

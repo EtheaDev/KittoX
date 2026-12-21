@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Elenco dei versamenti di un tesseramento
 Lista della versamenti di un [tesserato](/admin_federationregistrations).
 

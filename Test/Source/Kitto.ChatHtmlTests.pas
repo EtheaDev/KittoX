@@ -19,8 +19,10 @@
 ///  it is rendered as HTML into the page. The Markdown library in safe mode
 ///  escapes active elements (script/iframe/object), but it does NOT restrict
 ///  link targets: <c>[x](javascript:alert(1))</c> is valid CommonMark and comes
-///  out as a live anchor. These tests cover the URL allowlist that closes that
-///  hole, and check that legitimate links are left alone.
+///  out as a live anchor; and it lets every other inline tag through with its
+///  attributes. These tests cover the URL allowlist and the allowlist of
+///  elements and attributes that the rendered fragment is rebuilt from, and
+///  check that legitimate markup is left alone.
 /// </summary>
 unit Kitto.ChatHtmlTests;
 
@@ -45,12 +47,29 @@ type
     /// including text with no attribute at all, is returned unchanged.</summary>
     [Test]
     procedure SanitizeUrls_RewritesOnlyUnsafe;
+    /// <summary>Inline HTML in a reply never becomes live markup with event
+    /// handlers: the tags a reply needs keep only their harmless attributes,
+    /// every other tag is shown as text.</summary>
+    [Test]
+    procedure SanitizeHtml_AllowlistOfTagsAndAttributes;
+    /// <summary>The same through the whole pipeline, with the inputs that used
+    /// to run script in the page.</summary>
+    [Test]
+    procedure Markdown_InlineHtmlIsInert;
+    /// <summary>No image is ever loaded from the address a reply names, and a
+    /// pair of dollar signs is not sent to an equation service.</summary>
+    [Test]
+    procedure Markdown_NoRemoteRequests;
+    /// <summary>Closing tags cannot close the bubble that holds the fragment.</summary>
+    [Test]
+    procedure SanitizeHtml_BalancesTags;
   end;
 
 implementation
 
 uses
   System.SysUtils, // TStringHelper (ToLower on a string variable)
+  System.RegularExpressions,
   Kitto.Web.Handler.Chat;
 
 procedure TKXChatHtmlSecurityTests.Markdown_BlocksDangerousLinkTargets;
@@ -100,6 +119,85 @@ begin
   Assert.AreEqual('<a HREF="#">x</a>',
     KXChatSanitizeUrls('<a HREF="JAVASCRIPT:x">x</a>'), 'the attribute name is matched case-insensitively');
   Assert.AreEqual('plain text', KXChatSanitizeUrls('plain text'));
+end;
+
+procedure TKXChatHtmlSecurityTests.SanitizeHtml_AllowlistOfTagsAndAttributes;
+var
+  LHtml: string;
+begin
+  Assert.AreEqual('<p>a <strong>b</strong></p>', KXChatSanitizeHtml('<p>a <strong>b</strong></p>'));
+  Assert.AreEqual('<p>x</p>', KXChatSanitizeHtml('<p onclick="x()" style="position:fixed" id=a>x</p>'));
+  Assert.AreEqual('<td align="center">x</td>', KXChatSanitizeHtml('<td align="center">x</td>'));
+  Assert.AreEqual('<pre><code class="language-pascal">x</code></pre>',
+    KXChatSanitizeHtml('<pre><code class="language-pascal">x</code></pre>'));
+  Assert.AreEqual('<a href="https://ok/a?b=1&amp;c=2" title="t">y</a>',
+    KXChatSanitizeHtml('<a href="https://ok/a?b=1&amp;c=2" title="t" onmouseover="x()">y</a>'));
+  Assert.AreEqual('<a href="#">y</a>', KXChatSanitizeHtml('<a href=javascript:alert(1)>y</a>'),
+    'an unquoted value is read as a browser reads it');
+  Assert.AreEqual('<a href="#">y</a>', KXChatSanitizeHtml('<a href="java&#115;cript:x">y</a>'));
+  Assert.AreEqual('<br><hr>', KXChatSanitizeHtml('<br/><hr />'));
+  Assert.AreEqual('<input type="checkbox" disabled checked>',
+    KXChatSanitizeHtml('<input checked disabled type="checkbox">'));
+
+  LHtml := KXChatSanitizeHtml('<svg onload="x()"><form action="/kx/logout"><button>go</button></form>');
+  Assert.DoesNotContain(LHtml, '<svg');
+  Assert.DoesNotContain(LHtml, '<form');
+  Assert.DoesNotContain(LHtml, '<button');
+  Assert.Contains(LHtml, '&lt;svg', 'what is not an element of a reply is shown as text');
+
+  LHtml := KXChatSanitizeHtml('<input type="text" onfocus="x()" autofocus>');
+  Assert.DoesNotContain(LHtml, '<input');
+  Assert.AreEqual('a &lt; b &gt; c &lt;!-- d --&gt;', KXChatSanitizeHtml('a < b > c <!-- d -->'));
+  Assert.AreEqual('&lt;p onclick="x()', KXChatSanitizeHtml('<p onclick="x()'),
+    'a tag that never ends is text');
+end;
+
+procedure TKXChatHtmlSecurityTests.Markdown_InlineHtmlIsInert;
+
+  procedure CheckInert(const AMarkdown: string);
+  var
+    LHtml: string;
+  begin
+    LHtml := KXChatMarkdownToSafeHtml(AMarkdown).ToLower;
+    Assert.IsFalse(TRegEx.IsMatch(LHtml, '<[a-z][^>]*\bon[a-z]+\s*='), 'event handler in: ' + LHtml);
+    Assert.DoesNotContain(LHtml, '<img', AMarkdown);
+    Assert.DoesNotContain(LHtml, 'javascript:', AMarkdown);
+  end;
+
+begin
+  CheckInert('<img src=x onerror="alert(1)">');
+  CheckInert('hello <img src=x onerror=alert(1)> world');
+  CheckInert('```"><img src=x onerror=alert(1)>'#10'code'#10'```');
+  CheckInert('<a href=javascript:alert(1)>click</a>');
+  CheckInert('![x](https://a.b/x"onerror="alert(1))');
+  CheckInert('<svg onload=alert(1)>');
+  CheckInert('<details open ontoggle=alert(1)>x</details>');
+  CheckInert('<p onmouseover=alert(1)>x</p>');
+  CheckInert('<b'#9'onclick=alert(1)>x</b>');
+  CheckInert('| a |'#10'|---|'#10'| <img src=x onerror=alert(1)> |');
+end;
+
+procedure TKXChatHtmlSecurityTests.Markdown_NoRemoteRequests;
+var
+  LHtml: string;
+begin
+  LHtml := KXChatMarkdownToSafeHtml('![the logo](https://third.party/p.png?d=SECRET)');
+  Assert.DoesNotContain(LHtml, '<img');
+  Assert.DoesNotContain(LHtml, 'src=');
+  Assert.Contains(LHtml, '<a href="https://third.party/p.png?d=SECRET">the logo</a>',
+    'a picture is offered as a link the user may follow');
+
+  LHtml := KXChatMarkdownToSafeHtml('price US$10 and CAD$12 end');
+  Assert.DoesNotContain(LHtml, 'codecogs');
+  Assert.DoesNotContain(LHtml, '<img');
+  Assert.Contains(LHtml, 'US$10 and CAD$12 end');
+end;
+
+procedure TKXChatHtmlSecurityTests.SanitizeHtml_BalancesTags;
+begin
+  Assert.AreEqual('x', KXChatSanitizeHtml('</div></div>x'));
+  Assert.AreEqual('<div><p>x</p></div>', KXChatSanitizeHtml('<div><p>x</div>'));
+  Assert.AreEqual('<ul><li>x</li></ul>', KXChatSanitizeHtml('<ul><li>x'));
 end;
 
 initialization

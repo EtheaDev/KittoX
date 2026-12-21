@@ -144,6 +144,56 @@ function attachSunEditorResize(sunEditorRoot, minHeight) {
 }
 
 /**
+ * Set once the session-expired dialog is on screen. From then on nothing on
+ * this page can work: every further request gets the same answer.
+ */
+var kxSessionEnded = false;
+
+/**
+ * True when a response says the user is no longer signed in: the server marks
+ * it with X-KittoX-Session-Expired (token expired, session lost after a restart
+ * or a long inactivity) and its body is the fatal dialog that says so.
+ * Accepts a fetch Response or an XMLHttpRequest.
+ */
+function kxIsSessionExpired(r) {
+  if (!r) return false;
+  try {
+    if (r.headers && typeof r.headers.get === 'function')
+      return !!r.headers.get('X-KittoX-Session-Expired');
+    if (typeof r.getResponseHeader === 'function')
+      return !!r.getResponseHeader('X-KittoX-Session-Expired');
+  } catch (e) { /* headers not readable: not ours */ }
+  return false;
+}
+
+/**
+ * Shows the session-expired dialog carried by html, ONCE, whichever channel
+ * noticed first: a menu item (htmx), a save or a lookup (fetch), the
+ * notification poll that runs every few seconds. The answers that follow are
+ * dropped instead of piling dialogs up. The dialog's OK reloads the page,
+ * which lands on the login; without a dialog in the body the page is reloaded
+ * straight away.
+ */
+function kxShowSessionExpired(html) {
+  if (kxSessionEnded) return;
+  kxSessionEnded = true;
+  // The request that noticed may have left the busy indicator on, and it
+  // will never get to remove it.
+  var loadingEl = document.getElementById('kx-loading');
+  if (loadingEl) loadingEl.classList.remove('kx-busy');
+  var overlay = null;
+  if (html) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    overlay = doc.querySelector('.kx-msgbox-overlay');
+  }
+  if (overlay) {
+    document.body.appendChild(document.adoptNode(overlay));
+  } else {
+    window.location.reload();
+  }
+}
+
+/**
  * Wrapper around fetch() that applies the HTMX-configured timeout via AbortController.
  * On timeout, shows a Retry/Reset dialog. Retry re-issues the same request and
  * feeds the result back into the original promise chain transparently.
@@ -166,6 +216,13 @@ function kxFetchWithTimeout(url, options) {
         window.location.href = redirect;
         // Never-resolving promise: the page is navigating away, callers must
         // not go on to swap content into a document that is being replaced.
+        return new Promise(function() {});
+      }
+      // The user is no longer signed in: show the server's dialog (once) and
+      // stop here, so no caller treats the answer as its own. Never resolves,
+      // like the redirect above: the dialog's OK reloads the page.
+      if (kxIsSessionExpired(response)) {
+        response.text().then(kxShowSessionExpired, function() { kxShowSessionExpired(''); });
         return new Promise(function() {});
       }
       return response;
@@ -265,9 +322,29 @@ function kxShowDialogResponse(response) {
  * does not sign the user out. Use this for actions triggered by a user click;
  * background polling should stay silent.
  */
+/**
+ * Text as HTML: what showConfirm (whose message is HTML) and every innerHTML
+ * must get when the text comes from the server or from data -- an error that
+ * quotes a value the user typed, for instance.
+ * @param {string} s
+ * @returns {string}
+ */
+function kxEscHtml(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 function kxReportRequestError(errOrResponse, onRetry) {
   var S = window.KX_STRINGS || {};
   var msg;
+  // The session is over and the user has already been told: one dialog is
+  // enough, and Retry could not succeed anyway.
+  if (kxSessionEnded) return;
+  // A plain fetch (not kxFetchWithTimeout) that met the end of the session.
+  if (kxIsSessionExpired(errOrResponse) && !errOrResponse.bodyUsed) {
+    errOrResponse.text().then(kxShowSessionExpired, function() { kxShowSessionExpired(''); });
+    return;
+  }
   // A response carrying X-KittoX-Dialog IS the message: the server answered
   // with a modal dialog (a rule error, "session lost or expired"...) sent with
   // its true status, so logs and DevTools see the failure. On the htmx channel
@@ -849,7 +926,7 @@ var kxGrid = {
     // form operation happens there, never in a dialog (the two would share
     // their element ids).
     if (kxDataPanel.hasRecordPanel(viewName)) {
-      kxDataPanel.loadRecord(viewName, op, key);
+      kxDataPanel.loadRecord(viewName, op, key, extraParams);
       return;
     }
     var url = 'kx/view/' + viewName + '/form?op=' + op;
@@ -1322,7 +1399,7 @@ var kxForm = {
     // Refuse if an unresolved notify validation error is pending — the user
     // must change a field (triggering a fresh notify) to clear it.
     if (form.dataset.notifyError) {
-      kxGrid.showConfirm('Error', form.dataset.notifyError, 'OK', '', null);
+      kxGrid.showConfirm('Error', kxEscHtml(form.dataset.notifyError), 'OK', '', null);
       return;
     }
 
@@ -1512,7 +1589,7 @@ var kxForm = {
     // Refuse if an unresolved notify validation error is pending — the user
     // must change a field (triggering a fresh notify) to clear it.
     if (form.dataset.notifyError) {
-      kxGrid.showConfirm('Error', form.dataset.notifyError, 'OK', '', null);
+      kxGrid.showConfirm('Error', kxEscHtml(form.dataset.notifyError), 'OK', '', null);
       return;
     }
 
@@ -1718,7 +1795,7 @@ var kxForm = {
     // Refuse if an unresolved notify validation error is pending — the user
     // must change a field (triggering a fresh notify) to clear it.
     if (form.dataset.notifyError) {
-      kxGrid.showConfirm('Error', form.dataset.notifyError, 'OK', '', null);
+      kxGrid.showConfirm('Error', kxEscHtml(form.dataset.notifyError), 'OK', '', null);
       return;
     }
 
@@ -2236,7 +2313,7 @@ var kxForm = {
           b.disabled = true;
           b.title = data._error;
         });
-        kxGrid.showConfirm('Error', data._error, 'OK', '', null);
+        kxGrid.showConfirm('Error', kxEscHtml(data._error), 'OK', '', null);
         return;
       }
       delete form.dataset.notifyError;
@@ -2350,8 +2427,11 @@ var kxForm = {
     panel.innerHTML = '<div style="padding:16px;color:var(--kx-text-muted)">Loading...</div>';
     kxFetchWithTimeout('kx/view/' + viewName + '/detail/' + tabIndex + '/data?key=' + encodeURIComponent(masterKey),
         { headers: { 'X-KittoX': 'true' } })
-      .then(function(r) { return r.text(); })
+      .then(function(r) { if (!r.ok) { kxReportRequestError(r); return null; } return r.text(); })
       .then(function(html) {
+        if (html === null) { panel.innerHTML = ''; return; }
+        // Never the engine's fallback body ("200 OK") into the tab.
+        if (!kxAcceptResponse(html, 'detail')) { panel.innerHTML = ''; return; }
         panel.innerHTML = html;
         // Process any HTMX directives in the loaded content
         if (typeof htmx !== 'undefined') htmx.process(panel);
@@ -2539,7 +2619,9 @@ var kxForm = {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-KittoX': 'true' }
       })
       .then(function(response) {
-        if (!response.ok) throw new Error('Delete failed (status ' + response.status + ')');
+        // The response itself, not an Error made from its status: it may carry
+        // the server's dialog (the form is no longer open on the server).
+        if (!response.ok) { kxReportRequestError(response); return; }
         kxForm.loadDetailTab(masterView, tabIndex, masterKey);
         // Enable Save All on the master form
         if (masterForm) {
@@ -2696,7 +2778,16 @@ var kxForm = {
     fetch('kx/view/' + viewName + '/upload/' + fieldName, { method: 'POST', body: formData })
       .then(function(r) { return r.json(); })
       .then(function(data) {
-        if (!data.ok) { if (nameDisplay) nameDisplay.value = ''; return; }
+        if (!data.ok) {
+          if (nameDisplay) nameDisplay.value = '';
+          fileInput.value = '';
+          // Refused by the server (too large, not an accepted type): say why.
+          if (data.error) {
+            var S = window.KX_STRINGS || {};
+            kxGrid.showConfirm(S.errorTitle || 'Error', kxEscHtml(data.error), 'OK', '', null);
+          }
+          return;
+        }
         // Store temp filename (sent back to server on form save)
         var tempField = document.getElementById('kx-file-temp-' + viewName + '-' + fieldName);
         if (tempField) tempField.value = data.temp;
@@ -3042,13 +3133,15 @@ var kxDataPanel = {
     return !!document.getElementById('kx-record-panel-' + viewName);
   },
 
-  /** Loads the form of a record (op view/edit/dup, or add) into the record panel. */
-  loadRecord: function(viewName, op, key) {
+  /** Loads the form of a record (op view/edit/dup, or add) into the record
+   *  panel; extraParams (already encoded) go with it, as in kxForm.openForm. */
+  loadRecord: function(viewName, op, key, extraParams) {
     var panel = document.getElementById('kx-record-panel-' + viewName);
     if (!panel) return;
     kxForm.destroyHtmlEditors(viewName);
     var url = 'kx/view/' + viewName + '/form?op=' + op + '&host=1';
     if (key) url += '&key=' + encodeURIComponent(key);
+    if (extraParams) url += '&' + extraParams;
     htmx.ajax('GET', url, {
       target: '#kx-record-panel-' + viewName,
       swap: 'innerHTML',
@@ -3153,8 +3246,9 @@ var kxChart = {
     kxFetchWithTimeout('kx/view/' + viewName + '/chart-data' + kxDataPanel.filterQuery(viewName), {
       headers: { 'X-KittoX': 'true' }
     })
-    .then(function(r) { return r.json(); })
+    .then(function(r) { if (!r.ok) { kxReportRequestError(r); return null; } return r.json(); })
     .then(function(data) {
+      if (!data) return;
       var chart = kxChart._instances[viewName];
       if (chart) {
         chart.data.labels = data.labels;
@@ -3508,8 +3602,9 @@ var kxCalendar = {
     var loadingEl = document.getElementById('kx-loading');
     if (loadingEl) loadingEl.classList.add('kx-busy');
     kxFetchWithTimeout(url, { headers: { 'X-KittoX': 'true' } })
-      .then(function(r) { return r.text(); })
+      .then(function(r) { if (!r.ok) { kxReportRequestError(r); return null; } return r.text(); })
       .then(function(html) {
+        if (html === null) return;
         if (!kxAcceptResponse(html, 'form')) return;
         var div = document.createElement('div');
         div.innerHTML = html;

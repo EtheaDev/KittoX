@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Rate iscrizioni
 
 Nel [menu amministratore](/administrator_menu), alla voce Gestione Iscrizione è possibile visualizzare le rate degli iscritti.

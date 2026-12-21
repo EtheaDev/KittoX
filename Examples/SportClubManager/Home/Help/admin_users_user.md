@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione utente
 Maschera di inserimento/modifica/visualizzazione degli [utenti](/admin_users) di [Sport Club Manager](/start).
 Sono presenti due dettagli:

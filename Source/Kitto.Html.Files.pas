@@ -190,9 +190,22 @@ type
     property MaxUploadSize: Integer read GetMaxUploadSize;
   end;
 
+/// <summary>
+///  The attribute that offers a tool button to the help chat skill
+///  <c>export_file</c>: <c>data-kx-file</c> when the tool's controller
+///  produces a file (<see cref="TKXDownloadFileController" /> and its heirs:
+///  exports, reports, merged PDFs). Its value is <c>ask</c> when the tool's
+///  <c>HelpChatAction</c> is <c>Confirm</c> (a print that records something),
+///  else <c>1</c>: producing a file changes nothing, so by default the
+///  assistant does not ask. Empty for any other tool and for
+///  <c>HelpChatAction: Never</c>. Starts with a blank.
+/// </summary>
+function FileToolSkillAttr(const AControllerType, AHelpChatAction: string): string;
+
 implementation
 
 uses
+  System.Math,
   System.Types,
   System.SysUtils,
   System.StrUtils,
@@ -205,6 +218,21 @@ uses
   Kitto.Web.Request,
   Kitto.Web.Response,
   Kitto.Html.Controller;
+
+function FileToolSkillAttr(const AControllerType, AHelpChatAction: string): string;
+begin
+  Result := '';
+  if (AControllerType = '') or SameText(Trim(AHelpChatAction), 'Never') then
+    Exit;
+  if not TKXControllerRegistry.Instance.HasClass(AControllerType) then
+    Exit;
+  if not TKXControllerRegistry.Instance.GetClass(AControllerType).InheritsFrom(TKXDownloadFileController) then
+    Exit;
+  if SameText(Trim(AHelpChatAction), 'Confirm') then
+    Result := ' data-kx-file="ask"'
+  else
+    Result := ' data-kx-file="1"';
+end;
 
 { TKXDownloadFileController }
 
@@ -487,6 +515,11 @@ begin
       raise EKError.CreateFmt(_('Error: uploaded file name doesn''t match wildcards (%s)'), [LAcceptedWildcards]);
   end;
 
+  // Declared, and until now only told to the browser.
+  if TKWebRequest.Current.Files[0].Stream.Size > MaxUploadSize then
+    raise EKError.CreateFmt(_('The file %s is too large: the largest allowed is %d bytes.'),
+      [LFileName, MaxUploadSize]);
+
   ProcessUploadedFile(TKWebRequest.Current.Files[0]);
   AfterExecuteTool;
 end;
@@ -503,7 +536,8 @@ end;
 
 function TKXUploadFileController.GetMaxUploadSize: Integer;
 begin
-  Result := Config.GetInteger('MaxUploadSize', MaxInt);
+  // The size as Config.yaml writes it: bytes, or with KB / MB / GB.
+  Result := Integer(Min(KXParseByteSize(Config.GetString('MaxUploadSize'), MaxInt), MaxInt));
 end;
 
 class function TKXUploadFileController.GetDefaultImageName: string;

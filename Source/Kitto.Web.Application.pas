@@ -168,6 +168,15 @@ type
     /// </summary>
     procedure PopulateRecordFieldFromPost(ARecord: TKViewTableRecord;
       AViewField: TKViewField; AIsInsert: Boolean);
+    /// <summary>
+    ///  The files a save touched on disk, settled when the request is over:
+    ///  with ASucceeded the files the record no longer refers to (replaced or
+    ///  cleared) are deleted, otherwise the files the save had stored are, and
+    ///  the old ones stay. A save a rule refuses must not have deleted the
+    ///  file the record still names, nor leave behind the one it brought.
+    ///  Called by the engine at the end of every request.
+    /// </summary>
+    class procedure SettlePendingFiles(const ASucceeded: Boolean); static;
     /// <summary>Builds an ORDER BY expression from CSV sort/dir request fields.
     /// Fields not in AViewTable are silently dropped (anti SQL injection).</summary>
     function BuildSortExpression(AViewTable: TKViewTable;
@@ -426,6 +435,22 @@ type
     property Authenticator: TKAuthenticator read GetAuthenticator;
   end;
 
+/// <summary>
+///  Why a file uploaded for AViewField must be refused, '' when it may be
+///  kept: larger than <c>MaxUploadSize</c> (of the view field, else of the
+///  model field, else the one of the application at the root of Config.yaml,
+///  100MB by default; a number of bytes or with KB, MB, GB), or a name that
+///  matches none of the <c>AcceptedWildcards</c> of the field (space-separated
+///  patterns, e.g. <c>*.pdf *.jpg</c>; none = any). Checked by the server
+///  whatever the browser was told.
+/// </summary>
+function KXCheckUploadedFile(const AViewField: TKViewField; const AFileName: string;
+  const ASize: Int64): string;
+
+/// <summary>A size as Config.yaml writes it (<c>8192</c>, <c>100KB</c>,
+/// <c>20MB</c>, <c>1GB</c>) in bytes; ADefault when it is empty or not one.</summary>
+function KXParseByteSize(const AText: string; const ADefault: Int64): Int64;
+
 implementation
 
 uses
@@ -482,6 +507,10 @@ begin
     Result := 'Kitto.Chat.DocSearch'
   else if SameText(AName, 'claude') then
     Result := 'Kitto.Chat.Provider.Claude'
+  else if SameText(AName, 'openai') then
+    Result := 'Kitto.Chat.Provider.OpenAI'
+  else if SameText(AName, 'gemini') then
+    Result := 'Kitto.Chat.Provider.Gemini'
   else if SameText(AName, KX_CHAT_PROVIDER_STUB) then
     Result := 'Kitto.Chat.Provider'
   else
@@ -893,13 +922,20 @@ begin
   // worker-thread pool one request could free the closure / the engine while
   // another was using it in TEFMacroExpansionEngine.GetInstance -> intermittent
   // AV (surfaced e.g. while expanding %IMAGE% during the login region render).
-  // Reading the threadvar FCurrent at call time is thread-safe; FCurrent=nil
-  // falls back to the default engine.
+  // Reading the threadvar FCurrent at call time is thread-safe.
+  // A thread that is not serving a request (FCurrent=nil: the Help Chat
+  // workers, background tools, timers) uses the engine of the global config,
+  // the same one TKConfig.Instance returns there, so that %HOME_PATH%,
+  // %UPLOAD_PATH% and %Config.*% expand as they do in a request. Only if that
+  // config does not exist yet (it is being created) the default engine is used:
+  // creating it from here would recurse.
   TEFMacroExpansionEngine.OnGetInstance :=
     function: TEFMacroExpansionEngine
     begin
       if FCurrent <> nil then
         Result := FCurrent.Config.MacroExpansionEngine
+      else if TKConfig.ExistingInstance <> nil then
+        Result := TKConfig.ExistingInstance.MacroExpansionEngine
       else
         Result := nil;
     end;
@@ -1221,6 +1257,115 @@ end;
 // directory and then moved into, or deleted from, the file system, so a value
 // like  ..\..\..\Windows\win.ini  would move an uploaded file over, or delete,
 // a file outside that directory. Both the client-supplied '<field>__temp' name
+// The files touched by the save of this request (see SettlePendingFiles):
+// 'O' + path = the old file, to delete if the save went through; 'N' + path =
+// the file it stored, to delete if it did not.
+threadvar
+  _PendingFiles: TStringList;
+
+procedure AddPendingFile(const AKind: Char; const APath: string);
+begin
+  if _PendingFiles = nil then
+    _PendingFiles := TStringList.Create;
+  _PendingFiles.Add(AKind + APath);
+end;
+
+class procedure TKWebApplication.SettlePendingFiles(const ASucceeded: Boolean);
+var
+  LList: TStringList;
+  LItem, LPath: string;
+begin
+  LList := _PendingFiles;
+  if LList = nil then
+    Exit;
+  _PendingFiles := nil;
+  try
+    for LItem in LList do
+    begin
+      LPath := Copy(LItem, 2, MaxInt);
+      if ((LItem[1] = 'O') = ASucceeded) and TFile.Exists(LPath) then
+        try
+          TFile.Delete(LPath);
+        except
+          on E: Exception do
+            TEFLogger.Instance.Log(Format('File not deleted: %s (%s)', [LPath, E.Message]));
+        end;
+    end;
+  finally
+    LList.Free;
+  end;
+end;
+
+function KXParseByteSize(const AText: string; const ADefault: Int64): Int64;
+var
+  LText: string;
+  LFactor: Int64;
+begin
+  LText := UpperCase(Trim(AText));
+  LFactor := 1;
+  if LText.EndsWith('KB') then
+    LFactor := 1024
+  else if LText.EndsWith('MB') then
+    LFactor := 1024 * 1024
+  else if LText.EndsWith('GB') then
+    LFactor := 1024 * 1024 * 1024;
+  if LFactor > 1 then
+    LText := Trim(Copy(LText, 1, Length(LText) - 2))
+  else if LText.EndsWith('B') then
+    LText := Trim(Copy(LText, 1, Length(LText) - 1));
+  if TryStrToInt64(LText, Result) and (Result >= 0) then
+    Result := Result * LFactor
+  else
+    Result := ADefault;
+end;
+
+function ByteSizeText(const ASize: Int64): string;
+begin
+  if (ASize >= 1024 * 1024) and (ASize mod (1024 * 1024) = 0) then
+    Result := IntToStr(ASize div (1024 * 1024)) + ' MB'
+  else if (ASize >= 1024) and (ASize mod 1024 = 0) then
+    Result := IntToStr(ASize div 1024) + ' KB'
+  else
+    Result := IntToStr(ASize) + ' bytes';
+end;
+
+function KXCheckUploadedFile(const AViewField: TKViewField; const AFileName: string;
+  const ASize: Int64): string;
+const
+  DEFAULT_MAX_UPLOAD = 100 * 1024 * 1024;
+var
+  LMax: Int64;
+  LMaxText, LWildcards: string;
+begin
+  Result := '';
+  LMaxText := AViewField.GetString('MaxUploadSize');
+  if (LMaxText = '') and AViewField.HasModelField then
+    LMaxText := AViewField.ModelField.MaxUploadSize;
+  if LMaxText = '' then
+    LMaxText := TKConfig.Instance.Config.GetString('MaxUploadSize');
+  LMax := KXParseByteSize(LMaxText, DEFAULT_MAX_UPLOAD);
+  if (LMax > 0) and (ASize > LMax) then
+    Exit(Format(_('The file %s is too large: the largest allowed is %s.'),
+      [ExtractFileName(AFileName), ByteSizeText(LMax)]));
+  LWildcards := AViewField.GetString('AcceptedWildcards');
+  if (LWildcards = '') and AViewField.HasModelField then
+    LWildcards := AViewField.ModelField.GetString('AcceptedWildcards');
+  if not MatchWildCards(ExtractFileName(AFileName), LWildcards) then
+    Result := Format(_('The file %s is not of an accepted type (%s).'),
+      [ExtractFileName(AFileName), LWildcards]);
+end;
+
+// True when the user may write the field: what the form renders as locked
+// (TKXFormPanel) is refused here too, whatever the browser posts.
+function IsFieldPostable(const AViewField: TKViewField; const AIsInsert: Boolean): Boolean;
+begin
+  if AIsInsert then
+    Result := AViewField.CanInsert
+  else
+    Result := not AViewField.IsKey and AViewField.CanUpdate;
+  Result := Result and not AViewField.IsReadOnly and AViewField.IsWriteGranted(AIsInsert);
+end;
+
 // and a name read back from the record pass through here.
 function IsSafeStoredFileName(const AFileName: string): Boolean;
 begin
@@ -1236,15 +1381,8 @@ procedure TKWebApplication.PopulateRecordFieldFromPost(
 var
   LFieldName, LPostValue, LDatePart, LTimePart: string;
 begin
-  if AIsInsert then
-  begin
-    if not AViewField.CanInsert then Exit;
-  end
-  else
-  begin
-    if AViewField.IsKey then Exit;
-    if not AViewField.CanUpdate then Exit;
-  end;
+  if not IsFieldPostable(AViewField, AIsInsert) then
+    Exit;
   if AViewField.IsBlob and not (AViewField.DataType is TEFMemoDataType) then
     Exit;
   // FileReference fields are handled by the dedicated file-save section, not here
@@ -1378,8 +1516,7 @@ begin
   begin
     LViewField := AViewTable.Fields[I];
     if not LViewField.IsBlob then Continue;
-    if AIsInsert and not LViewField.CanInsert then Continue;
-    if not AIsInsert and not LViewField.CanUpdate then Continue;
+    if not IsFieldPostable(LViewField, AIsInsert) then Continue;
     LFieldName := LViewField.FieldNamesForUpdate;
 
     // Check for clear flag (edit mode)
@@ -1398,6 +1535,9 @@ begin
       if SameText(LFiles[J].FieldName, LFieldName) and
          (LFiles[J].Stream.Size > 0) then
       begin
+        var LBlobRefusal := KXCheckUploadedFile(LViewField, LFiles[J].FileName, LFiles[J].Stream.Size);
+        if LBlobRefusal <> '' then
+          raise EKError.Create(LBlobRefusal);
         ARecord.FieldByName(LFieldName).LoadBytesFromStream(LFiles[J].Stream);
         Break;
       end;
@@ -1411,8 +1551,7 @@ begin
   begin
     LViewField := AViewTable.Fields[I];
     if not (LViewField.DataType is TKFileReferenceDataType) then Continue;
-    if AIsInsert and not LViewField.CanInsert then Continue;
-    if not AIsInsert and not LViewField.CanUpdate then Continue;
+    if not IsFieldPostable(LViewField, AIsInsert) then Continue;
     LFieldName := LViewField.FieldNamesForUpdate;
 
     var LFinalPath := LViewField.GetExpandedString('Path');
@@ -1429,18 +1568,16 @@ begin
       var LTempSrc := TPath.Combine(LTempDir, LTempName);
       if (LFinalPath <> '') and TFile.Exists(LTempSrc) then
       begin
-        // Delete previous file (edit mode)
+        // The previous file (edit mode) goes only if the save goes through.
         if not AIsInsert then
         begin
           var LOldStored := ARecord.FieldByName(LFieldName).AsString;
           if IsSafeStoredFileName(LOldStored) then
-          begin
-            var LOldFile := TPath.Combine(LFinalPath, LOldStored);
-            if TFile.Exists(LOldFile) then TFile.Delete(LOldFile);
-          end;
+            AddPendingFile('O', TPath.Combine(LFinalPath, LOldStored));
         end;
         ForceDirectories(LFinalPath);
         TFile.Move(LTempSrc, TPath.Combine(LFinalPath, LTempName));
+        AddPendingFile('N', TPath.Combine(LFinalPath, LTempName));
         ARecord.FieldByName(LFieldName).AsString := LTempName;
       end;
       Continue;
@@ -1454,10 +1591,7 @@ begin
       begin
         var LOldStored := ARecord.FieldByName(LFieldName).AsString;
         if IsSafeStoredFileName(LOldStored) and (LFinalPath <> '') then
-        begin
-          var LOldFile := TPath.Combine(LFinalPath, LOldStored);
-          if TFile.Exists(LOldFile) then TFile.Delete(LOldFile);
-        end;
+          AddPendingFile('O', TPath.Combine(LFinalPath, LOldStored));
         ARecord.FieldByName(LFieldName).SetToNull(True);
         Continue;
       end;
@@ -1468,6 +1602,9 @@ begin
     begin
       if SameText(LFiles[J].FieldName, LFieldName) and (LFiles[J].Stream.Size > 0) then
       begin
+        var LFileRefusal := KXCheckUploadedFile(LViewField, LFiles[J].FileName, LFiles[J].Stream.Size);
+        if LFileRefusal <> '' then
+          raise EKError.Create(LFileRefusal);
         if LFinalPath <> '' then
         begin
           var LOrigName := LFiles[J].FileName;
@@ -1481,6 +1618,9 @@ begin
           finally
             LDestStream.Free;
           end;
+          AddPendingFile('N', TPath.Combine(LFinalPath, LStoredName));
+          if not AIsInsert and IsSafeStoredFileName(ARecord.FieldByName(LFieldName).AsString) then
+            AddPendingFile('O', TPath.Combine(LFinalPath, ARecord.FieldByName(LFieldName).AsString));
           ARecord.FieldByName(LFieldName).AsString := LStoredName;
         end;
         Break;
@@ -2055,12 +2195,52 @@ begin
         // no second place to change. It lands inside a JavaScript string
         // literal, where the template encodes the quotes for us but not a line
         // break, so a name written on two lines becomes one line here.
+        // The assistant of the page is the one of the user's home view, the same
+        // rule the chat endpoint follows: an application with a home per role
+        // shows each role its own assistant from the bubble on, before any
+        // screen is opened. Before the login there is no home: the root one.
+        var LHelpChatProfile := '';
+        if LHelpChatEnabled = 'true' then
+        begin
+          try
+            var LHomeView := GetHomeView;
+            if Assigned(LHomeView) then
+              LHelpChatProfile := LHomeView.GetString('HelpChatProfile');
+          except
+            LHelpChatProfile := '';
+          end;
+          // As the configuration spells it ('' when it declares no such one).
+          LHelpChatProfile := KXChatCanonicalProfile(Trim(LHelpChatProfile));
+        end;
         var LHelpChatName := '';
         if LHelpChatEnabled = 'true' then
           LHelpChatName := Trim(StringReplace(StringReplace(
-            Config.Config.GetExpandedString('HelpChat/AssistantName', _('Help')),
+            KXChatSetting(LHelpChatProfile, 'AssistantName', _('Help')),
             #13, ' ', [rfReplaceAll]), #10, ' ', [rfReplaceAll]));
+        // And a backslash is written twice: alone it would escape whatever
+        // follows it in the literal - the closing quote, if it comes last.
+        LHelpChatName := StringReplace(LHelpChatName, '\', '\\', [rfReplaceAll]);
         ATemplate.SetData('helpChatName', TValue.From<string>(LHelpChatName));
+        // The face on the bubble: the one of that assistant.
+        var LHelpChatIcon := '';
+        if LHelpChatEnabled = 'true' then
+          LHelpChatIcon := KXChatAssistantIcon(LHelpChatProfile);
+        ATemplate.SetData('helpChatIcon', TValue.From<string>(LHelpChatIcon));
+        // The skills of that assistant, known before the panel is
+        // first opened: a question sent from outside it (an error dialog, a "?"
+        // button) must carry what they can reach, and the panel's own list
+        // arrives only with its first load. Names of skills: identifiers.
+        var LHelpChatSkills := '';
+        if LHelpChatEnabled = 'true' then
+          for var LSkill in KXChatSkillTools(LHelpChatProfile) do
+            LHelpChatSkills := LHelpChatSkills + IfThen(LHelpChatSkills <> '', ',') + LSkill.Name;
+        ATemplate.SetData('helpChatSkills', TValue.From<string>(LHelpChatSkills));
+        // The rows read_data asks the list for at most: the server cuts there too.
+        var LHelpChatReadMax: string := '0';
+        if LHelpChatEnabled = 'true' then
+          LHelpChatReadMax := IntToStr(KXChatSettingInteger(LHelpChatProfile,
+            'Skills/ReadDataMaxRows', KX_SKILL_DEF_READ_MAXROWS));
+        ATemplate.SetData('helpChatReadMax', TValue.From<string>(LHelpChatReadMax));
         // Attachments: whether the paper clip is shown at all, and what the
         // file dialog offers. Both come from the one place that decides them,
         // so the dialog cannot offer what the endpoint would refuse.
@@ -2114,6 +2294,39 @@ begin
         ATemplate.SetData('lblAttach', TValue.From<string>(_('Attach a file')));
         ATemplate.SetData('lblAttaching', TValue.From<string>(_('Sending...')));
         ATemplate.SetData('lblAttachFailed', TValue.From<string>(_('The file could not be attached.')));
+        ATemplate.SetData('lblChatModel', TValue.From<string>(_('Model')));
+        ATemplate.SetData('lblChatModelNow', TValue.From<string>(_('Now answering: %s')));
+        ATemplate.SetData('lblChatSkillAsk', TValue.From<string>(_('The assistant wants to:')));
+        ATemplate.SetData('lblChatSkillConfirm', TValue.From<string>(_('Confirm')));
+        ATemplate.SetData('lblChatSkillCancel', TValue.From<string>(_('Cancel')));
+        ATemplate.SetData('lblChatSkillOpen', TValue.From<string>(_('Open:')));
+        ATemplate.SetData('lblChatSkillSearch', TValue.From<string>(_('Search:')));
+        ATemplate.SetData('lblChatSkillCommand', TValue.From<string>(_('Run:')));
+        ATemplate.SetData('lblChatSkillRecord', TValue.From<string>(_('Open record:')));
+        ATemplate.SetData('lblChatSkillRow', TValue.From<string>(_('row')));
+        ATemplate.SetData('lblChatSkillNewRecord', TValue.From<string>(_('New record:')));
+        ATemplate.SetData('lblChatSkillFile', TValue.From<string>(_('File:')));
+        ATemplate.SetData('lblChatSkillRead', TValue.From<string>(_('Send to the assistant:')));
+        ATemplate.SetData('lblChatSkillReadRows', TValue.From<string>(_('rows of')));
+        ATemplate.SetData('lblChatSkillReadRow', TValue.From<string>(_('row of')));
+        ATemplate.SetData('lblChats', TValue.From<string>(_('Conversations')));
+        ATemplate.SetData('lblNewChat', TValue.From<string>(_('New conversation')));
+        ATemplate.SetData('lblChatsEmpty', TValue.From<string>(_('No saved conversations yet.')));
+        ATemplate.SetData('lblChatPin', TValue.From<string>(_('Pin')));
+        ATemplate.SetData('lblChatUnpin', TValue.From<string>(_('Unpin')));
+        ATemplate.SetData('lblChatDelete', TValue.From<string>(_('Delete')));
+        ATemplate.SetData('lblChatDeleteAsk', TValue.From<string>(_('Delete the conversation "%s"?')));
+        ATemplate.SetData('lblChatRename', TValue.From<string>(_('Click to rename')));
+        ATemplate.SetData('lblChatGone', TValue.From<string>(_('This conversation is no longer there.')));
+        ATemplate.SetData('lblChatMoved', TValue.From<string>(
+          _('The conversation changed in another window: this is how it stands now.')));
+        ATemplate.SetData('lblChatBusy', TValue.From<string>(
+          _('The assistant is still answering: wait for it, or stop it, then ask again.')));
+        ATemplate.SetData('lblChatSkillReadRecord', TValue.From<string>(_('the record open in')));
+        ATemplate.SetData('lblChatSkillReadColumns', TValue.From<string>(_('columns:')));
+        ATemplate.SetData('lblChatAskError', TValue.From<string>(_('Ask the assistant')));
+        ATemplate.SetData('lblChatErrorQuestion', TValue.From<string>(
+          _('Why did this error appear, and what should I do?')));
         // Dynamic scripts/stylesheets registered by modules
         ATemplate.SetData('dynamicStyles', TValue.From<string>(
           TKXScriptRegistry.Instance.GetStylesheetTags(FResourcePath)));

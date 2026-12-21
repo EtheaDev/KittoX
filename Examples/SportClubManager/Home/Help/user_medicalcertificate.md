@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Certificato medico
 
 Nel [menu utente](/user_application), alla voce Certificato medico è possibile caricare i certificati medici del proprio nucleo familiare.

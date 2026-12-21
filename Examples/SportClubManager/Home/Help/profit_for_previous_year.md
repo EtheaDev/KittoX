@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Utile d’esercizio precedente
 
 

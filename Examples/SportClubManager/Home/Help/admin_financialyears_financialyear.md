@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione di un esercizio contabile
 
 Maschera di Inserimento/Modifica/Visualizzazione di un [esercizio contabile](/admin_financialyears).

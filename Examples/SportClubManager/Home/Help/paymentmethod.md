@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Modalità di pagamento
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri amministrativi è possibile gestire le modalità di pagamento.

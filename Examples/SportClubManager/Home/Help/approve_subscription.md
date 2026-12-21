@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Approvazione Iscrizione
 Dalla finestra di [iscrizione](/admin_subscriptions) di [Sport Club Manager](/start) per gli amministratori è possibile approvare l'iscrizione di un iscritto.
 

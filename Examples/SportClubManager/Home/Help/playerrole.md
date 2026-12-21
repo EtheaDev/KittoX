@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Ruoli giocatori
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri gestionali è possibile gestire i ruoli dei giocatori.

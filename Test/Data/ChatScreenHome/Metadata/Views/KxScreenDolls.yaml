@@ -1,0 +1,6 @@
+# A list of dolls: required, hidden, read-only fields, allowed values, hints.
+Type: Data
+DisplayLabel: Doll list
+Controller: List
+MainTable:
+  Model: KxScreenDoll

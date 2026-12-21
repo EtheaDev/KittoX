@@ -324,6 +324,7 @@ uses
   Kitto.Html.Editors,
   Kitto.Html.Utils,
   Kitto.Html.Tools,
+  Kitto.Html.Files,
   Kitto.Web.Request,
   Kitto.Web.Session,
   EF.Macros;
@@ -1008,7 +1009,11 @@ begin
       SB.Append(GetIconHTML('expand_less')).Append('</span>');
       SB.Append('</div>');
       // Body (contains the filter form)
-      SB.Append('<div class="kx-panel-body" id="kx-filter-form-').Append(AViewName).Append('">');
+      SB.Append('<div class="kx-panel-body" id="kx-filter-form-').Append(AViewName).Append('"');
+      // Filters/HelpChatAction: Never keeps the assistant out of this panel.
+      if IsHelpChatNever(LFiltersNode.GetString('HelpChatAction')) then
+        SB.Append(' data-kx-skill="never"');
+      SB.Append('>');
       SB.Append('<div class="kx-filter-columns">');
       SB.Append(SBCols.ToString);
       SB.Append('</div></div></div>');
@@ -1059,6 +1064,12 @@ var
     else if ARequiresSelection then
       SB.Append(' disabled');
     SB.Append(' title="').Append(TNetEncoding.HTML.Encode(ATooltip)).Append('"');
+    // The command, for the help chat skills: the assistant presses the button
+    // as the user would, after the user confirms.
+    // Controller/<Action>/HelpChatAction: Allowed, Confirm (default) or Never.
+    // Refresh changes no data: Allowed unless the view says otherwise.
+    SB.Append(CommandSkillAttr(AAction, ViewTable.GetString('Controller/' + AAction + '/HelpChatAction',
+      IfThen(SameText(AAction, 'Refresh'), 'Allowed', ''))));
     SB.Append(' onclick="').Append(AOnClick).Append('"');
     SB.Append('>').Append(GetIconHTML(AIconName));
     if LShowLabels then
@@ -1233,6 +1244,8 @@ begin
         // Data attributes for JS executeTool handler
         SB.Append(' data-view="').Append(AViewName).Append('"');
         SB.Append(' data-tool="').Append(TNetEncoding.HTML.Encode(LToolName)).Append('"');
+        SB.Append(CommandSkillAttr(LToolName, LToolNode.GetString('HelpChatAction')));
+        SB.Append(FileToolSkillAttr(LControllerType, LToolNode.GetString('HelpChatAction')));
         if LToolRequireSel then
           SB.Append(' data-requiresel="true"');
         if LToolConfirmMsg <> '' then
@@ -1361,7 +1374,9 @@ begin
 
   SB := TStringBuilder.Create;
   try
-    SB.Append('<div class="kx-list-pager" id="kx-list-pager-').Append(AViewName).Append('">');
+    // data-total: the rows the filters select, which the Help Chat reports.
+    SB.Append('<div class="kx-list-pager" id="kx-list-pager-').Append(AViewName)
+      .Append('" data-total="').Append(IntToStr(ATotal)).Append('">');
     // Navigation: First, Prev, Next, Last
     AppendPagerButton(GetIconHTML('first_page'), _('First page') + #10 + 'CTRL+'#$2190, 0, LCurrentPage <= 1);
     AppendPagerButton(GetIconHTML('chevron_left'), _('Previous page') + #10 + #$2190, LPrevStart, LCurrentPage <= 1);
@@ -1437,7 +1452,7 @@ begin
   // record (registered under the calling view name by the form/detail handlers).
   LCallingStore := TKWebSession.Current.FindStore(LCV);
   if Assigned(LCallingStore) and (LCallingStore.RecordCount > 0) then
-    LCallingStore.Records[0].ExpandExpression(LFilter);
+    LCallingStore.Records[0].ExpandSQLExpression(LFilter);
   // Resolve generic %macros% (e.g. %Auth:PROFILEID%).
   TEFMacroExpansionEngine.Instance.Expand(LFilter);
   Result := LFilter;

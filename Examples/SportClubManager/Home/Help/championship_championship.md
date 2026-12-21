@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione dei campionati
 
 Maschera di Inserimento/Modifica/Visualizzazione dei [campionati](/championship) e delle [partite](/championship_match) del campionato.

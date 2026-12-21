@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Adetti
 
 Nel [menu amministratore](/administrator_menu), alla voce Attività è possibile visualizzare l'elenco degli addetti delle squadre.

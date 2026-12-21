@@ -278,6 +278,7 @@ begin
     LCommandText := ADBQuery.Connection.DBEngineType.AddLimitClause(
       LSelectClause, LFromClause, LWhereClause, LOrderByClause, AFrom, AFor);
     TEFMacroExpansionEngine.Instance.Expand(LCommandText);
+    LCommandText := SQLRestoreUserText(LCommandText);
     ADBQuery.CommandText := LCommandText;
   finally
     ADBQuery.Params.EndUpdate;
@@ -316,6 +317,7 @@ begin
     ExpandQualification(LWhereClause, AViewTable.Model.DBTableName);
     LCommandText := 'select ' + FSelectTerms + ' from ' + GetFromClause + ' where ' + LWhereClause;
     TEFMacroExpansionEngine.Instance.Expand(LCommandText);
+    LCommandText := SQLRestoreUserText(LCommandText);
     ADBQuery.CommandText := LCommandText;
   finally
     ADBQuery.Params.EndUpdate;
@@ -357,6 +359,7 @@ begin
     ExpandQualification(LWhereClause, AModel.DBTableName);
     LCommandText := 'select ' + FSelectTerms + ' from ' + DelimitId(AModel.DBTableName) + ' where ' + LWhereClause;
     TEFMacroExpansionEngine.Instance.Expand(LCommandText);
+    LCommandText := SQLRestoreUserText(LCommandText);
     ADBQuery.CommandText := LCommandText;
   finally
     ADBQuery.Params.EndUpdate;
@@ -394,6 +397,7 @@ build only those that affect the count (inner joins). }
     ADBQuery.Params.Clear;
     LCommandText := 'select count(*) from ' + GetFromClause + GetSelectWhereClause(AFilter, ADBQuery);
     TEFMacroExpansionEngine.Instance.Expand(LCommandText);
+    LCommandText := SQLRestoreUserText(LCommandText);
     ADBQuery.CommandText := LCommandText;
   finally
     ADBQuery.Params.EndUpdate;
@@ -427,6 +431,10 @@ var
   J: Integer;
   LProcessedRefFields: TList<TKViewField>;
   LAddedColumns: TStringList;
+  LDefaultValues: TDictionary<string, Variant>;
+  LDefaultValue: Variant;
+  LModelField: TKModelField;
+  LDefaultNode: TEFNode;
 
   function IsRefFieldProcessed(const AViewField: TKViewField): Boolean;
   begin
@@ -477,6 +485,7 @@ begin
     LAddedColumns.CaseSensitive := False;
     LAddedColumns.Sorted := True;
     LAddedColumns.Duplicates := dupIgnore;
+    LDefaultValues := TDictionary<string, Variant>.Create;
     try
       for I := 0 to ARecord.FieldCount - 1 do
       begin
@@ -502,35 +511,58 @@ begin
               LViewField.ModelField.DBColumnName, ARecord[I].FieldName);
         end;
       end;
+
+      // Add the model fields that are not in the view and declare a default
+      // value of their own. Only a real one counts: TKModelField.DefaultValue
+      // is never Null for a String field (it is '' when nothing is declared),
+      // and a bare 'DefaultValue:' with nothing after it - which is how models
+      // generated from a data dictionary often spell 'no default' - is not a
+      // value either. A field without one is left out of the statement, so the
+      // column gets the database's default (or NULL). The field is not in the
+      // record, so its value cannot be read from there: it is kept aside and
+      // assigned once the command text is set (see below). References are
+      // left out: their columns are their key sub-fields, and a default for
+      // them is applied through the view, never here.
+      for I := 0 to ARecord.ViewTable.Model.FieldCount - 1 do
+      begin
+        LModelField := ARecord.ViewTable.Model.Fields[I];
+        if LModelField.IsReference or not LModelField.CanInsert then
+          Continue;
+        LDefaultNode := LModelField.FindNode('DefaultValue');
+        if not Assigned(LDefaultNode) or (VarToStr(LDefaultNode.Value) = '') then
+          Continue;
+        if Assigned(ARecord.ViewTable.FindFieldByModelField(LModelField)) then
+          Continue;
+        if LAddedColumns.IndexOf(LModelField.DBColumnName) >= 0 then
+          Continue;
+        LDefaultValue := LModelField.DefaultValue;
+        if VarIsNull(LDefaultValue) then
+          Continue;
+        AddIfNotDuplicate(LModelField.DBColumnName, LModelField.DBColumnName);
+        LDefaultValues.AddOrSetValue(LModelField.DBColumnName, LDefaultValue);
+      end;
+
+      // Assemble and execute.
+      LCommandText := LCommandText + LDBColumnNames + ') values (' + LValueNames + ')';
+      // Setting the command text re-parses it and recreates the parameters
+      // (TParams.ParseSQL with DoCreate), so a value assigned to them before
+      // this point would be lost: every value is assigned after it.
+      ADBCommand.CommandText := LCommandText;
+      for I := 0 to ADBCommand.Params.Count - 1 do
+      begin
+        if LDefaultValues.TryGetValue(ADBCommand.Params[I].Name, LDefaultValue) then
+          ADBCommand.Params[I].Value := LDefaultValue
+        else if ADBCommand.Params[I].IsNull then
+          ARecord.FieldByName(ADBCommand.Params[I].Name).AssignValueToParam(ADBCommand.Params[I]);
+      end;
     finally
       FreeAndNil(LProcessedRefFields);
       FreeAndNil(LAddedColumns);
+      FreeAndNil(LDefaultValues);
     end;
-
-    // Add model fiels with default values that are not in the view.
-    ARecord.ViewTable.Model.EnumFields(
-      procedure (AField: TKModelField)
-      var
-        LDefaultValue: Variant;
-      begin
-        Assert(Assigned(AField), 'Assigned(AField)');
-
-        LDefaultValue := AField.DefaultValue;
-        if not VarIsNull(LDefaultValue) and (ARecord.ViewTable.FindFieldByModelField(AField) = nil) then
-          AddDBColumnName(LDBColumnNames, LValueNames, ADBCommand,
-            DelimitId(AField.DBColumnName), AField.DBColumnName).Value := LDefaultValue;
-      end
-    );
-
-    // Assemble and execute.
-    LCommandText := LCommandText + LDBColumnNames + ') values (' + LValueNames + ')';
-    ADBCommand.CommandText := LCommandText;
   finally
     ADBCommand.Params.EndUpdate;
   end;
-  for I := 0 to ADBCommand.Params.Count - 1 do
-    if ADBCommand.Params[I].IsNull then
-      ARecord.FieldByName(ADBCommand.Params[I].Name).AssignValueToParam(ADBCommand.Params[I]);
 end;
 
 procedure TKSQLBuilder.BuildUpdateCommand(const ADBCommand: TEFDBCommand; const ARecord: TKViewTableRecord);
@@ -760,6 +792,7 @@ begin
       end;
       LCommandText := SetSQLWhereClause(LCommandText, LClause);
       TEFMacroExpansionEngine.Instance.Expand(LCommandText);
+    LCommandText := SQLRestoreUserText(LCommandText);
       ADBQuery.CommandText := LCommandText;
       for I := 0 to ADBQuery.Params.Count - 1 do
         ADBQuery.Params[I].Value := LKeyValues[I];
@@ -874,7 +907,10 @@ var
   LSearchTerm: string;
   LOrderBy: string;
   LLookupSearchModel, LSearchOperator, LSearchValue, LSearchClause: string;
+  LSearchParam: TParam;
   I: Integer;
+const
+  LOOKUP_SEARCH_PARAM = 'KXLOOKUPSEARCH';
 begin
   Assert(Assigned(AViewField), 'Assigned(AViewField)');
   Assert(Assigned(ADBQuery), 'Assigned(ADBQuery)');
@@ -901,7 +937,7 @@ begin
   LLookupModelDefaultFilter := LLookupModel.DefaultFilter;
   if LLookupModelDefaultFilter <> '' then
   begin
-    ARecord.ExpandExpression(LLookupModelDefaultFilter);
+    ARecord.ExpandSQLExpression(LLookupModelDefaultFilter);
     ExpandQualification(LLookupModelDefaultFilter, '');
     LQueryText := AddToSQLWhereClause(LQueryText, '(' + LLookupModelDefaultFilter + ')');
   end;
@@ -909,7 +945,7 @@ begin
   LDefaultFilter := AViewField.DefaultFilter;
   if LDefaultFilter <> '' then
   begin
-    ARecord.ExpandExpression(LDefaultFilter);
+    ARecord.ExpandSQLExpression(LDefaultFilter);
     ExpandQualification(LDefaultFilter, '');
     LQueryText := AddToSQLWhereClause(LQueryText, '(' + LDefaultFilter + ')', AViewField.DefaultFilterConnector);
   end;
@@ -917,7 +953,7 @@ begin
   LLookupFilter := AViewField.LookupFilter;
   if LLookupFilter <> '' then
   begin
-    ARecord.ExpandExpression(LLookupFilter);
+    ARecord.ExpandSQLExpression(LLookupFilter);
     ExpandQualification(LLookupFilter, '');
     LQueryText := AddToSQLWhereClause(LQueryText, '(' + LLookupFilter + ')');
   end;
@@ -936,16 +972,22 @@ begin
     LLookupSearchModel := LLookupModel.GetString('LookupSearchModel','%{Value}%');
     if pos('%', LLookupSearchModel) > 0 then
     begin
+      // The wildcards are the template's: a '%' or '_' the user types is text.
       LSearchOperator := 'like';
-      LSearchValue := StringReplace(LLookupSearchModel,'{Value}', ASearchString, [rfIgnoreCase]);
+      LSearchValue := StringReplace(LLookupSearchModel,'{Value}',
+        SQLEscapeLikeValue(ASearchString), [rfIgnoreCase]);
     end
     else
     begin
       LSearchOperator := '=';
       LSearchValue := ASearchString;
     end;
-    LSearchClause := Format('(%s %s ''%s'')',
-      [LSearchTerm, LSearchOperator, LSearchValue]);
+    // A parameter, never a literal: what the user typed (or what the help
+    // chat passes for new_record) would otherwise be SQL, and the macros and
+    // {Field} placeholders expanded below would be expanded inside it too.
+    LSearchClause := Format('(%s %s :%s)', [LSearchTerm, LSearchOperator, LOOKUP_SEARCH_PARAM]);
+    if LSearchOperator = 'like' then
+      Insert(SQL_LIKE_ESCAPE_CLAUSE, LSearchClause, Length(LSearchClause));
     LQueryText := AddToSQLWhereClause(LQueryText, LSearchClause);
   end;
 
@@ -955,9 +997,20 @@ begin
   LQueryText := LQueryText + ' order by ' + LOrderBy;
 
   TEFMacroExpansionEngine.Instance.Expand(LQueryText);
-  ARecord.ExpandExpression(LQueryText);
+  ARecord.ExpandSQLExpression(LQueryText);
+  LQueryText := SQLRestoreUserText(LQueryText);
   ADBQuery.CommandText := LQueryText;
   AddFilterBy(AViewField, ADBQuery, ARecord);
+  // Last: setting the command text re-creates the parameters from it, and
+  // AddFilterBy replaces them with its own.
+  if ASearchString <> '' then
+  begin
+    LSearchParam := ADBQuery.Params.FindParam(LOOKUP_SEARCH_PARAM);
+    if not Assigned(LSearchParam) then
+      LSearchParam := ADBQuery.Params.CreateParam(ftString, LOOKUP_SEARCH_PARAM, ptInput);
+    LSearchParam.DataType := ftString;
+    LSearchParam.AsString := LSearchValue;
+  end;
 end;
 
 procedure TKSQLBuilder.AddFilterBy(const AViewField: TKViewField; const ADBQuery: TEFDBQuery; const ARecord: TKViewTableRecord);

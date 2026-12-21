@@ -20,6 +20,7 @@ program HelloKitto;
 uses
   Kitto.Vcl.Start,
   Controllers in '..\Source\Controllers.pas',
+  ChatActions in '..\Source\ChatActions.pas',
   Rules in '..\Source\Rules.pas',
   UseKitto in '..\Source\UseKitto.pas';
 

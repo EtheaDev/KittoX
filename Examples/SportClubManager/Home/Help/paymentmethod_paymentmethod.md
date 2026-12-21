@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione delle modalità di pagamento
 
 Maschera di Inserimento/Modifica/Visualizzazione delle [modalità di pagamento](/paymentmethod).

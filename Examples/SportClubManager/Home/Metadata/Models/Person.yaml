@@ -11,6 +11,8 @@ Fields:
     IsVisible: False
     DefaultValue: %COMPACT_GUID%
   Description: String(200)
+    # Personal data: never sent to the AI service by the Help Chat (read_data).
+    HelpChatExclude: True
     PhysicalName: DX
     DisplayLabel: _(Full Name)
     IsReadOnly: True
@@ -28,6 +30,7 @@ Fields:
     Rules:
       CalcDescription: {LastName} {FirstName} ({TaxCode})
   TaxCode: String(16) not null
+    HelpChatExclude: True
     DisplayLabel: _(Tax Code)
     PhysicalName: CODFISC
     DisplayWidth: 25
@@ -76,6 +79,7 @@ Fields:
       AtCode: BirthCountry_AtCode
     DisplayWidth: 40
   Address: String(50) not null
+    HelpChatExclude: True
     PhysicalName: INDIRIZZO
     DisplayLabel: _(Home address)
     DisplayWidth: 40
@@ -101,18 +105,22 @@ Fields:
     Rules:
       CalcCountry:
   Mobile: String(40)
+    HelpChatExclude: True
     DisplayLabel: _(Mobile)
     PhysicalName: CELLULARE
     DisplayWidth: 20
   Phone: String(40)
+    HelpChatExclude: True
     PhysicalName: TELEFONO
     DisplayLabel: _(Phone)
     DisplayWidth: 20
   Email: String(200)
+    HelpChatExclude: True
     PhysicalName: EMAIL
     DisplayLabel: _(E-mail)
     DisplayWidth: 40
   CardNumber: String(20)
+    HelpChatExclude: True
     PhysicalName: TESSERA
     DisplayLabel: _(Card Number)
   Loan: Boolean
@@ -125,9 +133,11 @@ Fields:
       BankId:
         PhysicalName: BANCAID
   BankAccount: String(20)
+    HelpChatExclude: True
     PhysicalName: C_C
     DisplayLabel: _(Bank account)
   Iban: String(30)
+    HelpChatExclude: True
     DisplayLabel: _(IBAN)
     PhysicalName: IBAN
     DisplayWidth: 30
@@ -187,6 +197,7 @@ Fields:
     Expression: CAST(DATEDIFF(dy, {Q}DATANASC, GETDATE()+1)/365.25 AS INT)
     DisplayLabel: _(Age)
   PersonCalc: HTMLMemo
+    HelpChatExclude: True
     DisplayWidth: 200
     Lines: 8
     Expression: |

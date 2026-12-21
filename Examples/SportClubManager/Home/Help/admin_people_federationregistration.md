@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Elenco dei tesseramenti di un nominativo
 Lista tesseramenti del nominativo.
 

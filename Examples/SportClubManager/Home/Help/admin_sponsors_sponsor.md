@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione degli sponsor
 
 Maschera di Inserimento/Modifica/Visualizzazione degli [sponsor](/admin_sponsors) della società sportiva.

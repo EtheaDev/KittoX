@@ -1,3 +1,6 @@
+---
+areas: soci
+---
 # Iscrivi Figlio
 
 Nel [menu utente](/user_application), alla voce Iscrizione è possibile iscrivere i propri figli ad un corso della società sportiva.

@@ -59,6 +59,7 @@ uses
   System.NetEncoding,
   EF.Localization,
   EF.Macros,
+  Kitto.Html.Utils,
   Kitto.Web.Application;
 
 { TKXHtmlPanelController }
@@ -104,9 +105,8 @@ begin
       end
       else
       begin
-        // HTML fragment: expand macros and inject directly
-        TEFMacroExpansionEngine.Instance.Expand(LFileContent);
-        Result := LFileContent;
+        // HTML fragment: expand macros (their values encoded) and inject it.
+        Result := ExpandHtmlMacros(LFileContent);
       end;
     end
     else
@@ -114,9 +114,9 @@ begin
   end
   else
   begin
-    Result := Config.GetExpandedString('Html', '');
+    Result := ExpandHtmlMacros(Config.GetString('Html', ''));
     if Result = '' then
-      Result := Config.GetExpandedString('Html/Value', '');
+      Result := ExpandHtmlMacros(Config.GetString('Html/Value', ''));
   end;
 end;
 

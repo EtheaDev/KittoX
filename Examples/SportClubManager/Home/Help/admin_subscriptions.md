@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Iscrizioni
 
 Nel [menu amministratore](/administrator_menu), alla voce Gestione Iscrizioni è possibile gestire le Iscrizioni.

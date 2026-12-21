@@ -40,6 +40,8 @@ uses
   EF.StreamsTests in '..\..\Source\EF.StreamsTests.pas',
   Kitto.MetadataCatalogTests in '..\..\Source\Kitto.MetadataCatalogTests.pas',
   Kitto.MasterDetailTests in '..\..\Source\Kitto.MasterDetailTests.pas',
+  Kitto.InsertCommandTests in '..\..\Source\Kitto.InsertCommandTests.pas',
+  Kitto.FormRegionsTests in '..\..\Source\Kitto.FormRegionsTests.pas',
   Kitto.YamlNodeDeclarationTests in '..\..\Source\Kitto.YamlNodeDeclarationTests.pas',
   EF.DBTests in '..\..\Source\EF.DBTests.pas',
   Kitto.TestDB in '..\..\Source\Kitto.TestDB.pas',
@@ -57,10 +59,13 @@ uses
   Kitto.ChatStoreTests in '..\..\Source\Kitto.ChatStoreTests.pas',
   Kitto.ChatSearchTests in '..\..\Source\Kitto.ChatSearchTests.pas',
   Kitto.ChatPromptTests in '..\..\Source\Kitto.ChatPromptTests.pas',
+  Kitto.ChatScreenTests in '..\..\Source\Kitto.ChatScreenTests.pas',
+  Kitto.ChatHistoryTests in '..\..\Source\Kitto.ChatHistoryTests.pas',
   Kitto.ChatAttachmentTests in '..\..\Source\Kitto.ChatAttachmentTests.pas',
   Kitto.HttpSysTests in '..\..\Source\Kitto.HttpSysTests.pas',
   Kitto.VendoredPatchTests in '..\..\Source\Kitto.VendoredPatchTests.pas',
-  Kitto.BcryptTests in '..\..\Source\Kitto.BcryptTests.pas';
+  Kitto.BcryptTests in '..\..\Source\Kitto.BcryptTests.pas',
+  Kitto.PDFiumTests in '..\..\Source\Kitto.PDFiumTests.pas';
 
 var
   LRunner: ITestRunner;

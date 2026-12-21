@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione di una famiglia
 
 Maschera di Inserimento/Modifica/Visualizzazione di una [famiglia](/admin_families).

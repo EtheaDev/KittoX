@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Modifica/Visualizzazione detrazioni
 
 Maschera di Modifica/Visualizzazione [detrazioni](/admin_taxdeductions).

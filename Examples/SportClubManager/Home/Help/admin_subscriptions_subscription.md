@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione iscrizione
 Nella maschera di inserimento/modifica/visualizzazione delle iscrizioni è possibile visualizzare e modificare anche le  [rate](/admin_subscriptions_subscriptioninstalment) per il pagamento dell'iscrizione.
 

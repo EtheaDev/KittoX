@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione di un centro di costo
 
 Maschera di Inserimento/Modifica/Visualizzazione di un [centro di costo](/costcentre).

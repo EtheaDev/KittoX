@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione di un tesserato
 
 Maschera di Inserimento/Modifica/Visualizzazione di un [tesserato](/admin_federationregistrations)

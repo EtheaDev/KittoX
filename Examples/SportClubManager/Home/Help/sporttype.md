@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Tipologie di sport
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri di sisteama è possibile gestire le tipologie di sport.

@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera diVisualizzazione di una riga contabile
 
 Maschera di Visualizzazione di un [riga contabile](/admin_accountinglines).

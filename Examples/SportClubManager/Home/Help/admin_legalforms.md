@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Forme giuridiche
 
 Nel [menu amministratore](/administrator_menu), alla voce Parametri - Parametri Contabili è possibile gestire le Forme giuridiche.

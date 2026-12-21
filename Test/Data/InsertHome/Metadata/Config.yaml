@@ -1,0 +1,6 @@
+﻿# Application used by Kitto.InsertCommandTests: what TKSQLBuilder.BuildInsertCommand
+# writes for a record added from a view that does not list every model field.
+# The tests point TKConfig here and hand the builder a connection of their own
+# (TestDatabases.yaml), so no database is configured.
+AppName: KxInsertTest
+AppTitle: Insert command tests

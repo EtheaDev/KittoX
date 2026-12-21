@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Elenco Rate dell'iscrizione
 
 Lista delle rate dell'[iscrizione](/admin_subscriptions).

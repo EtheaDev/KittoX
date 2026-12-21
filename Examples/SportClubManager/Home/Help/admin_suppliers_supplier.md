@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Maschera di Inserimento/Modifica/Visualizzazione di un fornitore della società sportiva
 
 Maschera di Inserimento/Modifica/Visualizzazione di un [fornitore](/admin_suppliers) della società sportiva.

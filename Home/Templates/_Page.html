@@ -26,6 +26,9 @@
     dynamicScripts$ per-page extra <script> tags (raw)
     homeContent$    the rendered page body (raw)
     helpChatName    name the help assistant answers to (window.KX_CFG)
+    helpChatIcon    face of the help assistant on the bubble (window.KX_CFG)
+    helpChatSkills  skills of the help assistant, comma separated (window.KX_CFG)
+    helpChatReadMax rows read_data asks a list for at most (window.KX_CFG)
     msgErrorTitle, msgTimeout, msgServerError, msgNotFound, msgInternalError,
     msgDataSaved, msgDataDeleted, btnRetry, btnReset
                     localized strings exposed to client JS (window.KX_STRINGS)
@@ -58,6 +61,7 @@
   <script src="{{:resPath}}/js/kxsplitter.js"></script>
   <script src="{{:resPath}}/js/kxfilters.js"></script>
   <script src="{{:resPath}}/js/kxtiles.js"></script>
+  <script src="{{:resPath}}/js/kxtree.js"></script>
   <script src="{{:resPath}}/js/kxwizard.js"></script>
   <script src="{{:resPath}}/js/kxnotify.js"></script>
   <script src="{{:resPath}}/js/kxchat.js"></script>
@@ -83,7 +87,7 @@
     htmx.config.timeout = {{:ajaxTimeout}};
 
     // Client config: resource base path and active Material icon style.
-    window.KX_CFG = { resPath: '{{:resPath}}', iconStyle: '{{:iconStyle}}', helpChat: {{:helpChatEnabled}}, helpChatName: '{{:helpChatName}}', helpChatAttach: {{:helpChatAttach}}, helpChatAccept: '{{:helpChatAccept}}', notifications: {{:notificationsEnabled}} };
+    window.KX_CFG = { resPath: '{{:resPath}}', iconStyle: '{{:iconStyle}}', helpChat: {{:helpChatEnabled}}, helpChatName: '{{:helpChatName}}', helpChatIcon: '{{:helpChatIcon}}', helpChatSkills: '{{:helpChatSkills}}', helpChatReadMax: {{:helpChatReadMax}}, helpChatAttach: {{:helpChatAttach}}, helpChatAccept: '{{:helpChatAccept}}', notifications: {{:notificationsEnabled}} };
 
     // Localized strings for client-side JS (injected from Delphi via _() translation)
     window.KX_STRINGS = {
@@ -117,7 +121,37 @@
       attachFailed: '{{:lblAttachFailed}}',
       send: '{{:lblSend}}',
       stop: '{{:lblStop}}',
-      chatPlaceholder: '{{:lblChatPlaceholder}}'
+      model: '{{:lblChatModel}}',
+      modelNow: '{{:lblChatModelNow}}',
+      skillAsk: '{{:lblChatSkillAsk}}',
+      skillConfirm: '{{:lblChatSkillConfirm}}',
+      skillCancel: '{{:lblChatSkillCancel}}',
+      skillOpen: '{{:lblChatSkillOpen}}',
+      skillSearch: '{{:lblChatSkillSearch}}',
+      skillCommand: '{{:lblChatSkillCommand}}',
+      skillRecord: '{{:lblChatSkillRecord}}',
+      skillRow: '{{:lblChatSkillRow}}',
+      skillNewRecord: '{{:lblChatSkillNewRecord}}',
+      skillFile: '{{:lblChatSkillFile}}',
+      skillRead: '{{:lblChatSkillRead}}',
+      skillReadRows: '{{:lblChatSkillReadRows}}',
+      skillReadRow: '{{:lblChatSkillReadRow}}',
+      skillReadRecord: '{{:lblChatSkillReadRecord}}',
+      skillReadColumns: '{{:lblChatSkillReadColumns}}',
+      chatAskError: '{{:lblChatAskError}}',
+      chatErrorQuestion: '{{:lblChatErrorQuestion}}',
+      chatPlaceholder: '{{:lblChatPlaceholder}}',
+      chats: '{{:lblChats}}',
+      newChat: '{{:lblNewChat}}',
+      chatsEmpty: '{{:lblChatsEmpty}}',
+      chatPin: '{{:lblChatPin}}',
+      chatUnpin: '{{:lblChatUnpin}}',
+      chatDelete: '{{:lblChatDelete}}',
+      chatDeleteAsk: '{{:lblChatDeleteAsk}}',
+      chatRename: '{{:lblChatRename}}',
+      chatGone: '{{:lblChatGone}}',
+      chatMoved: '{{:lblChatMoved}}',
+      chatBusy: '{{:lblChatBusy}}'
     };
 
     document.body.addEventListener("htmx:afterSettle", function(evt) {
@@ -161,7 +195,17 @@
     // suppresses htmx:responseError for this response.
     document.body.addEventListener("htmx:beforeSwap", function(evt) {
       var xhr = evt.detail.xhr;
-      if (!xhr || evt.detail.shouldSwap) return;
+      if (!xhr) return;
+      // The user is no longer signed in (token expired, session lost): the
+      // body is the server's fatal dialog. kxShowSessionExpired shows it once,
+      // whichever request noticed first, and drops the ones that follow.
+      if (kxIsSessionExpired(xhr)) {
+        evt.detail.shouldSwap = false;
+        evt.detail.isError = false;
+        kxShowSessionExpired(xhr.responseText);
+        return;
+      }
+      if (evt.detail.shouldSwap) return;
       var kind;
       try { kind = xhr.getResponseHeader("X-KittoX-Dialog"); } catch (e) { return; }
       if (!kind) return;
@@ -177,7 +221,7 @@
       var S = window.KX_STRINGS || {};
       var msg = S.serverError || 'Server error';
       if (status === 404)
-        msg += ': ' + (S.serverNotFound || 'Resource not found') + ' (' + (evt.detail.requestConfig || {}).path + ')';
+        msg += ': ' + (S.serverNotFound || 'Resource not found') + ' (' + kxEscHtml((evt.detail.requestConfig || {}).path) + ')';
       else if (status === 500)
         msg += ': ' + (S.serverInternalError || 'Internal server error');
       else if (status > 0)

@@ -1,3 +1,6 @@
+---
+areas: segreteria
+---
 # Saldo conti
 
 Nel [menu amministratore](/administrator_menu), alla voce Consultazione Contabilità è possibile consultare il saldo dei conti contabili.

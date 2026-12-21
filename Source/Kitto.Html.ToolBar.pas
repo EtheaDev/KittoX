@@ -131,7 +131,8 @@ begin
             if LView is TKDataView then
             begin
               SB.Append('<a class="kx-menubar-item" href="#" ');
-              SB.Append('data-view="').Append(LViewName).Append('" ');
+              SB.Append('data-view="').Append(LViewName).Append('"');
+              SB.Append(MenuSkillAttr(LView.ControllerType, LViewName, LView.GetString('HelpChatAction'))).Append(' ');
               SB.Append('data-label="').Append(LDisplayLabel).Append('" ');
               SB.Append('data-tab-label="').Append(LTabLabel).Append('" ');
               SB.Append('onclick="kxTabs.openFromMenu(this); return false;">');
@@ -140,7 +141,8 @@ begin
             end
             else
             begin
-              SB.Append('<a class="kx-menubar-item" ');
+              SB.Append('<a class="kx-menubar-item"');
+              SB.Append(MenuSkillAttr(LView.ControllerType, LViewName, LView.GetString('HelpChatAction'))).Append(' ');
               SB.Append(GetMenuActionVerb(LView.ControllerType, LViewName)).Append(' ');
               SB.Append('hx-target="body" hx-swap="beforeend">');
               SB.Append(GetIconHTML(LImageName));

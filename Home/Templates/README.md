@@ -19,7 +19,7 @@ the status bar and the login dialog. They are rendered server-side with
 | `_Page.html` | *(page)* | `TKWebApplication.ServeHomePage` | `lang`, `charset`, `appTitle`, `bodyClass`, `ajaxTimeout`, `resPath`, `themeAttr$`, `themeBoot$`, `themeStyle$`, `iconLink$`, `dynamicStyles$`, `dynamicScripts$`, `homeContent$`, `msg*`/`btn*` |
 | `BorderPanel.html` | `BorderPanel` | `TKXBorderPanelController` | `htmlId`, `north/west/center/east/southContent$` |
 | `TabPanel.html` | `TabPanel` | `TKXTabPanelController` | `htmlId`, `tabHeaderHtml$`, `tabBodies$` |
-| `TreePanel.html` | `TreePanel` | `TKXTreePanelController` | `htmlId`, `title`, `treeContent$` |
+| `TreePanel.html` | `TreePanel` | `TKXTreePanelController` | `htmlId`, `title`, `treeContent$`, `searchBox$` |
 | `StatusBar.html` | `StatusBar` | `TKXStatusBarController` | `htmlId`, `iconHtml$`, `text$` |
 | `Login.html` | `Login` | `TKXLoginController` | `htmlId`, `title`, `dialogStyle$`, region contents `$`, `fieldsContent$`, `linksContent$`, `loginIconHtml$`, `buttonStyleAttr$`, `loginLabel`, `loggingInLabel`, `scriptContent$` |
 
