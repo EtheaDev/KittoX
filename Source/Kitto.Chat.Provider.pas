@@ -142,12 +142,12 @@ type
   [YamlConfigNode('HelpChat/History')]
   TKHelpChatHistoryConfig = class(TEFNode)
   private
-    function GetPath: string;
+    function GetFolderPath: string;
     function GetMaxStoredChats: Integer;
     function GetShowTitle: string;
   public
     [YamlNode('Path', 'Folder of the chat history, one subfolder per user (macros expanded). Empty: no history, the conversation lives in memory only')]
-    property Path: string read GetPath;
+    property Path: string read GetFolderPath;
 
     [YamlNode('MaxStoredChats', '10', 'Chats kept per user besides the pinned ones; the oldest go first (0 = no history, -1 = no limit)')]
     property MaxStoredChats: Integer read GetMaxStoredChats;
@@ -1309,7 +1309,7 @@ end;
 
 { TKHelpChatHistoryConfig }
 
-function TKHelpChatHistoryConfig.GetPath: string;
+function TKHelpChatHistoryConfig.GetFolderPath: string;
 begin
   Result := GetExpandedString('Path');
 end;

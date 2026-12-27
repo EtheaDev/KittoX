@@ -169,20 +169,28 @@ pre.mermaid{
 <p>Visit <a href="https://ethea.it/Kitto-Demo/">this site</a> for online demos.</p>
 <hr />
 <h1 id="release-notes">Release Notes</h1>
+<h2 id="27-dec-2026-ver-460">27 Dec 2026: ver. 4.6.0</h2>
+<ul>
+<li><strong>PDF reports from YAML templates</strong>: new <code>PDFReportTool</code> (PDFium); PDF units in <code>KittoXCore</code> and <code>Kitto.Html.All</code></li>
+<li><strong>SMS</strong>: <code>SendSMS</code> tool and <code>TKXSMS.Send</code>, providers SMSAPI, Twilio, Skebby, ArubaSMS, Log</li>
+<li><strong>Receiving e-mail (IMAP)</strong>: <code>ReceiveEmail</code> tool, <code>TKXEmailReceiver</code>, periodic polling</li>
+<li><strong>ChartPanel</strong>: more series in the same chart</li>
+<li><strong>Blob downloads</strong> with the name from <code>FileNameField</code></li>
+<li><strong>SportClubManager</strong>: invoice and receipts with <code>PDFReportTool</code>, received e-mail</li>
+<li><strong>Changed</strong>: form layout widths of references, dropdowns and side labels; unknown <code>TLSMode</code> values are refused</li>
+<li><strong>Fixed</strong>: forms without a layout show memo and blob fields; message of a failing tool; tools that only show a message; <code>%Auth:...%</code> macros and database of background tools</li>
+<li>No compiler warnings left</li>
+</ul>
 <h2 id="21-dec-2026-ver-450">21 Dec 2026: ver. 4.5.0</h2>
 <ul>
-<li><strong>Help Chat skills</strong>: the assistant acts in the application, within the user's rights and always asking before a change: opens menu items, fills a list's filters and searches, presses toolbar commands (also of detail tables and form tools), opens a record or prepares a new one, explains the screen and an error message, exports a file, reads the data on screen when the application allows it (<code>DataAccess: Visible</code>), runs the application's own actions. See <a href="https://ethea.it/docs/kittox/HelpChatSkills.html">Help Chat skills</a></li>
-<li><strong>Help Chat</strong>: conversation history (<code>HelpChat/History</code>), several models chosen by the user, <code>gemini</code> provider, prompt caching, a panel that moves and resizes from every side or sits in a region of the Home, full screen on phones, assistant faces and model icons, <code>IdleTimeout</code> for idle conversations</li>
-<li><strong>Help Chat review</strong>: the model's answer can no longer bring active HTML into the page; <code>Enabled: False</code> also turns the endpoints off; without a login the conversation belongs to the session; at most three replies in progress per conversation; denied views, fields and data never reach the model</li>
-<li><strong>TreePanel</strong>: a search box that filters the menu (<code>ShowSearch</code>, <code>SearchMinLength</code>)</li>
-<li><strong>Form</strong> and <em>Password forgotten?</em>: <code>BorderPanel</code> regions around the form (a logo above, the privacy notice below), also in a dialog; the reset dialog takes its labels from <code>FormPanel</code>, as the Login does</li>
-<li><strong>Expired session or token</strong>: one clear dialog that leads back to the login, instead of empty tabs and <em>Resource not found</em>; a save on a form no longer open on the server says so</li>
-<li><strong>Changed</strong>: on insert the <code>ADD</code> right on a field is enough; in <code>LIKE</code> searches a <code>%</code> typed by the user is a character, not a wildcard; the temporary password of a <code>DBCrypt</code> reset is 10 characters and no longer follows <code>ValidatePassword</code> (a rule of 10 or more characters made every reset request spin for ever)</li>
-<li><strong>Fixed</strong>: in a view with two levels of details (TasKitto <em>Customers</em>: customer, projects, phases) the phases added, changed or deleted from a project opened inside its customer were lost without warning; they are now saved by Save All, at any depth. A detail row refused by a rule no longer stays in memory to be saved later</li>
-<li><strong>Fixed</strong>: insert of model fields not in the view that declare a <code>DefaultValue</code>, and of calculated fields; a view field taken from a reference gets the type of the referenced field; configuration macros (<code>%HOME_PATH%</code>…) in background threads; the configuration created twice by threads that reached it together on first use</li>
-<li><strong>Server window</strong> (VCL): takes the icon of the executable</li>
-<li><strong>JavaScript libraries</strong>: Alpine.js 3.17.6 (security fixes in attribute binding and CSP expression evaluation) and htmx 2.0.11</li>
-<li><strong>Setup and deploy</strong>: PDFium instead of Debenu; OpenSSL, Firebird client and Access Runtime for Win64, from <code>Redist</code></li>
+<li><strong>Help Chat skills</strong>: menu, filters, toolbar commands, records, screen and error explanation, export, data reading, application actions</li>
+<li><strong>Help Chat</strong>: history, several models, <code>gemini</code> provider, prompt caching, movable panel, <code>IdleTimeout</code>; security review</li>
+<li><strong>TreePanel</strong>: menu search box</li>
+<li><strong>Form</strong> and <em>Password forgotten?</em>: <code>BorderPanel</code> regions</li>
+<li><strong>Expired session or token</strong>: a dialog leads back to the login</li>
+<li><strong>Changed</strong>: <code>ADD</code> right enough on insert; <code>%</code> literal in <code>LIKE</code> searches; <code>DBCrypt</code> temporary password</li>
+<li><strong>Fixed</strong>: details at the second level lost on save; model fields with <code>DefaultValue</code> and calculated fields on insert; macros in background threads; configuration created twice</li>
+<li>Alpine.js 3.17.6, htmx 2.0.11; setup with PDFium and Win64 redistributables</li>
 </ul>
 <h2 id="11-dec-2026-ver-440">11 Dec 2026: ver. 4.4.0</h2>
 <ul>

@@ -33,6 +33,7 @@ unit Kitto.Notification.ToolJob;
 interface
 
 uses
+  EF.Tree,
   Kitto.Config.UserFormats,
   Kitto.Metadata.DataView,
   Kitto.Notification.Jobs;
@@ -76,10 +77,14 @@ type
     FToolName: string;
     FStore: TKViewTableStore;
     FUserFormats: IKUserFormats;
+    FAuthData: TEFNode;
+    FDatabaseName: string;
   public
     /// <summary>Creates the job; ownership of AStore is transferred to the job.
-    /// Called on the request thread: the job keeps the formats of the session
-    /// that submits it, and produces its file in them.</summary>
+    /// Called on the request thread: the job keeps the formats, a copy of the
+    /// auth data and the database of the session that submits it, and produces
+    /// its file in those formats, with the %Auth:...% macros expanded, reading
+    /// from that database.</summary>
     constructor Create(const AViewName, AToolName: string; const AStore: TKViewTableStore);
     destructor Destroy; override;
     procedure Execute(const AContext: TKXJobContext); override;
@@ -89,7 +94,6 @@ implementation
 
 uses
   System.SysUtils,
-  EF.Tree,
   EF.Localization,
   Kitto.Types,
   Kitto.Config,
@@ -210,11 +214,17 @@ begin
   FStore := AStore; // ownership transferred to the job
   // Immutable: safe to keep and to use on the worker thread.
   FUserFormats := TKWebSession.CurrentUserFormats;
+  // A copy: the session can log out, or be freed, while the job runs.
+  FAuthData := TKWebSession.CopyCurrentAuthData;
+  // The database this request resolves to (session choice, router, default):
+  // the worker has no session and would resolve to another one.
+  FDatabaseName := TKConfig.Instance.DatabaseName;
 end;
 
 destructor TKXToolJob.Destroy;
 begin
   FreeAndNil(FStore);
+  FreeAndNil(FAuthData);
   inherited;
 end;
 
@@ -222,14 +232,25 @@ procedure TKXToolJob.Execute(const AContext: TKXJobContext);
 var
   LPath, LFile, LContentType: string;
 begin
-  // The worker thread has no session: give it the formats of the one that
-  // submitted the job (FlexCel export, PDF reports...), and take them back.
+  // The worker thread has no session: give it the formats and the auth data
+  // of the one that submitted the job (FlexCel export, PDF reports, %Auth:...%
+  // macros), and take them back.
+  // The same for its database: what the tool reads while it runs (a report's
+  // detail queries, a rule) must come from the database of that session. The
+  // worker is pooled and caches its connections: release them before and
+  // after, or a job would read through the connection of the previous one.
+  TKConfig.ClearDatabase;
   TKWebSession.SetThreadUserFormats(FUserFormats);
+  TKWebSession.SetThreadAuthData(FAuthData);
+  TKWebSession.SetThreadDatabaseName(FDatabaseName);
   try
     TKXToolExecutor.RunToolWithStore(FViewName, FToolName, FStore,
       AContext.ArtifactDir, LPath, LFile, LContentType);
   finally
+    TKWebSession.SetThreadAuthData(nil);
+    TKWebSession.SetThreadDatabaseName('');
     TKWebSession.SetThreadUserFormats(nil);
+    TKConfig.ClearDatabase;
   end;
   if LPath = '' then
     raise EKError.Create(_('The tool did not produce any file.'));

@@ -1073,11 +1073,11 @@ var kxGrid = {
         body: body,
         headers: headers
       }).then(function(response) {
-        if (!response.ok) {
-          return response.text().then(function(text) {
-            throw new Error(text || 'Tool execution failed (HTTP ' + response.status + ')');
-          });
-        }
+        // A failed tool answers with the server's dialog (X-KittoX-Dialog):
+        // show it. Turning the body into an Error lost it, and the user read
+        // 'Server is not responding' for an SMS without a number or an SMTP
+        // server that refused the mail.
+        if (!response.ok) { kxReportRequestError(response); return; }
         var disposition = response.headers.get('Content-Disposition');
         if (disposition && disposition.indexOf('attachment') !== -1) {
           // Download file via blob
@@ -3252,7 +3252,7 @@ var kxChart = {
       var chart = kxChart._instances[viewName];
       if (chart) {
         chart.data.labels = data.labels;
-        chart.data.datasets[0].data = data.data;
+        kxChart._setData(chart, data);
         chart.update();  // animated transition
       }
     })
@@ -3262,6 +3262,21 @@ var kxChart = {
     .finally(function() {
       if (loadingEl) loadingEl.classList.remove('kx-busy');
     });
+  },
+
+  /**
+   * Writes the values of a chart-data response into the datasets: one array
+   * per series in data.datasets when the chart has more series, else data.data
+   * into the only dataset.
+   */
+  _setData: function(chart, data) {
+    if (!chart.data.datasets) return;
+    if (data.datasets) {
+      for (var i = 0; i < data.datasets.length && i < chart.data.datasets.length; i++)
+        chart.data.datasets[i].data = data.datasets[i] || [];
+    } else if (chart.data.datasets[0]) {
+      chart.data.datasets[0].data = data.data || [];
+    }
   },
 
   /**
@@ -3387,11 +3402,11 @@ var kxDashboard = {
         if (typeof kxChart === 'undefined' || !kxChart._instances) return;
         var inst = kxChart._instances[chartViewName];
         if (!inst) return;
-        var hash = JSON.stringify(data.labels || []) + '|' + JSON.stringify(data.data || []);
+        var hash = JSON.stringify(data.labels || []) + '|' + JSON.stringify(data.datasets || data.data || []);
         if (kxDashboard._lastChart[key] === hash) return;
         kxDashboard._lastChart[key] = hash;
         inst.data.labels = data.labels || [];
-        if (inst.data.datasets && inst.data.datasets[0]) inst.data.datasets[0].data = data.data || [];
+        kxChart._setData(inst, data);
         inst.update('none');
       })
       .catch(function() {});

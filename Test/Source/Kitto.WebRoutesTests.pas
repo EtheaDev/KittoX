@@ -30,11 +30,17 @@ interface
 
 uses
   DUnitX.TestFramework,
+  Kitto.Web.Request,
+  Kitto.Web.Response,
+  Kitto.Web.URL,
   Kitto.Web.Routes;
 
 type
   /// <summary>Exposes the protected mapping for testing.</summary>
   TTestableStaticRoute = class(TKBaseStaticWebRoute)
+  protected
+    function DoHandleRequest(const ARequest: TKWebRequest; const AResponse: TKWebResponse;
+      const AURL: TKWebURL): Boolean; override;
   public
     function Map(const ALocalPath, AURLPath, AURLDocument: string): string;
   end;
@@ -84,6 +90,13 @@ uses
   System.IOUtils;
 
 { TTestableStaticRoute }
+
+function TTestableStaticRoute.DoHandleRequest(const ARequest: TKWebRequest;
+  const AResponse: TKWebResponse; const AURL: TKWebURL): Boolean;
+begin
+  // Only the file mapping is under test: this route serves nothing.
+  Result := False;
+end;
 
 function TTestableStaticRoute.Map(const ALocalPath, AURLPath,
   AURLDocument: string): string;

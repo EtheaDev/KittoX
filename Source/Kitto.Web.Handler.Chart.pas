@@ -62,6 +62,7 @@ var
   LRecord: TKViewTableRecord;
   LRecordField: TKViewTableField;
   LFilterExpr, LJson: string;
+  LSeries: TArray<TEFNode>;
   LFmt: TFormatSettings;
   SBLabels, SBData: TStringBuilder;
 begin
@@ -126,9 +127,25 @@ begin
           SBData.Append('0');
       end;
 
-      // Assemble JSON response
+      // Assemble JSON response. "data" is the first series, as always; with
+      // more series (TKXChartPanelController.IsMultiSeries) "datasets" has
+      // the values of each one, in the order of the YAML.
       LJson := '{"labels": [' + SBLabels.ToString + '], "data": [' +
-        SBData.ToString + ']}';
+        SBData.ToString + ']';
+      if TKXChartPanelController.IsMultiSeries(LCenterNode.FindNode('Chart')) then
+      begin
+        LSeries := TKXChartPanelController.SeriesNodes(LCenterNode.FindNode('Chart'));
+        LJson := LJson + ', "datasets": [';
+        for I := 0 to Length(LSeries) - 1 do
+        begin
+          if I > 0 then
+            LJson := LJson + ', ';
+          LJson := LJson + TKXChartPanelController.DataArrayJSON(LStore,
+            TKXChartPanelController.SeriesDataField(LSeries[I]));
+        end;
+        LJson := LJson + ']';
+      end;
+      LJson := LJson + '}';
     finally
       SBData.Free;
       SBLabels.Free;

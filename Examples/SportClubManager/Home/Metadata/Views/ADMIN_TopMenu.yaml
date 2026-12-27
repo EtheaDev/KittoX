@@ -2,8 +2,8 @@
 Folder: _(Geographic parameters)
   View: Build AutoList
     Model: Country
-  View: Region
-  View: Provinces
+  View: ADMIN_Region
+  View: ADMIN_Provinces
   View: Build AutoList
     Model: Municipality
   View: Build AutoList

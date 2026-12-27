@@ -111,11 +111,11 @@ procedure SendEmail(const AEmailAddresses, AFrom, ASubject, AHTMLBody, ACC: stri
   const ATableName: string = ''; const AObjectId: string = '');
 var
   LServerNode: TEFNode;
+  LUseDebugSettings: Boolean;
   LIdSSLIOHandler: TIdSSLIOHandlerSocketOpenSSL;
   LSMTP: TIdSMTP;
   LMessage: TIdMessage;
   LBody: string;
-  LAppPath: string;
   LEmailAddress: string;
   LEmailFrom: string;
 
@@ -145,9 +145,17 @@ begin
     LSMTP.AuthType := satDefault;
     //LSMTP.AuthType := satSASL;
 
-    LAppPath := TKConfig.Instance.Config.GetExpandedString('AppPath');
+    // Debug builds always use the constants of SCM.Mail.Consts; the others
+    // only on localhost. Not "or True" in the condition: with a constant
+    // condition the compiler drops the other branch and warns about it.
+    {$IFDEF DEBUG}
+    LUseDebugSettings := True;
+    {$ELSE}
+    LUseDebugSettings := Pos('localhost',
+      TKConfig.Instance.Config.GetExpandedString('AppPath')) > 0;
+    {$ENDIF}
 
-    if (pos('localhost', LAppPath) > 0) {$IFDEF DEBUG} or True {$ENDIF} then
+    if LUseDebugSettings then
     begin
       //Read the settings from the constants in SCM.Mail.Consts, for debugging
       LHost := CONST_SMTP_Host;

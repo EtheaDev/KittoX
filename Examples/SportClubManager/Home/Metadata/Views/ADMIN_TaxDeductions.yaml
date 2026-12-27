@@ -46,8 +46,7 @@ MainTable:
       PrintPaymentReceipts:
         DisplayLabel: _(Generate documents)
         Controller: PrintPaymentReceipts
-          BaseFileName: %APP_PATH%ReportTemplates\SportClubManager_DeductionStatement.pdf
-          LayoutFileName: %APP_PATH%ReportTemplates\SportClubManager_DeductionStatement.yaml
+          TemplateFileName: %APP_PATH%ReportTemplates\SportClubManager_DeductionStatement.yaml
           AutoRefresh: All
           ConfirmationMessage: _(Generate the documents?)
           RequireSelection: False

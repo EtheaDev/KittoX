@@ -52,7 +52,6 @@ uses
   ,Kitto.Auth.JWT             // registered the 'JWT' Authenticator envelope, removed from the framework
   ,Kitto.Auth.DBServer
   ,Kitto.Tool.ADO //For Excel via ADO import/export
-  ,Kitto.Tool.PDFium //PDF merge (MergePDFTool) with PDFium: requires pdfium.dll in the Home
   ,Kitto.Tool.XSL //For XSL Transformation
   ,Kitto.html.TilePanel
   ,Kitto.Metadata.ModelImplementation
@@ -74,6 +73,7 @@ uses
   ,SCM.Utils //General purpose helpers
   ,SCM.DbUtils //General purpose helpers that reach the database
   ,SCM.Mail //General purpose e-mail helpers
+  ,SCM.Mail.Receive //Archive of the received e-mail (Email/IMAP, Archive: SCM)
   ,SCM.Rules.Payment //Payment SCM.Rules
   ,SCM.Rules.SubscriptionFee //Subscription fee SCM.Rules
   ,SCM.Tool.ExcelExport //The single Excel export tool: FlexCel or ADO, see SCM.Defines.inc

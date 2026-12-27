@@ -1,0 +1,16 @@
+﻿# Page footer shared by the SportClubManager reports (PDFReportTool, Include).
+Items:
+  Line:
+    Color: #999999
+  Text: %Auth:COMPANY_NAME% - P.IVA %Auth:COMPANY_VATNUM% - %Auth:COMPANY_ADDRESS% - %Auth:COMPANY_CITY% (%Auth:COMPANY_PROVINCE%)[[ - %Auth:COMPANY_SITO_INTERNET%]][[ - %Auth:COMPANY_INFO_EMAIL%]]
+    SpaceBefore: 1.5
+    Width: 85%
+    Font: Helvetica
+      Size: 7
+      Color: #555555
+  Text: Pagina {PageNumber} di {PageCount}
+    SameLine: True
+    Align: Right
+    Font: Helvetica
+      Size: 7
+      Color: #555555

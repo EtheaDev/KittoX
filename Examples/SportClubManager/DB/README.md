@@ -20,7 +20,7 @@ carries a `USE`, so they act on whatever database you select:
 
 | Script | What it does |
 |---|---|
-| `SCM_SQLServer_DDL.sql` | 123 tables, 25 views, 11 functions, 123 primary keys, 605 defaults |
+| `SCM_SQLServer_DDL.sql` | 125 tables, 25 views, 11 functions, 125 primary keys, 607 defaults |
 | `SCM_SQLServer_Data.sql` | ~12,400 rows of demo data |
 
 ```
@@ -29,7 +29,11 @@ sqlcmd -S localhost -d KITTOXSCM -i SCM_SQLServer_DDL.sql
 sqlcmd -S localhost -d KITTOXSCM -i SCM_SQLServer_Data.sql
 ```
 
-The schema declares **two** foreign keys and no secondary indexes: in this
+A database created before 4.6.0 lacks the two tables of the received e-mail
+(`CODA_EMAIL_RICEVUTE` and its attachments): `SCM_SQLServer_ReceivedEmail.sql`
+adds them.
+
+The schema declares **two** foreign keys and two secondary indexes, both on the received e-mail: in this
 application referential integrity lives in the metadata and in the business
 rules, not in the schema. The data script switches those two constraints off
 while it loads and checks them again at the end, so the order of the tables

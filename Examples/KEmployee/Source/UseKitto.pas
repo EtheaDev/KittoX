@@ -83,8 +83,6 @@ uses
   {$IFDEF MSWINDOWS}
   //For Excel/Import export via ADO: requires Microsoft.ACE.OLEDB.12.0 installed
   , Kitto.Tool.ADO
-  //PDF merge (MergePDFTool) with PDFium: requires pdfium.dll in the Home
-  , Kitto.Tool.PDFium
   {$ENDIF}
 
   // Optional feature subsystems (opt-in, gated by Config.yaml; NOT part of

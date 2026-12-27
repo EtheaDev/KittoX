@@ -2949,8 +2949,18 @@ begin
     TKWebResponse.Current.StatusCode := 204;
   end
   else
+  begin
     TKXToolExecutor.ExecuteToolCore(AViewName, AToolName, LLoadFilter, '',
       LResultPath, LResultFile, LContentType);
+    // A tool that only tells something (a toast in HX-Trigger: SendSMS,
+    // ReceiveEmail, a command tool) writes nothing in the body. Sent as it is,
+    // the response would carry the host's '200 OK' page and the client would
+    // show 'The server did not return a valid response (tool)' next to the
+    // toast. 204 is the same answer the background branch gives; only here,
+    // for the tool route, and only for a 200 with nothing in it.
+    if (TKWebResponse.Current.StatusCode = 200) and TKWebResponse.Current.IsEmpty then
+      TKWebResponse.Current.StatusCode := 204;
+  end;
 end;
 
 procedure TKXViewHandlerBase.HandleTempUpload(const AViewName, AFieldName: string);
@@ -3497,6 +3507,21 @@ begin
 
   LIsDownload := SameText(TKWebRequest.Current.GetQueryField('download'), '1');
   LFileName := AViewName + '_' + AFieldName + '.' + LExt;
+  // A blob with a FileNameField companion (a document stored in the
+  // database, e.g. an e-mail attachment) has its real name there: the form
+  // already shows it, the download now uses it too. When the bytes are not a
+  // known image, the type then comes from the extension of that name
+  // (DownloadStream does it for an empty content type).
+  if LViewField.FileNameField <> '' then
+  begin
+    var LNameField := LRecord.FindField(LViewField.FileNameField);
+    if Assigned(LNameField) and not LNameField.IsNull and (Trim(LNameField.AsString) <> '') then
+    begin
+      LFileName := ExtractFileName(Trim(LNameField.AsString));
+      if LContentType = 'application/octet-stream' then
+        LContentType := '';
+    end;
+  end;
 
   LStream := TBytesStream.Create(LBytes);
   if LIsDownload then

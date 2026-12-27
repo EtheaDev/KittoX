@@ -1,0 +1,106 @@
+﻿ModelName: ReceivedEmail
+PhysicalName: CODA_EMAIL_RICEVUTE
+Fields:
+  Id: String(32) not null primary key
+    PhysicalName: ID
+    IsVisible: False
+    IsReadOnly: True
+    DefaultValue: %COMPACT_GUID%
+    DisplayLabel: _(Id)
+  ReceivedDateTime: DateTime not null
+    PhysicalName: DATA_ORA_RICEZIONE
+    DisplayLabel: _(Received)
+    DisplayWidth: 18
+    IsReadOnly: True
+  FromAddress: String(320)
+    PhysicalName: EMAIL_FROM
+    DisplayLabel: _(Sender)
+    DisplayWidth: 40
+    IsReadOnly: True
+  FromName: String(200)
+    PhysicalName: EMAIL_FROM_NOME
+    DisplayLabel: _(Sender name)
+    DisplayWidth: 30
+    IsReadOnly: True
+  Subject: String(1000)
+    PhysicalName: EMAIL_SUBJECT
+    DisplayLabel: _(Subject)
+    DisplayWidth: 60
+    IsReadOnly: True
+  AttachmentCount: Integer not null
+    PhysicalName: NUM_ALLEGATI
+    DisplayLabel: _(Attachments)
+    DisplayWidth: 8
+    IsReadOnly: True
+    DefaultValue: 0
+  Handled: Boolean not null
+    PhysicalName: GESTITA
+    DisplayLabel: _(Handled)
+    DisplayWidth: 8
+    DefaultValue: False
+  Notes: String(2000)
+    PhysicalName: NOTE
+    DisplayLabel: _(Notes)
+    DisplayWidth: 60
+  Recipient: String(2000)
+    PhysicalName: EMAIL_TO
+    DisplayLabel: _(Recipient)
+    DisplayWidth: 50
+    IsReadOnly: True
+  CcAddresses: String(2000)
+    PhysicalName: EMAIL_CC
+    DisplayLabel: _(Cc)
+    DisplayWidth: 50
+    IsReadOnly: True
+  ReplyTo: String(500)
+    PhysicalName: EMAIL_REPLY_TO
+    DisplayLabel: _(Reply to)
+    DisplayWidth: 40
+    IsReadOnly: True
+  SentDateTime: DateTime
+    PhysicalName: DATA_ORA_INVIO
+    DisplayLabel: _(Sent)
+    DisplayWidth: 18
+    IsReadOnly: True
+  PlainTextBody: Memo
+    PhysicalName: EMAIL_BODY
+    DisplayLabel: _(Plain text)
+    DisplayWidth: 80
+    IsReadOnly: True
+  HtmlBody: HTMLMemo
+    PhysicalName: EMAIL_BODYHTML
+    DisplayLabel: _(E-mail content)
+    DisplayWidth: 80
+    EditLines: 20
+    IsReadOnly: True
+  Account: String(50) not null
+    PhysicalName: ACCOUNT
+    DisplayLabel: _(Mailbox)
+    DisplayWidth: 15
+    IsReadOnly: True
+  Folder: String(200)
+    PhysicalName: CARTELLA
+    DisplayLabel: _(Folder)
+    DisplayWidth: 20
+    IsReadOnly: True
+  ImapUid: String(20)
+    PhysicalName: IMAP_UID
+    DisplayLabel: _(IMAP UID)
+    IsVisible: False
+    IsReadOnly: True
+  MessageId: String(500) not null
+    PhysicalName: MESSAGE_ID
+    DisplayLabel: _(Message-ID)
+    DisplayWidth: 40
+    IsReadOnly: True
+  InReplyTo: String(500)
+    PhysicalName: IN_REPLY_TO
+    DisplayLabel: _(In reply to)
+    DisplayWidth: 40
+    IsReadOnly: True
+DetailReferences:
+  Attachments: ReceivedEmailAttachment
+DisplayLabel: _(Received E-mail)
+PluralDisplayLabel: _(Received E-mail)
+DefaultSorting: {Q}DATA_ORA_RICEZIONE DESC
+ImageName: move_to_inbox

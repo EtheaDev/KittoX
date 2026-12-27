@@ -59,6 +59,8 @@ uses
   Kitto.ChatStoreTests in '..\..\Source\Kitto.ChatStoreTests.pas',
   Kitto.ChatSearchTests in '..\..\Source\Kitto.ChatSearchTests.pas',
   Kitto.ChatPromptTests in '..\..\Source\Kitto.ChatPromptTests.pas',
+  Kitto.SMSTests in '..\..\Source\Kitto.SMSTests.pas',
+  Kitto.EmailReceiveTests in '..\..\Source\Kitto.EmailReceiveTests.pas',
   Kitto.ChatScreenTests in '..\..\Source\Kitto.ChatScreenTests.pas',
   Kitto.ChatHistoryTests in '..\..\Source\Kitto.ChatHistoryTests.pas',
   Kitto.ChatAttachmentTests in '..\..\Source\Kitto.ChatAttachmentTests.pas',

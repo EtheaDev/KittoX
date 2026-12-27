@@ -2571,6 +2571,13 @@ body.kx-col-resize-active * {
   text-align: left;
 }
 
+/* Side labels have a fixed width (LabelWidth, set inline): a longer label wraps
+   onto more lines instead of pushing its editor out of the column. */
+.kx-form-field:not(.kx-form-field-top) > .kx-form-label {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 /* Required indicator — handled server-side via RequiredLabelTemplate */
 
 /* Base input/select/textarea styling — no fixed height, scales with font-size */

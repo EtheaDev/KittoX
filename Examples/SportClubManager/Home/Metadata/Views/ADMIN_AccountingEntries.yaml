@@ -50,8 +50,7 @@ MainTable:
       PrintPaymentReceipts:
         DisplayLabel: _(Print invoice)
         Controller: PrintInvoice
-          BaseFileName: %APP_PATH%ReportTemplates\SportClubManager_Invoice.pdf
-          LayoutFileName: %APP_PATH%ReportTemplates\SportClubManager_Invoice.yaml
+          TemplateFileName: %APP_PATH%ReportTemplates\SportClubManager_Invoice.yaml
           ConfirmationMessage: _(Print the invoice?)
           RequireSelection: True
   DetailTables:

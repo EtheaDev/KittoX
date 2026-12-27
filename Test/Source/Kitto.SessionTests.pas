@@ -122,6 +122,58 @@ type
   ///  The engine reads <c>Engine/Session/TimeOut</c>, and now falls back on the
   ///  other so that the projects already generated get what they asked for.
   /// </summary>
+  /// <summary>
+  ///  A background job runs on a thread with no session. It takes a copy of the
+  ///  auth data of the session that submits it and sets it on its thread, so
+  ///  that %Auth:...% macros expand in what it produces: without it they came
+  ///  out as literal text in the PDF of a background report.
+  /// </summary>
+  [TestFixture]
+  TKWebSessionThreadAuthDataTests = class
+  public
+    [TearDown]
+    procedure TearDown;
+    /// <summary>Without a session, the thread's auth data are the current ones,
+    /// and setting nil takes them away.</summary>
+    [Test]
+    procedure WithoutASessionTheThreadAuthDataAreCurrent;
+    /// <summary>The session, when there is one, wins over the thread's.</summary>
+    [Test]
+    procedure TheSessionWinsOverTheThreadAuthData;
+    /// <summary>The copy keeps its values after the session's are cleared (a
+    /// logout while the job runs), and there is no copy without a session.</summary>
+    [Test]
+    procedure TheCopyDoesNotDependOnTheSession;
+    /// <summary>The config's macro engine, the one a thread without a request
+    /// uses, expands %Auth:...% from the thread's auth data.</summary>
+    [Test]
+    procedure TheConfigEngineExpandsAuthMacrosWithoutASession;
+  end;
+
+  /// <summary>
+  ///  A background job takes the database of the session that submits it and
+  ///  sets it on its thread: without it, an application with more databases
+  ///  (one per environment or per customer) read the queries of a background
+  ///  report from the default database.
+  /// </summary>
+  [TestFixture]
+  TKWebSessionThreadDatabaseTests = class
+  public
+    [TearDown]
+    procedure TearDown;
+    /// <summary>Without a session, TKConfig.DatabaseName is the thread's
+    /// database, and an empty name gives back the usual one.</summary>
+    [Test]
+    procedure WithoutASessionTheThreadDatabaseIsCurrent;
+    /// <summary>A session that chose a database wins over the thread's.</summary>
+    [Test]
+    procedure TheSessionDatabaseWinsOverTheThreadOne;
+    /// <summary>A session without a database of its own does not take the
+    /// thread's: that belongs to threads with no session.</summary>
+    [Test]
+    procedure ASessionWithoutADatabaseIgnoresTheThreadOne;
+  end;
+
   [TestFixture]
   TKSessionTimeOutConfigTests = class
   public
@@ -143,6 +195,7 @@ uses
   System.DateUtils,
   System.SyncObjs,
   EF.Tree,
+  Kitto.Config,
   Kitto.Web.Engine;
 
 const
@@ -500,8 +553,171 @@ begin
   end;
 end;
 
+{ TKWebSessionThreadAuthDataTests }
+
+procedure TKWebSessionThreadAuthDataTests.TearDown;
+begin
+  TKWebSession.SetThreadAuthData(nil);
+  TKWebSession.Current := nil;
+end;
+
+procedure TKWebSessionThreadAuthDataTests.WithoutASessionTheThreadAuthDataAreCurrent;
+var
+  LAuthData: TEFNode;
+begin
+  TKWebSession.Current := nil;
+  Assert.IsNull(TKWebSession.CurrentAuthData, 'No session and nothing set: no auth data.');
+  LAuthData := TEFNode.Create;
+  try
+    LAuthData.SetString('COMPANY_CITY', 'Milano');
+    TKWebSession.SetThreadAuthData(LAuthData);
+    Assert.AreSame(LAuthData, TKWebSession.CurrentAuthData,
+      'Without a session the auth data set on the thread are the current ones.');
+    TKWebSession.SetThreadAuthData(nil);
+    Assert.IsNull(TKWebSession.CurrentAuthData, 'Setting nil takes them away.');
+  finally
+    LAuthData.Free;
+  end;
+end;
+
+procedure TKWebSessionThreadAuthDataTests.TheSessionWinsOverTheThreadAuthData;
+var
+  LSession: TKWebSession;
+  LAuthData: TEFNode;
+begin
+  LSession := TKWebSession.Create(CLIENT, 'sid-auth', 10 * OneMinute);
+  LAuthData := TEFNode.Create;
+  try
+    TKWebSession.SetThreadAuthData(LAuthData);
+    TKWebSession.Current := LSession;
+    Assert.AreSame(LSession.AuthData, TKWebSession.CurrentAuthData,
+      'With a session its own auth data are the current ones.');
+  finally
+    TKWebSession.Current := nil;
+    TKWebSession.SetThreadAuthData(nil);
+    LAuthData.Free;
+    LSession.Free;
+  end;
+end;
+
+procedure TKWebSessionThreadAuthDataTests.TheCopyDoesNotDependOnTheSession;
+var
+  LSession: TKWebSession;
+  LCopy: TEFNode;
+begin
+  LSession := TKWebSession.Create(CLIENT, 'sid-copy', 10 * OneMinute);
+  LCopy := nil;
+  try
+    LSession.AuthData.SetString('COMPANY_CITY', 'Milano');
+    TKWebSession.Current := LSession;
+    LCopy := TKWebSession.CopyCurrentAuthData;
+    Assert.IsNotNull(LCopy, 'With a session there is a copy.');
+    Assert.AreNotSame(LSession.AuthData, LCopy, 'The copy is a new node.');
+    LSession.AuthData.Clear;
+    Assert.AreEqual('Milano', LCopy.GetString('COMPANY_CITY'),
+      'The copy keeps its values when the session clears its own.');
+    TKWebSession.Current := nil;
+    Assert.IsNull(TKWebSession.CopyCurrentAuthData, 'Without a session there is no copy.');
+  finally
+    TKWebSession.Current := nil;
+    LCopy.Free;
+    LSession.Free;
+  end;
+end;
+
+procedure TKWebSessionThreadAuthDataTests.TheConfigEngineExpandsAuthMacrosWithoutASession;
+var
+  LAuthData: TEFNode;
+  LValue: string;
+begin
+  TKWebSession.Current := nil;
+  LAuthData := TEFNode.Create;
+  try
+    LAuthData.SetString('COMPANY_CITY', 'Milano');
+    LValue := '%Auth:COMPANY_CITY%';
+    TKConfig.Instance.MacroExpansionEngine.Expand(LValue);
+    Assert.AreEqual('%Auth:COMPANY_CITY%', LValue,
+      'Without a session and without thread auth data the macro stays as it is.');
+    TKWebSession.SetThreadAuthData(LAuthData);
+    TKConfig.Instance.MacroExpansionEngine.Expand(LValue);
+    Assert.AreEqual('Milano', LValue,
+      'With the thread auth data the config engine expands the macro.');
+  finally
+    TKWebSession.SetThreadAuthData(nil);
+    LAuthData.Free;
+  end;
+end;
+
+{ TKWebSessionThreadDatabaseTests }
+
+const
+  THREAD_DB = 'ThreadJobDatabase';
+  SESSION_DB = 'SessionChoiceDatabase';
+
+procedure TKWebSessionThreadDatabaseTests.TearDown;
+begin
+  TKWebSession.SetThreadDatabaseName('');
+  TKWebSession.Current := nil;
+end;
+
+procedure TKWebSessionThreadDatabaseTests.WithoutASessionTheThreadDatabaseIsCurrent;
+var
+  LUsual: string;
+begin
+  TKWebSession.Current := nil;
+  LUsual := TKConfig.Instance.DatabaseName;
+  Assert.AreNotEqual(THREAD_DB, LUsual, 'Test premise: the usual database has another name.');
+  TKWebSession.SetThreadDatabaseName(THREAD_DB);
+  Assert.AreEqual(THREAD_DB, TKWebSession.ThreadDatabaseName);
+  Assert.AreEqual(THREAD_DB, TKConfig.Instance.DatabaseName,
+    'Without a session the database set on the thread is the current one.');
+  TKWebSession.SetThreadDatabaseName('');
+  Assert.AreEqual(LUsual, TKConfig.Instance.DatabaseName,
+    'An empty name gives back the usual database.');
+end;
+
+procedure TKWebSessionThreadDatabaseTests.TheSessionDatabaseWinsOverTheThreadOne;
+var
+  LSession: TKWebSession;
+begin
+  LSession := TKWebSession.Create(CLIENT, 'sid-db', 10 * OneMinute);
+  try
+    LSession.DatabaseName := SESSION_DB;
+    TKWebSession.SetThreadDatabaseName(THREAD_DB);
+    TKWebSession.Current := LSession;
+    Assert.AreEqual(SESSION_DB, TKConfig.Instance.DatabaseName,
+      'The database chosen by the session wins.');
+  finally
+    TKWebSession.Current := nil;
+    TKWebSession.SetThreadDatabaseName('');
+    LSession.Free;
+  end;
+end;
+
+procedure TKWebSessionThreadDatabaseTests.ASessionWithoutADatabaseIgnoresTheThreadOne;
+var
+  LSession: TKWebSession;
+  LUsual: string;
+begin
+  TKWebSession.Current := nil;
+  LUsual := TKConfig.Instance.DatabaseName;
+  LSession := TKWebSession.Create(CLIENT, 'sid-nodb', 10 * OneMinute);
+  try
+    TKWebSession.SetThreadDatabaseName(THREAD_DB);
+    TKWebSession.Current := LSession;
+    Assert.AreEqual(LUsual, TKConfig.Instance.DatabaseName,
+      'A session without a database of its own resolves as usual.');
+  finally
+    TKWebSession.Current := nil;
+    TKWebSession.SetThreadDatabaseName('');
+    LSession.Free;
+  end;
+end;
+
 initialization
   TDUnitX.RegisterTestFixture(TKSessionTimeOutConfigTests);
+  TDUnitX.RegisterTestFixture(TKWebSessionThreadDatabaseTests);
+  TDUnitX.RegisterTestFixture(TKWebSessionThreadAuthDataTests);
   TDUnitX.RegisterTestFixture(TKWebSessionExpiryTests);
   TDUnitX.RegisterTestFixture(TKWebSessionLifetimeTests);
 

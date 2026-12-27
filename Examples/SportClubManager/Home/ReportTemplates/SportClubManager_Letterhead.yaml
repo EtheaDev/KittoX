@@ -1,0 +1,23 @@
+﻿# Letterhead shared by the SportClubManager reports (PDFReportTool, Include).
+Items:
+  Image: %HOME_PATH%Resources\%Config:SportsClubLogo%.png
+    Height: 22
+  Block:
+    SameLine: True
+    Items:
+      Text: %Config:SportsClubName%
+        Left: 50%
+        Font: HelveticaBold
+          Size: 12
+      Text: Sede sociale - %Auth:COMPANY_ADDRESS% - %Auth:COMPANY_CITY% (%Auth:COMPANY_PROVINCE%)
+        Left: 50%
+        SpaceBefore: 1
+        Font: Helvetica
+          Size: 9
+      Text: P.IVA %Auth:COMPANY_VATNUM%
+        Left: 50%
+        Font: Helvetica
+          Size: 9
+  Line:
+    SpaceBefore: 3
+    Color: #999999

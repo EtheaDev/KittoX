@@ -53,6 +53,7 @@ uses
   {$ENDIF}
   IdText,
   EF.Localization,
+  Kitto.Config.Email,
   Kitto.Web.Application,
   Kitto.Html.Controller;
 
@@ -68,6 +69,7 @@ var
   I: Integer;
   LAttachment: TIdAttachmentFile;
   LSender: TIdEMailAddressItem;
+  LTLSMode: string;
   LAddressNode: TEFNode;
   LChildNode: TEFNode;
   LServerNode: TEFNode;
@@ -141,10 +143,17 @@ begin
       LSMTP.IOHandler := LIdSSLIOHandler;
       // How TLS is established. Explicit (STARTTLS) is the common case on 587;
       // Implicit is TLS from the first byte, on 465. It used to be hardcoded to
-      // Required, so a server on 465 could not be configured at all.
-      if SameText(LServerNode.GetString('TLSMode', 'Explicit'), 'Implicit') then
+      // Required, so a server on 465 could not be configured at all. A value
+      // outside the three is refused: it used to fall back to Explicit without
+      // a word. "Require", the spelling of the configurations written when the
+      // tool was fixed on Required, means Required again.
+      LTLSMode := LServerNode.GetString('TLSMode', KX_TLS_EXPLICIT);
+      if not IsValidTLSMode(LTLSMode) then
+        raise Exception.CreateFmt(_('SMTP server %s: unknown TLSMode "%s" (Explicit, Implicit or Required).'),
+          [LServerNode.Name, LTLSMode]);
+      if SameText(LTLSMode, KX_TLS_IMPLICIT) then
         LSMTP.UseTLS := utUseImplicitTLS
-      else if SameText(LServerNode.GetString('TLSMode', 'Explicit'), 'Required') then
+      else if IsRequiredTLSMode(LTLSMode) then
         LSMTP.UseTLS := utUseRequireTLS
       else
         LSMTP.UseTLS := utUseExplicitTLS;

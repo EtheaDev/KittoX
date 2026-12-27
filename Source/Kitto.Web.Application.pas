@@ -549,9 +549,9 @@ constructor TKApplicationMacroExpander.Create(const AApplication: TKWebApplicati
 begin
   Assert(Assigned(AApplication), 'Assigned(AApplication)');
 
-  // We will pass Session.AuthData dynamically as needed, so we initialize the
-  // expander with nil. We inherit from TEFTreeExpander only to inherit its
-  // functionality.
+  // No fixed tree: the session macros are looked up at every expansion
+  // (%Auth:*% is TKAuthMacroExpander's, in Kitto.Config). We inherit from
+  // TEFTreeExpander only to inherit its functionality.
   inherited Create(nil, 'Auth');
   FApplication := AApplication;
 end;
@@ -572,9 +572,8 @@ begin
   begin
     ExpandMacros(AString, '%SESSION_ID%', TKWebSession.Current.SessionId);
     ExpandMacros(AString, '%LANGUAGE_ID%', TKWebSession.Current.Language);
-    // Expand %Auth:*%.
-    if Assigned(TKWebSession.Current.AuthData) then
-      ExpandTreeMacros(AString, TKWebSession.Current.AuthData);
+    // %Auth:*% is expanded by TKAuthMacroExpander (Kitto.Config), which is in
+    // every config's engine and also serves the threads of background jobs.
   end;
 
   // These two describe the client, so they come from the request rather than

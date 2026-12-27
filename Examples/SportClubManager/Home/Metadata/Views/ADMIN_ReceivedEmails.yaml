@@ -1,0 +1,61 @@
+﻿Type: Data
+DisplayLabel: _(Received E-mail)
+ImageName: move_to_inbox
+Controller: List
+  Filters:
+    DisplayLabel: _(Search in Received E-mail)
+    Items:
+      FreeSearch: _(Free search)
+        ExpressionTemplate: (CODA_EMAIL_RICEVUTE.EMAIL_FROM like '%{value}%') or (CODA_EMAIL_RICEVUTE.EMAIL_FROM_NOME like '%{value}%') or (CODA_EMAIL_RICEVUTE.EMAIL_SUBJECT like '%{value}%') or (CODA_EMAIL_RICEVUTE.EMAIL_BODY like '%{value}%')
+      ButtonList: _(Handling)
+        Items:
+          NO: _(To handle)
+            Expression: {Q}GESTITA = 0
+            IsDefault: True
+          SI: _(Handled)
+            Expression: {Q}GESTITA = 1
+MainTable:
+  Model: ReceivedEmail
+  Fields:
+    Id:
+    ReceivedDateTime:
+    FromAddress:
+    FromName:
+    Subject:
+    AttachmentCount:
+    Handled:
+    Notes:
+    Recipient:
+    CcAddresses:
+    ReplyTo:
+    SentDateTime:
+    PlainTextBody:
+    HtmlBody:
+    Account:
+    MessageId:
+    InReplyTo:
+  Controller:
+    AllowViewing: True
+    PreventAdding: True
+    PopupWindow:
+      Width: 900
+      Height: 700
+    ToolViews:
+      ReceiveEmail:
+        DisplayLabel: _(Receive e-mail)
+        Hint: _(Read the new messages of the mailbox now)
+        Controller: ReceiveEmail
+          Account: Default
+          RequireSelection: False
+          AutoRefresh: All
+  DetailTables:
+    Controller:
+      Style: Bottom
+      Height: 160
+    Table:
+      Model: ReceivedEmailAttachment
+      Controller:
+        PreventAdding: True
+        PreventEditing: True
+        PreventDeleting: True
+        AllowViewing: True

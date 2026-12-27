@@ -42,7 +42,8 @@ uses
   SCM.DbUtils, Kitto.DbUtils,
   ShellApi,
   SCM.Mail
-  ,Kitto.Tool.PDFium;
+  ,Kitto.PDFReport
+  ,Kitto.Tool.PDFReport;
 
 Type
 
@@ -100,7 +101,9 @@ Type
     procedure ExecuteTool; override;
   end;
 
-  TPrintInvoice = class(TMergePDFToolController)
+  /// <summary>Prints the selected customer invoice with the PDF report engine
+  /// (TemplateFileName) and stores it in the PdfInvoice field.</summary>
+  TPrintInvoice = class(TKXPDFReportToolController)
   strict private
     FFileName: string;
   strict protected
@@ -137,7 +140,7 @@ uses
   , EF.VariantUtils
   , SCM.Rules.MedicalVisit
   , SCM.Accounting
-  , Kitto.PDFium  ;
+  ;
 
 { TApproveSubscription }
 
@@ -641,18 +644,19 @@ end;
 
 procedure TPrintPaymentReceipts.ExecuteTool;
 var
-  LMergePDF : TKMergePDFEngine;
-  LOriginalFileName, LFileName,
-  LLayoutFileName, LBaseFileName: string;
+  LEngine: TKPDFReportEngine;
+  LData: TKPDFReportData;
+  LOriginalFileName, LFileName, LTemplateFileName: string;
   LPath: string;
   LReceiptRecord: TKViewTableRecord;
-  I: Integer;
+  I, J: Integer;
   LEmailAddress, LMailMessageId: string;
   LFrom, LSubject, LHTMLBody, LCc: string;
 
 begin
   inherited;
-  LMergePDF := TKMergePDFEngine.Create(nil);
+  LTemplateFileName := Config.GetExpandedString('TemplateFileName');
+  LEngine := TKPDFReportEngine.Create;
   Try
     TKConfig.Database.StartTransaction;
     try
@@ -665,11 +669,17 @@ begin
           LPath := IncludeTrailingPathDelimiter(LReceiptRecord.FieldByName('DocumentFile').ViewField.GetExpandedString('Path'));
           LOriginalFileName := 'DF_'+LReceiptRecord.FieldByName('Description').AsString+'.pdf';
           LFileName := GetUniqueFileName(LPath, ExtractFileExt(LOriginalFileName ));
-          LLayoutFileName := Config.GetExpandedString('LayoutFileName');
-          LBaseFileName := Config.GetExpandedString('BaseFileName');
-          LReceiptRecord.ExpandExpression(LBaseFileName);
-          //Create the PDF
-          LMergePDF.MergePDF(LFileName, LLayoutFileName, LBaseFileName, LReceiptRecord  );
+          //Create the PDF: the values of the record, plus the amount in words
+          LData := TKPDFReportData.Create;
+          try
+            for J := 0 to LReceiptRecord.FieldCount - 1 do
+              LData.SetValue(LReceiptRecord.Fields[J].FieldName, LReceiptRecord.Fields[J].Value);
+            LData.SetValue('PaidAmountInWords',
+              Num2Let(LReceiptRecord.FieldByName('PaidAmount').AsCurrency, 2));
+            LEngine.Generate(LTemplateFileName, LData, LFileName);
+          finally
+            FreeAndNil(LData);
+          end;
           //Store the file name on the record
           LReceiptRecord.FieldByName('DocumentFile').AsString := ExtractFileName(LFileName);
           LReceiptRecord.FieldByName('OriginalFileName').AsString := LOriginalFileName;
@@ -709,7 +719,7 @@ begin
     end;
     TKWebApplication.Current.Toast(_('Completed successfully'));
   Finally
-    FreeAndNil(LMergePDF);
+    FreeAndNil(LEngine);
   End;
 
 end;

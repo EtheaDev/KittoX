@@ -163,7 +163,8 @@ uses
   Kitto.Web.Routing.Registry,
   Kitto.Web.Application,
   Kitto.Html.Response,
-  Kitto.Web.Types;
+  Kitto.Web.Types,
+  Kitto.Email.Receive;
 
 function ReadSessionTimeOutMinutes(const AConfig: TEFTree): Integer;
 begin
@@ -344,9 +345,20 @@ begin
   begin
     FActive := Value;
     if FActive then
-      FSessionCleanupThread := TKWebSessionCleanupThread.Create(FSessions, FSessionCleanupInterval)
+    begin
+      FSessionCleanupThread := TKWebSessionCleanupThread.Create(FSessions, FSessionCleanupInterval);
+      // The mailboxes with a PollInterval are read in the background while
+      // the engine runs (Email/IMAP).
+      try
+        TKXEmailReceiver.StartPolling;
+      except
+        on E: Exception do
+          TEFLogger.Instance.LogFmt('E-mail: background reading not started: %s', [E.Message]);
+      end;
+    end
     else
     begin
+      TKXEmailReceiver.StopPolling;
       if Assigned(FSessionCleanupThread) then
       begin
         FSessionCleanupThread.Terminate;

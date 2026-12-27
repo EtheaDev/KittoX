@@ -143,6 +143,13 @@ type
 
     /// <summary>True if any HTML content has been accumulated in Items.</summary>
     function HasItems: Boolean;
+    /// <summary>
+    ///  True while nothing has been written to the body: no HTML in Items, no
+    ///  content stream, no content. Such a response would go out with the
+    ///  placeholder body of the host ('200 OK' in HTML), which the client
+    ///  refuses as not a KittoX answer.
+    /// </summary>
+    function IsEmpty: Boolean;
     /// <summary>The top HTML content buffer (the HTMX/HTML output pipeline).</summary>
     property Items: TKWebResponseContent read GetItems;
     /// <summary>
@@ -262,6 +269,12 @@ end;
 function TKWebResponse.HasItems: Boolean;
 begin
   Result := Assigned(FItems);
+end;
+
+function TKWebResponse.IsEmpty: Boolean;
+begin
+  Result := ((FItems = nil) or (FItems.Count = 0) or (Items.Count = 0))
+    and not Assigned(FResponse.ContentStream) and (FResponse.Content = '');
 end;
 
 procedure TKWebResponse.Send;

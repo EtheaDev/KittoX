@@ -28,6 +28,7 @@ uses
   System.SysUtils,
   System.Classes,
   System.UITypes,
+  System.SyncObjs,
   Kitto.PdfiumLib,
   Kitto.PdfiumCore,
   Kitto.Metadata.DataView,
@@ -147,6 +148,14 @@ type
       const ARecord: TKViewTableRecord);
   end;
 
+/// <summary>The process-wide lock of PDFium, which is not thread-safe: every
+/// engine that calls it (merge, report) generates under this lock.</summary>
+function PDFiumLock: TCriticalSection;
+
+/// <summary>Full path of pdfium.dll: in the folder of the module (exe, ISAPI
+/// or Apache DLL), which is also the Home.</summary>
+function GetPDFiumDllFileName: string;
+
 implementation
 
 uses
@@ -158,7 +167,6 @@ uses
   System.StrUtils,
   System.TypInfo,
   System.UIConsts,
-  System.SyncObjs,
   System.DateUtils,
   System.TimeSpan,
   System.RegularExpressions,
@@ -189,6 +197,11 @@ const
 var
   // PDFium is not thread-safe: every generation runs under this lock.
   GPDFiumLock: TCriticalSection;
+
+function PDFiumLock: TCriticalSection;
+begin
+  Result := GPDFiumLock;
+end;
 
 function GetPDFiumDllFileName: string;
 begin

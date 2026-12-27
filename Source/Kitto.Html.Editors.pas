@@ -30,7 +30,9 @@ interface
 uses
   System.SysUtils,
   EF.Tree,
-  EF.Types;
+  EF.Types,
+  Kitto.Metadata.Models,
+  Kitto.Metadata.DataView;
 
 const
   /// Extra chars to compensate for input padding+border
@@ -135,16 +137,45 @@ type
     class function BuildInputAttrs(const ACtx: TKXEditorContext): string;
   end;
 
+/// <summary>Characters the longest translated label of AAllowedValues needs.
+/// A dropdown of allowed values shows the labels, not the stored codes (often
+/// a single character), so its width is at least this.</summary>
+function AllowedValuesCharWidth(const AAllowedValues: TEFPairs): Integer;
+
+/// <summary>Characters the caption field of the model a reference points to
+/// is wide (declared or default): what the dropdown or lookup of the reference
+/// shows. 0 if AModelField is not a reference, or its caption field is itself
+/// a reference (one level only).</summary>
+function ReferenceCaptionCharWidth(const AModelField: TKModelField): Integer;
+
+/// <summary>
+///  Width in characters of the editor of AViewField in a form or wizard,
+///  before Char_Width_Factor: CharWidth of the layout node, else DisplayWidth
+///  of the view field, then of the model field, then the default of the data
+///  type, within AMinFieldWidth and AMaxFieldWidth.
+/// </summary>
+/// <remarks>
+///  A reference that declares no width of its own (no DisplayWidth on the view
+///  or model field, no CharWidth in the layout) is as wide as the caption field
+///  it shows, within AMaxFieldWidth: only here, not in TKModelField.DisplayWidth,
+///  so that the fixed-length export and the templates keep the width of the
+///  data type. A dropdown of allowed values is at least as wide as its longest
+///  translated label, within AMaxFieldWidth, even if a smaller width is
+///  declared.
+/// </remarks>
+function EditorCharWidth(const AViewField: TKViewField; const ALayoutNode: TEFNode;
+  const AMemoWidth, AMinFieldWidth, AMaxFieldWidth: Integer): Integer;
+
 implementation
 
 uses
+  System.Math,
   System.NetEncoding,
   System.StrUtils,
   EF.Localization,
   Kitto.Config,
   Kitto.Config.UserFormats,
   Kitto.Web.Session,
-  Kitto.Metadata.DataView,
   Kitto.Html.Utils;
 
 /// <summary>Attributes of a date field for kxdate.js: the picker format and
@@ -184,6 +215,54 @@ begin
       Inc(Result, LRun);
     Inc(I, LRun);
   end;
+end;
+
+function AllowedValuesCharWidth(const AAllowedValues: TEFPairs): Integer;
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := 0 to Length(AAllowedValues) - 1 do
+    Result := Max(Result, Length(_(AAllowedValues[I].Value)));
+end;
+
+function ReferenceCaptionCharWidth(const AModelField: TKModelField): Integer;
+var
+  LReferencedModel: TKModel;
+  LCaptionField: TKModelField;
+begin
+  Result := 0;
+  if not AModelField.IsReference then
+    Exit;
+  LReferencedModel := AModelField.ReferencedModel;
+  if not Assigned(LReferencedModel) then
+    Exit;
+  LCaptionField := LReferencedModel.FindCaptionField;
+  if Assigned(LCaptionField) and not LCaptionField.IsReference then
+    Result := LCaptionField.DisplayWidth;
+end;
+
+function EditorCharWidth(const AViewField: TKViewField; const ALayoutNode: TEFNode;
+  const AMemoWidth, AMinFieldWidth, AMaxFieldWidth: Integer): Integer;
+var
+  LCaptionWidth: Integer;
+begin
+  Result := AViewField.DisplayWidth;
+  if Assigned(ALayoutNode) then
+    Result := ALayoutNode.GetInteger('CharWidth', Result);
+  if Result = 0 then
+    Result := Min(IfThen(AViewField.Size = 0, AMemoWidth, AViewField.Size), AMaxFieldWidth)
+  else if AViewField.IsReference and not Assigned(AViewField.FindNode('DisplayWidth'))
+    and not Assigned(AViewField.ModelField.FindNode('DisplayWidth'))
+    and not (Assigned(ALayoutNode) and Assigned(ALayoutNode.FindNode('CharWidth'))) then
+  begin
+    LCaptionWidth := ReferenceCaptionCharWidth(AViewField.ModelField);
+    if LCaptionWidth > 0 then
+      Result := LCaptionWidth;
+    Result := Min(Result, AMaxFieldWidth);
+  end;
+  Result := Max(Result, Min(AllowedValuesCharWidth(AViewField.AllowedValues), AMaxFieldWidth));
+  Result := Max(Result, AMinFieldWidth);
 end;
 
 /// <summary>Width of a date field: its text plus the padding and the calendar

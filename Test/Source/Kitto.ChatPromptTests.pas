@@ -221,6 +221,7 @@ uses
   System.StrUtils,
   Kitto.Html.Utils,
   System.SysUtils,
+  System.Generics.Collections,
   System.JSON,
   EF.Tree,
   EF.YAML,

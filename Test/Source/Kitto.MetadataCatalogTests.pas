@@ -72,6 +72,18 @@ type
     procedure EveryObjectOfTheCatalogueLoads(const AExampleName: string);
 
     /// <summary>
+    ///  A reference with no DisplayWidth of its own: its editor in the form is
+    ///  as wide as the caption field of the referenced model, which is what its
+    ///  combo or lookup shows (ReferenceCaptionCharWidth), while its
+    ///  DisplayWidth stays the width of the data type, because the fixed-length
+    ///  export and the templates read it.
+    /// </summary>
+    [Test]
+    [TestCase('TasKitto', 'TasKitto')]
+    [TestCase('SportClubManager', 'SportClubManager')]
+    procedure ReferenceDisplayWidth_IsTheWidthOfTheCaptionField(const AExampleName: string);
+
+    /// <summary>
     ///  Every model field must report a decimal precision that a Byte can hold,
     ///  because TKField.GetAsJSONValue puts it straight into
     ///  TFormatSettings.CurrencyDecimals, which is one.
@@ -259,6 +271,7 @@ uses
   System.IOUtils,
   System.Rtti,
   EF.Tree,
+  Kitto.Html.Editors,
   Kitto.Metadata,
   Kitto.Metadata.Views,
   Kitto.Types,
@@ -332,6 +345,43 @@ procedure TKMetadataCatalogTests.EveryObjectOfTheCatalogueLoads(
   const AExampleName: string);
 begin
   LoadCatalogueOf(AExampleName);
+end;
+
+procedure TKMetadataCatalogTests.ReferenceDisplayWidth_IsTheWidthOfTheCaptionField(
+  const AExampleName: string);
+var
+  LConfig: TKConfig;
+  I, J, LChecked: Integer;
+  LModel, LReferenced: TKModel;
+  LField, LCaption: TKModelField;
+begin
+  LConfig := OpenConfigOf(AExampleName);
+  if LConfig = nil then
+    Assert.Pass(Format('SKIPPED: %s is not in this working copy.', [AExampleName]));
+  LChecked := 0;
+  for I := 0 to LConfig.Models.ModelCount - 1 do
+  begin
+    LModel := LConfig.Models.Models[I];
+    for J := 0 to LModel.FieldCount - 1 do
+    begin
+      LField := LModel.Fields[J];
+      if not LField.IsReference or Assigned(LField.FindNode('DisplayWidth')) then
+        Continue;
+      LReferenced := LConfig.Models.FindModel(LField.ReferencedModelName);
+      if not Assigned(LReferenced) then
+        Continue;
+      LCaption := LReferenced.FindCaptionField;
+      if not Assigned(LCaption) or LCaption.IsReference then
+        Continue;
+      Assert.AreEqual(LCaption.DisplayWidth, ReferenceCaptionCharWidth(LField),
+        Format('%s: editor of %s.%s', [AExampleName, LModel.ModelName, LField.FieldName]));
+      Assert.AreEqual(LField.DataType.GetDefaultDisplayWidth(LField.Size), LField.DisplayWidth,
+        Format('%s: DisplayWidth of %s.%s', [AExampleName, LModel.ModelName, LField.FieldName]));
+      Inc(LChecked);
+    end;
+  end;
+  Assert.IsTrue(LChecked > 0,
+    Format('%s: no reference field was checked, so this proves nothing.', [AExampleName]));
 end;
 
 procedure TKMetadataCatalogTests.IsAccessGranted_OnAViewTableWithNoModel_DoesNotRaise;
@@ -624,10 +674,8 @@ begin
     Assert.AreEqual(1, LModel.KeyFieldCount);
     Assert.WillRaiseWithMessage(
       procedure
-      var
-        LField: TKModelField;
       begin
-        LField := LModel.KeyFields[1];
+        Assert.IsNotNull(LModel.KeyFields[1]);
       end,
       EKError,
       'Model OneKey has 1 key field(s), so there is no key field 1. A ' +
@@ -651,10 +699,8 @@ begin
     // this, and it fires before anything can index the empty array.
     Assert.WillRaiseWithMessage(
       procedure
-      var
-        LCount: Integer;
       begin
-        LCount := LModel.KeyFieldCount;
+        Assert.AreEqual(0, LModel.KeyFieldCount);
       end,
       nil,
       'Model NoKey has no primary key.');
@@ -674,10 +720,8 @@ begin
   try
     Assert.WillRaise(
       procedure
-      var
-        LField: TKModelField;
       begin
-        LField := LModel.KeyFields[-1];
+        Assert.IsNotNull(LModel.KeyFields[-1]);
       end,
       EKError);
   finally

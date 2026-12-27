@@ -2,6 +2,7 @@
 // (https://github.com/ahausladen/PdfiumLib, Mozilla Public License 2.0), as kept
 // with pdfium.dll chromium/7857 in the Ethea PDFium repository. Changes: unit
 // renamed with the Kitto. prefix, unit scope names in the uses clauses.
+// Full text of the license: LICENSE-PdfiumLib.txt in this folder.
 
 // Use DLLs (x64, x86) from https://github.com/bblanchon/pdfium-binaries
 //

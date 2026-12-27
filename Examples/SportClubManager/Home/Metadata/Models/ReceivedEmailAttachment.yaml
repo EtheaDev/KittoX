@@ -1,0 +1,45 @@
+﻿ModelName: ReceivedEmailAttachment
+PhysicalName: CODA_EMAIL_RICEVUTE_ALLEGATI
+Fields:
+  Id: String(32) not null primary key
+    PhysicalName: ID
+    IsVisible: False
+    IsReadOnly: True
+    DefaultValue: %COMPACT_GUID%
+    DisplayLabel: _(Id)
+  ReceivedEmail: Reference(ReceivedEmail) not null
+    PhysicalName: FK_CODA_EMAIL_RICEVUTE_ALLEGATI_EMAIL
+    DisplayLabel: _(Received E-mail)
+    IsVisible: False
+    Fields:
+      ReceivedEmailId:
+        PhysicalName: CODA_EMAIL_RICEVUTEID
+  FileName: String(260)
+    PhysicalName: NOME_FILE
+    DisplayLabel: _(File name)
+    DisplayWidth: 40
+    IsReadOnly: True
+  ContentType: String(200)
+    PhysicalName: CONTENT_TYPE
+    DisplayLabel: _(Type)
+    DisplayWidth: 25
+    IsReadOnly: True
+  ContentId: String(500)
+    PhysicalName: CONTENT_ID
+    DisplayLabel: _(Content-ID)
+    DisplayWidth: 20
+    IsVisible: False
+    IsReadOnly: True
+  Size: Integer
+    PhysicalName: DIMENSIONE
+    DisplayLabel: _(Size (bytes))
+    DisplayWidth: 10
+    IsReadOnly: True
+  Content: Blob
+    PhysicalName: CONTENUTO
+    DisplayLabel: _(File)
+    FileNameField: FileName
+DisplayLabel: _(Attachment)
+PluralDisplayLabel: _(Attachments)
+DefaultSorting: {Q}NOME_FILE
+ImageName: attach_file

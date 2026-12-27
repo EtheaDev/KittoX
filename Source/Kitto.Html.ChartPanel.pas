@@ -239,6 +239,7 @@ type
   strict private
     FViewName: string;
     function BuildChartConfig(AStore: TKViewTableStore): string;
+    function BuildSeriesDatasets(AStore: TKViewTableStore): string;
     function GetChartJsType: string;
     function GetLabelFieldName: string;
     function GetDataFieldName: string;
@@ -257,6 +258,31 @@ type
     ///  Escapes a string value for JSON output (adds surrounding double quotes).
     /// </summary>
     class function JSONStr(const AValue: string): string;
+
+    /// <summary>
+    ///  The series of AChartNode (the Chart node of a ChartPanel): every child
+    ///  of Chart/Series called Series, in the order of the YAML. Empty when
+    ///  AChartNode is nil or declares none. A disabled node (.Series) is not
+    ///  one.
+    /// </summary>
+    class function SeriesNodes(const AChartNode: TEFNode): TArray<TEFNode>;
+    /// <summary>The field that gives the labels of ASeries: XField (cartesian),
+    /// else Label/Field (polar).</summary>
+    class function SeriesLabelField(const ASeries: TEFNode): string;
+    /// <summary>The field that gives the values of ASeries: YField (cartesian),
+    /// else AngleField (polar).</summary>
+    class function SeriesDataField(const ASeries: TEFNode): string;
+    /// <summary>
+    ///  The values of the field ADataField in every record of AStore, as a JSON
+    ///  array of numbers (0 for a null or missing field).
+    /// </summary>
+    class function DataArrayJSON(const AStore: TKViewTableStore; const ADataField: string): string;
+    /// <summary>
+    ///  Whether a chart with these series draws one dataset per series: more
+    ///  than one series in a Cartesian chart. A Polar chart (pie) draws the
+    ///  first series only.
+    /// </summary>
+    class function IsMultiSeries(const AChartNode: TEFNode): Boolean;
   end;
 
 implementation
@@ -302,6 +328,74 @@ const
   );
 
 { TKXChartPanelController }
+
+class function TKXChartPanelController.SeriesNodes(const AChartNode: TEFNode): TArray<TEFNode>;
+var
+  LSeriesNode: TEFNode;
+  I: Integer;
+begin
+  Result := nil;
+  if not Assigned(AChartNode) then
+    Exit;
+  LSeriesNode := AChartNode.FindNode('Series');
+  if not Assigned(LSeriesNode) then
+    Exit;
+  for I := 0 to LSeriesNode.ChildCount - 1 do
+    if SameText(LSeriesNode.Children[I].Name, 'Series') then
+      Result := Result + [LSeriesNode.Children[I]];
+end;
+
+class function TKXChartPanelController.SeriesLabelField(const ASeries: TEFNode): string;
+begin
+  Result := ASeries.GetString('XField', '');
+  if Result = '' then
+    Result := ASeries.GetString('Label/Field', '');
+end;
+
+class function TKXChartPanelController.SeriesDataField(const ASeries: TEFNode): string;
+begin
+  Result := ASeries.GetString('YField', '');
+  if Result = '' then
+    Result := ASeries.GetString('AngleField', '');
+end;
+
+class function TKXChartPanelController.DataArrayJSON(const AStore: TKViewTableStore;
+  const ADataField: string): string;
+var
+  I: Integer;
+  LRecordField: TKViewTableField;
+  LFmt: TFormatSettings;
+  SB: TStringBuilder;
+begin
+  LFmt := TFormatSettings.Create;
+  LFmt.DecimalSeparator := '.';
+  LFmt.ThousandSeparator := #0;
+  SB := TStringBuilder.Create;
+  try
+    SB.Append('[');
+    for I := 0 to AStore.RecordCount - 1 do
+    begin
+      if I > 0 then
+        SB.Append(', ');
+      LRecordField := AStore.Records[I].FindField(ADataField);
+      if Assigned(LRecordField) and not LRecordField.IsNull then
+        SB.Append(FormatFloat('0.####', LRecordField.AsFloat, LFmt))
+      else
+        SB.Append('0');
+    end;
+    SB.Append(']');
+    Result := SB.ToString;
+  finally
+    SB.Free;
+  end;
+end;
+
+class function TKXChartPanelController.IsMultiSeries(const AChartNode: TEFNode): Boolean;
+begin
+  Result := Assigned(AChartNode)
+    and not SameText(AChartNode.GetString('Type', 'Cartesian'), 'Polar')
+    and (Length(SeriesNodes(AChartNode)) > 1);
+end;
 
 function TKXChartPanelController.GetDefaultIsModal: Boolean;
 begin
@@ -405,6 +499,46 @@ begin
     Result := LSeriesNode.GetString('AngleField', '');
 end;
 
+function TKXChartPanelController.BuildSeriesDatasets(AStore: TKViewTableStore): string;
+var
+  LSeries: TArray<TEFNode>;
+  I: Integer;
+  LTitle: string;
+  SB: TStringBuilder;
+begin
+  LSeries := SeriesNodes(Config.FindNode('Chart'));
+  SB := TStringBuilder.Create;
+  try
+    for I := 0 to Length(LSeries) - 1 do
+    begin
+      if I > 0 then
+        SB.Append(', ');
+      SB.Append('{"data": ').Append(DataArrayJSON(AStore, SeriesDataField(LSeries[I])));
+      LTitle := _(LSeries[I].GetString('Title', ''));
+      if LTitle = '' then
+        LTitle := _(LSeries[I].GetString('DisplayName', ''));
+      if LTitle = '' then
+        LTitle := SeriesDataField(LSeries[I]);
+      SB.Append(', "label": ').Append(JSONStr(LTitle));
+      if SameText(LSeries[I].GetString('Type', ''), 'Line') then
+        SB.Append(', "type": "line", "fill": false')
+          .Append(', "pointRadius": 4, "pointHoverRadius": 6, "pointHitRadius": 4')
+      else
+        SB.Append(', "type": "bar"');
+      SB.Append(', "backgroundColor": "').Append(CHART_COLORS[I mod Length(CHART_COLORS)]).Append('"');
+      SB.Append(', "borderColor": "').Append(CHART_BORDER_COLORS[I mod Length(CHART_BORDER_COLORS)]).Append('"');
+      // A line of 1px next to bars is hard to see.
+      if SameText(LSeries[I].GetString('Type', ''), 'Line') then
+        SB.Append(', "borderWidth": 2}')
+      else
+        SB.Append(', "borderWidth": 1}');
+    end;
+    Result := SB.ToString;
+  finally
+    SB.Free;
+  end;
+end;
+
 function TKXChartPanelController.BuildChartConfig(AStore: TKViewTableStore): string;
 var
   I: Integer;
@@ -415,7 +549,7 @@ var
   LFmt: TFormatSettings;
   LLegendNode, LSpritesNode, LAxesNode, LAxisNode, LSeriesNode: TEFNode;
   LLegendPos, LTitleText, LSeriesTitle, LYAxisTitle: string;
-  LIsPolar: Boolean;
+  LIsPolar, LIsMulti: Boolean;
   SB, SBLabels, SBData, SBColors, SBBorders: TStringBuilder;
 begin
   LLabelField := GetLabelFieldName;
@@ -477,18 +611,27 @@ begin
     // Build Chart.js config JSON
     SB.Append('{"type": ').Append(JSONStr(LChartJsType));
     SB.Append(', "data": {"labels": [').Append(SBLabels.ToString).Append('], ');
-    SB.Append('"datasets": [{"data": [').Append(SBData.ToString).Append(']');
+    LIsMulti := IsMultiSeries(Config.FindNode('Chart'));
+    if LIsMulti then
+      // One dataset per series, one colour per series (not per bar), the
+      // type of each series (Bar and Line can share the chart).
+      SB.Append('"datasets": [').Append(BuildSeriesDatasets(AStore)).Append(']}, ')
+    else
+    begin
+      // One series: exactly as before more series were supported.
+      SB.Append('"datasets": [{"data": [').Append(SBData.ToString).Append(']');
 
-    if LSeriesTitle <> '' then
-      SB.Append(', "label": ').Append(JSONStr(LSeriesTitle));
+      if LSeriesTitle <> '' then
+        SB.Append(', "label": ').Append(JSONStr(LSeriesTitle));
 
-    SB.Append(', "backgroundColor": [').Append(SBColors.ToString).Append(']');
-    SB.Append(', "borderColor": [').Append(SBBorders.ToString).Append(']');
-    SB.Append(', "borderWidth": 1');
-    // Allinea l'area di hit dei punti del line chart al loro raggio visibile (default Chart.js e' 1px)
-    if LChartJsType = 'line' then
-      SB.Append(', "pointRadius": 4, "pointHoverRadius": 6, "pointHitRadius": 4');
-    SB.Append('}]}, ');
+      SB.Append(', "backgroundColor": [').Append(SBColors.ToString).Append(']');
+      SB.Append(', "borderColor": [').Append(SBBorders.ToString).Append(']');
+      SB.Append(', "borderWidth": 1');
+      // Allinea l'area di hit dei punti del line chart al loro raggio visibile (default Chart.js e' 1px)
+      if LChartJsType = 'line' then
+        SB.Append(', "pointRadius": 4, "pointHoverRadius": 6, "pointHitRadius": 4');
+      SB.Append('}]}, ');
+    end;
 
     // Options
     SB.Append('"options": {"responsive": true, "maintainAspectRatio": false, ');
@@ -504,7 +647,9 @@ begin
       SB.Append('"legend": {"position": ').Append(JSONStr(LowerCase(LLegendPos)));
       SB.Append(', "labels": {"font": {"size": 14}}}');
     end
-    else if LIsPolar then
+    else if LIsPolar or LIsMulti then
+      // A pie names its slices, several series name themselves: without a
+      // legend the colours would mean nothing.
       SB.Append('"legend": {"position": "top", "labels": {"font": {"size": 14}}}')
     else
       SB.Append('"legend": {"display": false}');

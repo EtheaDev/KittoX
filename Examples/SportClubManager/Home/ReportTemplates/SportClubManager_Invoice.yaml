@@ -1,102 +1,125 @@
-﻿DefaultFont: TimesRoman
-  Color: Black
-  Size: 12
-
-Information:
-  Author: %Auth:UserName%
-  Title: Fattura
-  Subject: {Description}
-  Creator: KittoSCM
-  Keywords: KittoSCM, {Description}
-  CreationDate: %DATETIME%
-
+﻿# Customer invoice (PDFReportTool, see KittoX_PDFReport.md). The values of the
+# selected AccountingEntry record are in scope; the rows come from the DataSets.
+Page:
+  Size: A4
+  Margins: 15
+  BandGap: 6
+DefaultFont: Helvetica
+  Size: 10
+DataSets:
+  Lines:
+    SQL: |
+      select R.DX as Description, R.IMPORTO as Amount, R.COD_IVAID as VatCode
+      from RIGHE_CONTABILI R
+      where R.MOVIMENTOID = :Id and R.SEGNO = 'A'
+        and R.CONTOID not in (select ID from CONTICONTABILI where ERARIO_IVA = 1)
+      order by R.NR_RIGA
+  VatLines:
+    SQL: |
+      select C.DX as VatDescription, C.ALIQUOTA as RatePercent,
+        D.IMPONIBILE as TaxableAmount, D.IMPOSTA as Tax
+      from DETTAGLI_IVA D
+      left join CODICIIVA C on C.ID = D.CODICE_IVAID
+      where D.MOVIMENTOID = :Id
+      order by C.ALIQUOTA
+PageHeader:
+  Items:
+    Include: SportClubManager_Letterhead.yaml
+PageFooter:
+  Items:
+    Include: SportClubManager_Footer.yaml
 Items:
-  Image:
-    FileName: %Config:SportsClubLogo%.png
-    Left: 30
-    Top: 30
-    Width: 250
-    Height: 90
-  Text:
-    Expression: %Config:SportsClubName%
-    Left: 300
-    Top: 40
-    Font: TimesBold
-      Size: 12
-  Text:
-    Expression: Sede sociale - %Auth:COMPANY_ADDRESS% - %Auth:COMPANY_CITY% (%Auth:COMPANY_PROVINCE%)
-    Left: 300
-    Top: 55
-    Font: TimesRoman
-      Size: 11
-  Text:
-    Expression: P.IVA %Auth:COMPANY_VATNUM%
-    Left: 300
-    Top: 70
-    Font: TimesRoman
-      Size: 11
-  Text:
-    Expression: %Auth:COMPANY_CITY%, %DATE%
-    Left: 350
-    Top: 138
-  Text:
-    Expression: Spett.le
-    Left: 350
-    Top: 158
-  Text:
-    Expression: {Customer_Description}
-    Left: 350
-    Top: 172
-  Text:
-    Expression: {Customer_Address}
-    Left: 350
-    Top: 184
-  Text:
-    Expression: {Customer_PostalCode} {CustomerMunicipality} {Customer_ProvinceId}
-    Left: 350
-    Top: 198
-  Text:
-    Expression: Fattura nr. {DocumentNumber} del {DocumentDate}
-    Left: 50
-    Top: 250
-    Font: TimesBold
-      Size: 12
-  Text:
-    Expression: Imponibile
-    Left: 250
-    Top: 400
-    Font: TimesBold
-      Size: 12
-  Text:
-    Expression: {TotalTaxableAmount}
-    Left: 450
-    Top: 400
-    Align: Right
-    Font: TimesBold
-      Size: 12
-  Text:
-    Expression: IVA
-    Left: 250
-    Top: 420
-    Font: TimesBold
-      Size: 12
-  Text:
-    Expression: {TotalTax}
-    Left: 450
-    Top: 420
-    Align: Right
-    Font: TimesBold
-      Size: 12
-  Text:
-    Expression: Totale fattura
-    Left: 250
-    Top: 440
-    Font: TimesBold
-      Size: 12
-  Text:
-    Expression: {Amount}
-    Left: 450
-    Top: 440
-    Align: Right
-    Font: TimesBold
-      Size: 12
+  Text: %Auth:COMPANY_CITY%, %DATE%
+    Left: 55%
+    SpaceBefore: 6
+  Text: Spett.le
+    Left: 55%
+    SpaceBefore: 4
+  Text: {Customer_Description}
+    Left: 55%
+    Font: HelveticaBold
+  Text: {Customer_Address}
+    Left: 55%
+  Text: {Customer_PostalCode} {CustomerMunicipality}[[ ({Customer_ProvinceId})]]
+    Left: 55%
+  Text: [[P.IVA {Customer_VatNumber}]]
+    Left: 55%
+  Text: [[Codice fiscale {Customer_TaxCode}]]
+    Left: 55%
+  Text: Fattura nr. {DocumentNumber} del {DocumentDate}
+    SpaceBefore: 12
+    Font: HelveticaBold
+      Size: 13
+  Text: {Description}
+    SpaceBefore: 2
+  Table: Lines
+    SpaceBefore: 6
+    HeaderBackground: #EBEBEB
+    Borders: True
+    BorderColor: #999999
+    EmptyText: Nessuna riga.
+    Columns:
+      Column:
+        Header: Descrizione
+        Expression: {Description}
+      Column:
+        Header: IVA
+        Expression: {VatCode}
+        Width: 18
+      Column:
+        Header: Importo
+        Expression: {Amount}
+        Align: Right
+        Width: 30
+  Table: VatLines
+    SpaceBefore: 6
+    Width: 60%
+    Left: 40%
+    HeaderBackground: #EBEBEB
+    Borders: True
+    BorderColor: #999999
+    Columns:
+      Column:
+        Header: Aliquota
+        Expression: {VatDescription}
+      Column:
+        Header: Imponibile
+        Expression: {TaxableAmount}
+        Align: Right
+      Column:
+        Header: Imposta
+        Expression: {Tax}
+        Align: Right
+  Block:
+    SpaceBefore: 6
+    KeepTogether: True
+    Items:
+      Text: Imponibile
+        Left: 55%
+        Font: HelveticaBold
+      Text: [[€ {TotalTaxableAmount}]]
+        SameLine: True
+        Align: Right
+      Text: IVA
+        Left: 55%
+        Font: HelveticaBold
+      Text: [[€ {TotalTax}]]
+        SameLine: True
+        Align: Right
+      Line:
+        Left: 55%
+        SpaceBefore: 1
+      Text: Totale fattura
+        Left: 55%
+        SpaceBefore: 1
+        Font: HelveticaBold
+          Size: 11
+      Text: € {Amount}
+        SameLine: True
+        Align: Right
+        Font: HelveticaBold
+          Size: 11
+  Text: [[Pagamento: {PaymentMethod}]]
+    SpaceBefore: 8
+  Text: {Notes}
+    SpaceBefore: 4

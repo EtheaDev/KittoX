@@ -5050,3 +5050,69 @@ msgstr "Ninguna"
 #: Home/Metadata/Models/FinancialStatement.yaml:23 Home/Metadata/Models/LedgerAccount.yaml:36
 msgid "Costs"
 msgstr "Costes"
+
+#: Home/Metadata/Views/ADMIN_People.yaml
+msgid "Send SMS"
+msgstr "Enviar SMS"
+
+#: Home/Metadata/Views/ADMIN_People.yaml
+msgid "Send an SMS to the mobile number of the selected person"
+msgstr "Enviar un SMS al móvil de la persona seleccionada"
+
+#: Home/Metadata/Views/ADMIN_People.yaml
+msgid "Send an SMS to the selected person?"
+msgstr "¿Enviar un SMS a la persona seleccionada?"
+
+msgid "Received E-mail"
+msgstr "Correos recibidos"
+
+msgid "Received"
+msgstr "Recibido"
+
+msgid "Sender name"
+msgstr "Nombre del remitente"
+
+msgid "Handled"
+msgstr "Gestionado"
+
+msgid "Reply to"
+msgstr "Responder a"
+
+msgid "Mailbox"
+msgstr "Buzón"
+
+msgid "Folder"
+msgstr "Carpeta"
+
+msgid "IMAP UID"
+msgstr "UID IMAP"
+
+msgid "Message-ID"
+msgstr "Message-ID"
+
+msgid "In reply to"
+msgstr "En respuesta a"
+
+msgid "File name"
+msgstr "Nombre del archivo"
+
+msgid "Content-ID"
+msgstr "Content-ID"
+
+msgid "Size (bytes)"
+msgstr "Tamaño (bytes)"
+
+msgid "Search in Received E-mail"
+msgstr "Buscar en los correos recibidos"
+
+msgid "Handling"
+msgstr "Gestión"
+
+msgid "To handle"
+msgstr "Por gestionar"
+
+msgid "Receive e-mail"
+msgstr "Recibir correo"
+
+msgid "Read the new messages of the mailbox now"
+msgstr "Lee ahora los mensajes nuevos del buzón"

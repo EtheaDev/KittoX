@@ -45,6 +45,14 @@ MainTable:
           ClientFileName: People.xlsx
           TemplateFileName: %APP_PATH%ReportTemplates\PeopleList.xlsx
           RequireSelection: False
+      SendSMS:
+        DisplayLabel: _(Send SMS)
+        Hint: _(Send an SMS to the mobile number of the selected person)
+        Controller: SendSMS
+          Account: Default
+          To: {Mobile}
+          Message: Hello {FirstName}, a message from %Config:SportsClubName%.
+          ConfirmationMessage: _(Send an SMS to the selected person?)
   DetailTables:
     Controller:
     #Table:

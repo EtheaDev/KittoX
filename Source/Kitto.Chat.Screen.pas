@@ -134,6 +134,7 @@ implementation
 uses
   System.SysUtils,
   System.RegularExpressions,
+  System.Generics.Collections,
   System.JSON,
   EF.Tree,
   EF.Types,

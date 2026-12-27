@@ -94,6 +94,12 @@ type
     // background job): see SetThreadUserFormats. A managed type in a
     // threadvar is not finalized by the compiler: the setter clears it.
     class threadvar FThreadUserFormats: IKUserFormats;
+    // Auth data of a thread that runs without a session on behalf of one (a
+    // background job): see SetThreadAuthData. Not owned: the job owns the copy.
+    class threadvar FThreadAuthData: TEFNode;
+    // Database of a thread that runs without a session on behalf of one:
+    // see SetThreadDatabaseName. Cleared by its setter, like the formats.
+    class threadvar FThreadDatabaseName: string;
     function GetDisplayName: string;
     function GetUserFormats: IKUserFormats;
     procedure SetLanguage(const AValue: string);
@@ -168,6 +174,44 @@ type
     ///  finally block, a pooled thread outlives the job.
     /// </summary>
     class procedure SetThreadUserFormats(const AFormats: IKUserFormats); static;
+
+    /// <summary>
+    ///  Returns a copy of the auth data of the current session, taken under
+    ///  LockAuthData, or nil where there is no session. A background job takes
+    ///  it when it is submitted (on the request thread) and owns it.
+    /// </summary>
+    class function CopyCurrentAuthData: TEFNode; static;
+
+    /// <summary>
+    ///  Gives the current thread, which has no session, the auth data of the
+    ///  session it works for, so that %Auth:...% macros expand in what a
+    ///  background job produces. The caller keeps ownership of the node and
+    ///  must clear it with nil in a finally block, a pooled thread outlives
+    ///  the job.
+    /// </summary>
+    class procedure SetThreadAuthData(const AAuthData: TEFNode); static;
+
+    /// <summary>The auth data of the current session, or those set with
+    /// SetThreadAuthData where there is no session; nil if neither.</summary>
+    class function CurrentAuthData: TEFNode; static;
+
+    /// <summary>
+    ///  Gives the current thread, which has no session, the database of the
+    ///  session it works for: a background job takes TKConfig.DatabaseName
+    ///  when it is submitted (on the request thread) and sets it here while
+    ///  it runs, so that what it reads comes from the database of the user
+    ///  who asked for it, not from the one a session-less thread resolves to
+    ///  (the DatabaseRouter or DefaultDatabaseName). TKConfig.DatabaseName
+    ///  honours it only where there is no session database. An empty string
+    ///  clears it; the caller must clear it in a finally block, a pooled
+    ///  thread outlives the job, and must call TKConfig.ClearDatabase on both
+    ///  sides, because the thread caches its connections.
+    /// </summary>
+    class procedure SetThreadDatabaseName(const ADatabaseName: string); static;
+
+    /// <summary>The database set by SetThreadDatabaseName for the current
+    /// thread, empty if none.</summary>
+    class function ThreadDatabaseName: string; static;
 
     /// <summary>
     ///  Name of the database connection currently active for this session.
@@ -699,6 +743,48 @@ end;
 class procedure TKWebSession.SetThreadUserFormats(const AFormats: IKUserFormats);
 begin
   FThreadUserFormats := AFormats;
+end;
+
+class function TKWebSession.CopyCurrentAuthData: TEFNode;
+begin
+  Result := nil;
+  if not Assigned(FCurrent) or not Assigned(FCurrent.FAuthData) then
+    Exit;
+  Result := TEFNode.Create;
+  try
+    FCurrent.LockAuthData;
+    try
+      Result.Assign(FCurrent.FAuthData);
+    finally
+      FCurrent.UnlockAuthData;
+    end;
+  except
+    FreeAndNil(Result);
+    raise;
+  end;
+end;
+
+class procedure TKWebSession.SetThreadAuthData(const AAuthData: TEFNode);
+begin
+  FThreadAuthData := AAuthData;
+end;
+
+class function TKWebSession.CurrentAuthData: TEFNode;
+begin
+  if Assigned(FCurrent) then
+    Result := FCurrent.FAuthData
+  else
+    Result := FThreadAuthData;
+end;
+
+class procedure TKWebSession.SetThreadDatabaseName(const ADatabaseName: string);
+begin
+  FThreadDatabaseName := ADatabaseName;
+end;
+
+class function TKWebSession.ThreadDatabaseName: string;
+begin
+  Result := FThreadDatabaseName;
 end;
 
 class function TKWebSession.CurrentUserFormats: IKUserFormats;

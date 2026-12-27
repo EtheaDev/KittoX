@@ -547,13 +547,10 @@ begin
   LIsReadOnly := AViewField.IsReadOnly;
 
   // CharWidth calculation
-  LCharWidth := AViewField.DisplayWidth;
-  if Assigned(ALayoutNode) then
-    LCharWidth := ALayoutNode.GetInteger('CharWidth', LCharWidth);
-  if LCharWidth = 0 then
-    LCharWidth := Min(IfThen(AViewField.Size = 0, FMemoWidth, AViewField.Size),
-      FMaxFieldWidth);
-  LCharWidth := Max(LCharWidth, FMinFieldWidth);
+  // Layout CharWidth, field DisplayWidth or the default; a reference as wide
+  // as its caption field, allowed values as wide as their labels.
+  LCharWidth := EditorCharWidth(AViewField, ALayoutNode, FMemoWidth, FMinFieldWidth,
+    FMaxFieldWidth);
   LEffWidth := Round(LCharWidth * FCharWidthFactor);
 
   LWidthStyle := 'width:' + IntToStr(LEffWidth + INPUT_EXTRA_CHS) + 'ch';
@@ -567,9 +564,9 @@ begin
     LFieldCss := LFieldCss + ' kx-form-readonly';
 
   if SameText(FLabelAlign, 'left') then
-    LLabelStyle := 'min-width:' + IntToStr(FLabelWidth) + 'px'
+    LLabelStyle := 'width:' + IntToStr(FLabelWidth) + 'px'
   else if SameText(FLabelAlign, 'right') then
-    LLabelStyle := 'min-width:' + IntToStr(FLabelWidth) + 'px;text-align:right'
+    LLabelStyle := 'width:' + IntToStr(FLabelWidth) + 'px;text-align:right'
   else
     LLabelStyle := '';
 

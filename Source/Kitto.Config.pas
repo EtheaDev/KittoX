@@ -44,6 +44,7 @@ uses
   Kitto.Config.Server,
   Kitto.Config.Auth,
   Kitto.Config.Email,
+  Kitto.Config.SMS,
   Kitto.Config.Notifications,
   Kitto.Config.UserFormats,
   Kitto.Config.AccessControl,
@@ -113,6 +114,7 @@ type
     FServer: TKServerConfig;
     FAuth: TKAuthConfig;
     FEmail: TKEmailConfig;
+    FSMS: TKSMSConfig;
     FNotifications: TKNotificationsConfig;
     FUserFormats: TKUserFormatsConfig;
     FAccessControl: TKAccessControlConfig;
@@ -171,6 +173,7 @@ type
     function GetServer: TKServerConfig;
     function GetAuth: TKAuthConfig;
     function GetEmail: TKEmailConfig;
+    function GetSMS: TKSMSConfig;
     function GetAccessControl: TKAccessControlConfig;
     function GetUserFormats: TKUserFormatsConfig;
     function GetLog: TKLogConfig;
@@ -573,6 +576,9 @@ type
     [YamlSubNode('Email', TKEmailConfig, 'E-mail settings: the SMTP servers the application sends through')]
     property Email: TKEmailConfig read GetEmail;
 
+    [YamlSubNode('SMS', TKSMSConfig, 'SMS settings: the accounts the application sends text messages through')]
+    property SMS: TKSMSConfig read GetSMS;
+
     [YamlSubNode('AccessControl', TKAccessControlConfig, 'Access control settings (SQL commands)')]
     property AccessControl: TKAccessControlConfig read GetAccessControl;
 
@@ -650,6 +656,39 @@ uses
   Kitto.DatabaseRouter,
   Kitto.Metadata.Context;
 
+type
+  /// <summary>
+  ///  Expands %Auth:...% from TKWebSession.CurrentAuthData: the auth data of
+  ///  the session being served or, on the thread of a background job, the copy
+  ///  it took of the session that submitted it. It is in every config's engine,
+  ///  because a thread that serves no request uses the engine of the global
+  ///  config, not the application's (see TKWebApplication's class constructor).
+  /// </summary>
+  TKAuthMacroExpander = class(TEFTreeMacroExpander)
+  strict protected
+    procedure InternalExpand(var AString: string); override;
+  public
+    constructor Create;
+  end;
+
+{ TKAuthMacroExpander }
+
+constructor TKAuthMacroExpander.Create;
+begin
+  // No fixed tree: the auth data are looked up at every expansion.
+  inherited Create(nil, 'Auth');
+end;
+
+procedure TKAuthMacroExpander.InternalExpand(var AString: string);
+var
+  LAuthData: TEFNode;
+begin
+  inherited InternalExpand(AString);
+  LAuthData := TKWebSession.CurrentAuthData;
+  if Assigned(LAuthData) then
+    ExpandTreeMacros(AString, LAuthData);
+end;
+
 procedure TKConfig.AfterConstruction;
 begin
   inherited;
@@ -675,6 +714,7 @@ begin
   FreeAndNil(FServer);
   FreeAndNil(FAuth);
   FreeAndNil(FEmail);
+  FreeAndNil(FSMS);
   FreeAndNil(FNotifications);
   FreeAndNil(FUserFormats);
   FreeAndNil(FAccessControl);
@@ -698,6 +738,8 @@ begin
     FAuth.Refresh(Config.FindNode('Auth'));
   if FEmail <> nil then
     FEmail.Refresh(Config.FindNode('Email'));
+  if FSMS <> nil then
+    FSMS.Refresh(Config.FindNode('SMS'));
   if FNotifications <> nil then
     FNotifications.Refresh(Config.FindNode('Notifications'));
   if FUserFormats <> nil then
@@ -824,6 +866,11 @@ begin
   if (TKWebSession.Current <> nil) and (TKWebSession.Current.DatabaseName <> '') then
     Exit(TKWebSession.Current.DatabaseName);
 
+  // A thread without a session that works for one (a background job): the
+  // database that session had when it submitted the work.
+  if (TKWebSession.Current = nil) and (TKWebSession.ThreadDatabaseName <> '') then
+    Exit(TKWebSession.ThreadDatabaseName);
+
   LDatabaseRouterNode := Config.FindNode('DatabaseRouter');
   if Assigned(LDatabaseRouterNode) then
     Result := TKDatabaseRouterFactory.Instance.GetDatabaseName(
@@ -909,6 +956,7 @@ begin
         end;
       AddStandardMacroExpanders(FMacroExpansionEngine);
       FMacroExpansionEngine.AddExpander(TKConfigMacroExpander.Create(Self));
+      FMacroExpansionEngine.AddExpander(TKAuthMacroExpander.Create);
       FMacroExpansionEngineReady := True;
     end;
     Result := FMacroExpansionEngine;
@@ -1424,6 +1472,13 @@ begin
   if FEmail = nil then
     FEmail := TKEmailConfig.Create(Config.FindNode('Email'));
   Result := FEmail;
+end;
+
+function TKConfig.GetSMS: TKSMSConfig;
+begin
+  if FSMS = nil then
+    FSMS := TKSMSConfig.Create(Config.FindNode('SMS'));
+  Result := FSMS;
 end;
 
 function TKConfig.GetAccessControl: TKAccessControlConfig;

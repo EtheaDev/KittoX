@@ -34,8 +34,43 @@ Email:
       Password:
       Port: 587
       UseTLS: True
-      # Implicit, Require, Explicit
-      TLSMode: Require
+      # Explicit (STARTTLS, port 587) | Implicit (port 465) | Required
+      # (explicit, and refuse to send without TLS)
+      TLSMode: Required
+  # The mailbox whose incoming mail goes to the Received E-mail view (archive
+  # SCM: tables CODA_EMAIL_RICEVUTE and CODA_EMAIL_RICEVUTE_ALLEGATI). Set the
+  # host and the two environment variables to read a real mailbox; with the
+  # placeholder below the "Receive e-mail" button says it cannot connect.
+  # Gmail and Outlook.com want an app password, not the account password.
+  IMAP:
+    Default:
+      HostName: imap.example.com
+      UserName: %SCM_IMAP_USER%
+      Password: %SCM_IMAP_PASSWORD%
+      Archive: SCM
+      # MarkSeen (default) | Move (to MoveToFolder) | Delete | Leave
+      AfterRead: MarkSeen
+      # Minutes between two readings done by the server; 0 = only with the button
+      PollInterval: 0
+
+# SMS accounts, used by the SendSMS tool of the People view (and by
+# TKXSMS.Send in code). The demo uses the Log provider: nothing is sent, each
+# message is written to the log. For real messages:
+#   Provider: SMSAPI        Token: %SMSAPI_TOKEN%
+#   Provider: Twilio        UserName: <Account SID>  Password: %TWILIO_AUTH_TOKEN%
+#                           Sender: a Twilio number (+1...) or a Messaging Service SID
+#   Provider: Skebby        UserName: <account e-mail>  Password: %SKEBBY_PASSWORD%
+#   Provider: ArubaSMS      UserName: <account e-mail>  Password: %ARUBA_SMS_PASSWORD%
+# Credentials always from environment variables, never written here. Sender:
+# a name approved in the provider portal (up to 11 chars). DryRun: True for a
+# first run: SMSAPI processes the message without sending it, the others only
+# check the credentials.
+SMS:
+  Accounts:
+    Default:
+      Provider: Log
+      Sender: ETHEA
+      DefaultCountryCode: 39
 
 # Help chat assistant. The per-view "?" buttons open the chat, grounded (RAG)
 # on the SCM VitePress documentation index, built from the markdown corpus with

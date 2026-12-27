@@ -63,6 +63,19 @@ uses
   Kitto.Tool.SQL,
   Kitto.Tool.Standard,
   Kitto.Tool.Indy,
+  Kitto.Tool.SMS,
+  Kitto.Email.Receive,
+  Kitto.Tool.ReceiveEmail,
+  Kitto.SMS.SMSAPI,
+  Kitto.SMS.Twilio,
+  Kitto.SMS.Skebby,
+  Kitto.SMS.Aruba,
+  {$IFDEF MSWINDOWS}
+  // PDF with PDFium: MergePDFTool and PDFReportTool. pdfium.dll is loaded only
+  // when a PDF is made, so an application without it still starts.
+  Kitto.Tool.PDFium,
+  Kitto.Tool.PDFReport,
+  {$ENDIF}
   Kitto.Html.Controller,
   // Attribute-based routing infrastructure
   Kitto.Web.Routing.Providers;

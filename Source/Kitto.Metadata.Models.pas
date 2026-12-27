@@ -2523,6 +2523,10 @@ end;
 
 function TKModelField.GetDefaultDisplayWidth: Integer;
 begin
+  // The width of the data type, for a reference too: DisplayWidth is also the
+  // column width of the fixed-length export and a property of the templates,
+  // so it does not change with the referenced model. The editors of the form
+  // size a reference on its caption field (Kitto.Html.Editors.EditorCharWidth).
   Result := DataType.GetDefaultDisplayWidth(Size);
 end;
 

@@ -1582,3 +1582,220 @@ msgstr "La risposta del servizio è andata avanti troppo a lungo ed è stata fer
 msgid "The question could not be prepared. Please try again."
 msgstr "Non è stato possibile preparare la domanda. Riprova."
 
+# ===== Kitto.SMS.SMSAPI =====
+#: Kitto.SMS.SMSAPI.pas
+msgid "SMS account %s: the SMSAPI token is missing (Token)."
+msgstr "Account SMS %s: manca il token di SMSAPI (Token)."
+
+#: Kitto.SMS.SMSAPI.pas
+msgid "SMSAPI: %s"
+msgstr "SMSAPI: %s"
+
+#: Kitto.SMS.SMSAPI.pas
+msgid "SMSAPI: error %d on the message."
+msgstr "SMSAPI: errore %d sul messaggio."
+
+#: Kitto.SMS.SMSAPI.pas
+msgid "SMSAPI: error %d: %s"
+msgstr "SMSAPI: errore %d: %s"
+
+#: Kitto.SMS.SMSAPI.pas
+msgid "SMSAPI: the answer has no list of messages."
+msgstr "SMSAPI: la risposta non contiene l'elenco dei messaggi."
+
+#: Kitto.SMS.SMSAPI.pas
+msgid "SMSAPI: unexpected answer (HTTP %d)."
+msgstr "SMSAPI: risposta inattesa (HTTP %d)."
+
+# ===== Kitto.SMS =====
+#: Kitto.SMS.pas
+msgid "\"%s\" is not a valid phone number."
+msgstr "\"%s\" non è un numero di telefono valido."
+
+#: Kitto.SMS.pas
+msgid "SMS account %s is not declared in Config.yaml (SMS/Accounts/%s)."
+msgstr "L'account SMS %s non è dichiarato in Config.yaml (SMS/Accounts/%s)."
+
+#: Kitto.SMS.pas
+msgid "SMS account %s: unknown provider \"%s\"."
+msgstr "Account SMS %s: provider \"%s\" sconosciuto."
+
+#: Kitto.SMS.pas
+msgid "The text of the SMS is empty."
+msgstr "Il testo dell'SMS è vuoto."
+
+# ===== Kitto.Tool.SMS =====
+#: Kitto.Tool.SMS.pas
+msgid "SMS processed in test mode (DryRun): %d; without a number: %d. Nothing was sent."
+msgstr "SMS elaborati in modalità di prova (DryRun): %d; senza numero: %d. Non è stato inviato nulla."
+
+#: Kitto.Tool.SMS.pas
+msgid "SMS processed in test mode (DryRun): nothing was sent."
+msgstr "SMS elaborato in modalità di prova (DryRun): non è stato inviato nulla."
+
+#: Kitto.Tool.SMS.pas
+msgid "SMS sent successfully."
+msgstr "SMS inviato correttamente."
+
+#: Kitto.Tool.SMS.pas
+msgid "SMS sent: %d; without a number: %d."
+msgstr "SMS inviati: %d; senza numero: %d."
+
+#: Kitto.Tool.SMS.pas
+msgid "SMS sent: %d; without a number: %d; not sent: %d (%s)."
+msgstr "SMS inviati: %d; senza numero: %d; non inviati: %d (%s)."
+
+#: Kitto.Tool.SMS.pas
+msgid "SendSMS: the tool does not say where the number is (To)."
+msgstr "SendSMS: il tool non indica dove si trova il numero (To)."
+
+#: Kitto.Tool.SMS.pas
+msgid "The record has no phone number."
+msgstr "Il record non ha un numero di telefono."
+
+# ===== Kitto.SMS.Skebby =====
+#: Kitto.SMS.Skebby.pas
+msgid "%s: %s"
+msgstr "%s: %s"
+
+#: Kitto.SMS.Skebby.pas
+msgid "%s: login refused (HTTP %d): %s"
+msgstr "%s: accesso rifiutato (HTTP %d): %s"
+
+#: Kitto.SMS.Skebby.pas
+msgid "%s: the message was not accepted: %s"
+msgstr "%s: il messaggio non è stato accettato: %s"
+
+#: Kitto.SMS.Skebby.pas
+msgid "%s: the message was refused: %s"
+msgstr "%s: il messaggio è stato rifiutato: %s"
+
+#: Kitto.SMS.Skebby.pas
+msgid "%s: unexpected answer (HTTP %d)."
+msgstr "%s: risposta inattesa (HTTP %d)."
+
+#: Kitto.SMS.Skebby.pas
+msgid "%s: unexpected answer to the login."
+msgstr "%s: risposta inattesa all'accesso."
+
+#: Kitto.SMS.Skebby.pas
+msgid "%s: unknown user (UserName)."
+msgstr "%s: utente sconosciuto (UserName)."
+
+#: Kitto.SMS.Skebby.pas
+msgid "%s: wrong credentials (UserName, Password)."
+msgstr "%s: credenziali errate (UserName, Password)."
+
+#: Kitto.SMS.Skebby.pas
+msgid "SMS account %s: %s needs the e-mail and the API password of the account (UserName, Password)."
+msgstr "Account SMS %s: %s richiede l'e-mail e la password API dell'account (UserName, Password)."
+
+# ===== Kitto.SMS.Twilio =====
+#: Kitto.SMS.Twilio.pas
+msgid "SMS account %s: Twilio needs a sender, a number of the account or a Messaging Service SID (Sender)."
+msgstr "Account SMS %s: Twilio richiede un mittente, un numero dell'account o un Messaging Service SID (Sender)."
+
+#: Kitto.SMS.Twilio.pas
+msgid "SMS account %s: Twilio needs the Account SID and the Auth Token (UserName, Password)."
+msgstr "Account SMS %s: Twilio richiede l'Account SID e l'Auth Token (UserName, Password)."
+
+#: Kitto.SMS.Twilio.pas
+msgid "Twilio: %s"
+msgstr "Twilio: %s"
+
+#: Kitto.SMS.Twilio.pas
+msgid "Twilio: error %d: %s"
+msgstr "Twilio: errore %d: %s"
+
+#: Kitto.SMS.Twilio.pas
+msgid "Twilio: the answer has no message id."
+msgstr "Twilio: la risposta non contiene l'id del messaggio."
+
+#: Kitto.SMS.Twilio.pas
+msgid "Twilio: unexpected answer (HTTP %d)."
+msgstr "Twilio: risposta inattesa (HTTP %d)."
+
+# ===== Kitto.Email.Receive =====
+#: Kitto.Email.Receive.pas
+msgid "Mailbox %s is being read already. Try again in a moment."
+msgstr "La casella %s è già in lettura. Riprova tra un momento."
+
+#: Kitto.Email.Receive.pas
+msgid "Mailbox %s is not declared in Config.yaml (Email/IMAP/%s)."
+msgstr "La casella %s non è dichiarata in Config.yaml (Email/IMAP/%s)."
+
+#: Kitto.Email.Receive.pas
+msgid "Mailbox %s: %s"
+msgstr "Casella %s: %s"
+
+#: Kitto.Email.Receive.pas
+msgid "Mailbox %s: AfterRead is Move but MoveToFolder is missing."
+msgstr "Casella %s: AfterRead è Move ma manca MoveToFolder."
+
+#: Kitto.Email.Receive.pas
+msgid "Mailbox %s: HostName is missing."
+msgstr "Casella %s: manca HostName."
+
+#: Kitto.Email.Receive.pas
+msgid "Mailbox %s: UserName is missing."
+msgstr "Casella %s: manca UserName."
+
+#: Kitto.Email.Receive.pas
+msgid "Mailbox %s: cannot connect to %s: %s"
+msgstr "Casella %s: impossibile collegarsi a %s: %s"
+
+#: Kitto.Email.Receive.pas
+msgid "Mailbox %s: cannot open the folder \"%s\"."
+msgstr "Casella %s: impossibile aprire la cartella \"%s\"."
+
+#: Kitto.Email.Receive.pas
+msgid "Mailbox %s: the server refused to list the unread messages."
+msgstr "Casella %s: il server ha rifiutato di elencare i messaggi non letti."
+
+#: Kitto.Email.Receive.pas
+msgid "Mailbox %s: unknown AfterRead \"%s\"."
+msgstr "Casella %s: AfterRead \"%s\" sconosciuto."
+
+#: Kitto.Email.Receive.pas
+msgid "Mailbox %s: unknown archive \"%s\"."
+msgstr "Casella %s: archivio \"%s\" sconosciuto."
+
+#: Kitto.Email.Receive.pas
+msgid "cannot move the message to the folder \"%s\": %s"
+msgstr "impossibile spostare il messaggio nella cartella \"%s\": %s"
+
+#: Kitto.Email.Receive.pas
+msgid "the server did not return the message"
+msgstr "il server non ha restituito il messaggio"
+
+# ===== Kitto.Tool.ReceiveEmail =====
+#: Kitto.Tool.ReceiveEmail.pas
+msgid "Already archived: %d."
+msgstr "Già archiviate: %d."
+
+#: Kitto.Tool.ReceiveEmail.pas
+msgid "E-mail received: %d."
+msgstr "E-mail ricevute: %d."
+
+#: Kitto.Tool.ReceiveEmail.pas
+msgid "Left for the next time: %d."
+msgstr "Rimandate alla prossima lettura: %d."
+
+#: Kitto.Tool.ReceiveEmail.pas
+msgid "No new e-mail."
+msgstr "Nessuna nuova e-mail."
+
+#: Kitto.Tool.ReceiveEmail.pas
+msgid "Not archived: %d (%s)."
+msgstr "Non archiviate: %d (%s)."
+
+# ===== Kitto.Email.Receive =====
+#: Kitto.Email.Receive.pas
+msgid "Mailbox %s: unknown TLSMode \"%s\" (Implicit, Explicit or Required)."
+msgstr "Casella %s: TLSMode \"%s\" sconosciuto (Implicit, Explicit o Required)."
+
+# ===== Kitto.Tool.Indy =====
+#: Kitto.Tool.Indy.pas
+msgid "SMTP server %s: unknown TLSMode \"%s\" (Explicit, Implicit or Required)."
+msgstr "Server SMTP %s: TLSMode \"%s\" sconosciuto (Explicit, Implicit o Required)."
+

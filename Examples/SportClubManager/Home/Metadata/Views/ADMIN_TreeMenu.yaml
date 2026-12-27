@@ -48,8 +48,9 @@ Folder: _(Accounting Reports)
   View: ADMIN_DetailedFinancialStatement
   View: ADMIN_VatRegisters
 Folder: _(E-mail Management)
-  View: EmailTemplates
-  View: EmailQueue
+  View: ADMIN_EmailTemplates
+  View: ADMIN_EmailQueue
+  View: ADMIN_ReceivedEmails
 Folder: _(Parameters)
   Folder: _(Geographic parameters)
     ImageName: settings
@@ -58,9 +59,9 @@ Folder: _(Parameters)
       AddBreak: False
     View: Build AutoList
       Model: Country
-    View: Region
-    View: Provinces
-    View: Municipality
+    View: ADMIN_Region
+    View: ADMIN_Provinces
+    View: ADMIN_Municipality
     IsInitiallyCollapsed: True
   Folder: _(Operational parameters)
     ImageName: settings

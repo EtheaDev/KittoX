@@ -102,6 +102,10 @@ type
       AWidthStyle: string): string;
     function RenderLayoutNode(ANode: TEFNode;
       AViewTable: TKViewTable): string;
+    // Editors for every visible field of a form without a layout file,
+    // in field order. A FileNameField companion is left out: the file
+    // editor of its blob shows it.
+    function RenderAutoFields(AViewTable: TKViewTable): string;
     function RenderTabbedLayout(ALayout: TKLayout;
       AViewTable: TKViewTable; AIncludeDetails: Boolean): string;
     function RenderBottomDetails(AViewTable: TKViewTable;
@@ -1337,13 +1341,10 @@ begin
   LIsReadOnly := FIsViewMode or LIsLocked;
 
   // CharWidth calculation (aligned with ExtJS TKExtLayoutProcessor logic)
-  LCharWidth := AViewField.DisplayWidth;
-  if Assigned(ALayoutNode) then
-    LCharWidth := ALayoutNode.GetInteger('CharWidth', LCharWidth);
-  if LCharWidth = 0 then
-    LCharWidth := Min(IfThen(AViewField.Size = 0, FMemoWidth, AViewField.Size),
-      FMaxFieldWidth);
-  LCharWidth := Max(LCharWidth, FMinFieldWidth);
+  // Layout CharWidth, field DisplayWidth or the default; a reference as wide
+  // as its caption field, allowed values as wide as their labels.
+  LCharWidth := EditorCharWidth(AViewField, ALayoutNode, FMemoWidth, FMinFieldWidth,
+    FMaxFieldWidth);
   // Scale width by configurable factor (Defaults/Layout/Char_Width_Factor, default 1.0)
   LEffWidth := Round(LCharWidth * FCharWidthFactor);
 
@@ -1362,11 +1363,13 @@ begin
   if LIsLocked then
     LFieldCss := LFieldCss + ' kx-form-locked';
 
-  // Build label style for side-aligned labels (left or right)
+  // Build label style for side-aligned labels (left or right): a fixed width,
+  // not a minimum, and kittox.css lets the text wrap, so a long label goes to
+  // a second line instead of pushing its editor out of the column.
   if SameText(FLabelAlign, 'left') then
-    LLabelStyle := 'min-width:' + IntToStr(FLabelWidth) + 'px'
+    LLabelStyle := 'width:' + IntToStr(FLabelWidth) + 'px'
   else if SameText(FLabelAlign, 'right') then
-    LLabelStyle := 'min-width:' + IntToStr(FLabelWidth) + 'px;text-align:right'
+    LLabelStyle := 'width:' + IntToStr(FLabelWidth) + 'px;text-align:right'
   else
     LLabelStyle := '';
 
@@ -1600,6 +1603,50 @@ begin
   end;
 end;
 
+function TKXFormPanelController.RenderAutoFields(AViewTable: TKViewTable): string;
+var
+  I: Integer;
+  LField: TKViewField;
+  LCompanions: TStringList;
+  SB: TStringBuilder;
+begin
+  // Collect FileNameField companion names used by file editor widgets:
+  // companions are embedded inside the file editor and must not appear standalone.
+  LCompanions := TStringList.Create;
+  SB := TStringBuilder.Create;
+  try
+    LCompanions.CaseSensitive := False;
+    for I := 0 to AViewTable.FieldCount - 1 do
+    begin
+      LField := AViewTable.Fields[I];
+      if (LField.DataType is TKFileReferenceDataType) or
+         (LField.IsBlob and not LField.IsPicture and
+          not (LField.DataType is TEFMemoDataType) and
+          not (LField.DataType is TKHTMLMemoDataType)) then
+      begin
+        if LField.FileNameField <> '' then
+          LCompanions.Add(LField.FileNameField);
+      end;
+    end;
+    // Every visible field goes to RenderEditor, blobs included: it picks the
+    // picture, file or memo editor. Skipping blobs here used to hide Memo and
+    // HTMLMemo fields, whose IsBlob is True.
+    for I := 0 to AViewTable.FieldCount - 1 do
+    begin
+      LField := AViewTable.Fields[I];
+      if not LField.IsVisible then
+        Continue;
+      if LCompanions.IndexOf(LField.AliasedName) >= 0 then
+        Continue;
+      SB.Append(RenderEditor(LField, nil));
+    end;
+    Result := SB.ToString;
+  finally
+    SB.Free;
+    LCompanions.Free;
+  end;
+end;
+
 function TKXFormPanelController.RenderTabbedLayout(ALayout: TKLayout;
   AViewTable: TKViewTable; AIncludeDetails: Boolean): string;
 var
@@ -1644,35 +1691,7 @@ begin
     else
     begin
       // No layout file: render all visible fields as page 0.
-      // Collect FileNameField companion names used by file editor widgets —
-      // companions are embedded inside the file editor and must not appear standalone.
-      var LCompanions := TStringList.Create;
-      try
-        LCompanions.CaseSensitive := False;
-        for I := 0 to AViewTable.FieldCount - 1 do
-        begin
-          var LF := AViewTable.Fields[I];
-          if (LF.DataType is TKFileReferenceDataType) or
-             (LF.IsBlob and not LF.IsPicture and
-              not (LF.DataType is TEFMemoDataType) and
-              not (LF.DataType is TKHTMLMemoDataType)) then
-          begin
-            var LFNF := LF.FileNameField;
-            if LFNF <> '' then
-              LCompanions.Add(LFNF);
-          end;
-        end;
-        for I := 0 to AViewTable.FieldCount - 1 do
-        begin
-          var LAutoField := AViewTable.Fields[I];
-          if not LAutoField.IsVisible then Continue;
-          // Skip companion fields — displayed inside the file editor widget
-          if LCompanions.IndexOf(LAutoField.AliasedName) >= 0 then Continue;
-          SBPage.Append(RenderEditor(LAutoField, nil));
-        end;
-      finally
-        LCompanions.Free;
-      end;
+      SBPage.Append(RenderAutoFields(AViewTable));
     end;
     // Add the last form page
     LPageContents.Add(SBPage.ToString);
@@ -2263,19 +2282,9 @@ begin
   end
   else
   begin
-    // No layout, no tabs: render all visible fields sequentially
-    SBBody := TStringBuilder.Create;
-    try
-      for I := 0 to LViewTable.FieldCount - 1 do
-      begin
-        LField := LViewTable.Fields[I];
-        if LField.IsVisible and (not LField.IsBlob or LField.IsPicture) then
-          SBBody.Append(RenderEditor(LField, nil));
-      end;
-      LFormBodyHtml := SBBody.ToString;
-    finally
-      SBBody.Free;
-    end;
+    // No layout, no tabs: render all visible fields sequentially, as the
+    // tabbed branch does
+    LFormBodyHtml := RenderAutoFields(LViewTable);
   end;
 
   // Build key string for hidden field
