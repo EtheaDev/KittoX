@@ -37,6 +37,8 @@ Email:
       # Explicit (STARTTLS, port 587) | Implicit (port 465) | Required
       # (explicit, and refuse to send without TLS)
       TLSMode: Required
+      # Sender of the messages of the outbound queue
+      From: %Config:SportsClubName% <%Config:SportsClubEmail%>
   # The mailbox whose incoming mail goes to the Received E-mail view (archive
   # SCM: tables CODA_EMAIL_RICEVUTE and CODA_EMAIL_RICEVUTE_ALLEGATI). Set the
   # host and the two environment variables to read a real mailbox; with the
@@ -52,6 +54,15 @@ Email:
       AfterRead: MarkSeen
       # Minutes between two readings done by the server; 0 = only with the button
       PollInterval: 0
+
+# Queue of the outbound messages (table KITTO_OUTBOUND_MESSAGES): the e-mail
+# made from the templates (SCM.Mail) are queued and sent in the background.
+# The demo writes each one to Home\Outbox as an .eml file; set Send, with a
+# real SMTP server above, to send them.
+OutboundMessages:
+  # Send | Folder | None
+  DeliveryMode: Folder
+  PollInterval: 30
 
 # SMS accounts, used by the SendSMS tool of the People view (and by
 # TKXSMS.Send in code). The demo uses the Log provider: nothing is sent, each

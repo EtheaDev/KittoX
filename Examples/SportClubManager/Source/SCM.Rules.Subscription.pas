@@ -181,7 +181,7 @@ end;
 
 procedure SendSubscriptionRequestMail(const ASubscriptionRecord: TKRecord);
 var
-  LFrom, LSubject, LHTMLBody, LCc: string;
+  LSubject, LHTMLBody: string;
   LUserName, LEmailAddress, LMailMessageId: string;
   LSubscriptionInstructions, LSQLStatement: string;
 begin
@@ -196,7 +196,7 @@ begin
   LMailMessageId := 'RichiestaIscrizioneMailMessage';
 
   //Read the message from the yaml file
-  GetEmailMsg(LMailMessageId, LFrom, LSubject, LHTMLBody, LCc);
+  GetEmailMsg(LMailMessageId, LSubject, LHTMLBody);
   //Expand the {fieldname} placeholders against the current record
   ASubscriptionRecord.ExpandExpression(LHTMLBody);
   //Read the additional information, here the subscription notes
@@ -206,7 +206,7 @@ begin
   //Replace the #placeholder# in the message with the instructions
   LHTMLBody := StringReplace(LHTMLBody, '#IstruzioniIscrizione#', LSubscriptionInstructions, [rfIgnoreCase]);
   //Send the mail with the complete message
-  InsertMailQueue(LMailMessageId, LEmailAddress, LFrom, LSubject, LHTMLBody, LCc);
+  InsertMailQueue(LMailMessageId, LEmailAddress, LSubject, LHTMLBody);
 end;
 
 { TSubscriptionSetParent }

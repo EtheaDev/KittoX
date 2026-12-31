@@ -177,6 +177,11 @@ type
   [YamlChildType('Template', '', 'Regex or template validation')]
   [YamlChildType('CharFilter', '', 'Allowed characters filter')]
   [YamlChildType('ForceCase', '', 'Force value to specified case')]
+  [YamlChildType('ItalianTaxCode', '', 'Italian tax code (codice fiscale): 16 characters or 11 digits, with check character')]
+  [YamlChildType('ItalianVATNumber', '', 'Italian VAT number (partita IVA): 11 digits with check digit')]
+  [YamlChildType('IBAN', '', 'IBAN with modulo 97 check')]
+  [YamlChildType('SdICode', '', 'Recipient code of the Italian e-invoicing system (SdI): 7 letters or digits')]
+  [YamlChildType('SEPACreditorId', '', 'SEPA Creditor ID with modulo 97 check')]
   TKRules = class(TKMetadataItem)
   private
     function GetRule(const AIndex: Integer): TKRule;
@@ -274,6 +279,8 @@ type
     function GetPhysicalName: string;
     function GetAliasedDBColumnName: string;
     function GetFileNameField: string;
+    function GetHelpChatExclude: Boolean;
+    function GetHelpChatInclude: Boolean;
     function GetDefaultFilter: string;
     function GetDefaultFilterConnector: string;
     function GetDBColumnNameOrExpression: string;
@@ -681,6 +688,12 @@ type
     /// original file name upon upload.</summary>
     [YamlNode('FileNameField', 'Name of companion field storing the uploaded file name')]
     property FileNameField: string read GetFileNameField;
+
+    [YamlNode('HelpChatExclude', 'False', 'Keep the field out of everything the Help Chat assistant reads (screen, read_data, error texts)')]
+    property HelpChatExclude: Boolean read GetHelpChatExclude;
+
+    [YamlNode('HelpChatInclude', 'False', 'Let the Help Chat assistant read a memo field, or the field when ReadDataFields is Marked')]
+    property HelpChatInclude: Boolean read GetHelpChatInclude;
 
     [YamlSubNode('HTMLEditor', TKHTMLEditorConfig, 'Rich-text editor toolbar options')]
     property HTMLEditor: TKHTMLEditorConfig read GetHTMLEditor;
@@ -2017,6 +2030,16 @@ end;
 function TKModelField.GetFileNameField: string;
 begin
   Result := GetString('FileNameField');
+end;
+
+function TKModelField.GetHelpChatExclude: Boolean;
+begin
+  Result := GetBoolean('HelpChatExclude');
+end;
+
+function TKModelField.GetHelpChatInclude: Boolean;
+begin
+  Result := GetBoolean('HelpChatInclude');
 end;
 
 function TKModelField.GetHTMLEditor: TKHTMLEditorConfig;

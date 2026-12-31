@@ -1,0 +1,39 @@
+﻿Type: Data
+DisplayLabel: _(Outbound Messages)
+ImageName: outbox
+
+Controller: List
+  Filters:
+    DisplayLabel: _(Search)
+    Items:
+      FreeSearch: _(Free search)
+        ExpressionTemplate: (KITTO_OUTBOUND_MESSAGES.RECIPIENT like '%{value}%') or (KITTO_OUTBOUND_MESSAGES.SUBJECT like '%{value}%')
+      ButtonList: _(Status)
+        Items:
+          Queued: _(Queued)
+            Expression: {Q}STATUS in ('Queued', 'Sending')
+          Sent: _(Sent)
+            Expression: {Q}STATUS = 'Sent'
+          Failed: _(Failed)
+            Expression: {Q}STATUS = 'Failed'
+          Cancelled: _(Cancelled)
+            Expression: {Q}STATUS = 'Cancelled'
+
+MainTable:
+  Model: OutboundMessage
+  Controller:
+    AllowViewing: True
+    PreventAdding: True
+    PreventDeleting: True
+    ToolViews:
+      Retry:
+        DisplayLabel: _(Retry)
+        Controller: RetryOutboundMessage
+          RequireSelection: True
+          AutoRefresh: Current
+      Cancel:
+        DisplayLabel: _(Cancel)
+        Controller: CancelOutboundMessage
+          RequireSelection: True
+          ConfirmationMessage: _(Cancel the message?)
+          AutoRefresh: Current

@@ -104,14 +104,22 @@ type
   TKDateTimeSearchFilter = class
   end;
 
+  /// <summary>Date range filter: two dates, from and to.</summary>
+  TKDateRangeSearchFilter = class
+  end;
+
 /// <summary>
 ///  Builds a SQL WHERE clause from all active filter values.
 ///  AItemsNode: the Filters/Items node from the view config.
 ///  AConnector: 'and' or 'or'.
 ///  AGetValue: callback to retrieve the current value for each filter index.
+///  AViewTable: the TKViewTable the filters are on, for the filters that
+///  name a field; nil: the view AItemsNode belongs to (none for a copy of
+///  the node).
 /// </summary>
 function BuildFilterExpression(AItemsNode: TEFNode;
-  const AConnector: string; AGetValue: TKXFilterValueGetter): string;
+  const AConnector: string; AGetValue: TKXFilterValueGetter;
+  const AViewTable: TObject = nil): string;
 
 /// <summary>
 ///  The value of the filter at AIndex as posted by the filter panel: field
@@ -122,11 +130,228 @@ function BuildFilterExpression(AItemsNode: TEFNode;
 function GetPostedFilterValue(const AIndex: Integer;
   const AGetField: TFunc<string, string>): string;
 
+/// <summary>
+///  The options of a List or ButtonList filter: with a FieldName, the
+///  AllowedValues of that field of the view (or of its model), labels
+///  translated; then the filter's own Items, if any. Key and label.
+///  AViewTable as in BuildFilterExpression.
+/// </summary>
+function KXFilterListOptions(const ANode: TEFNode; const AViewTable: TObject = nil): TEFPairs;
+
+const
+  /// <summary>Joins the two dates of a DateRangeSearch in its value.</summary>
+  KX_FILTER_RANGE_SEPARATOR = '..';
+
 implementation
 
 uses
   System.StrUtils,
-  EF.SQL;
+  System.DateUtils,
+  EF.SQL,
+  EF.DB,
+  EF.Localization,
+  Kitto.Config,
+  Kitto.Metadata.Models,
+  Kitto.Metadata.DataView;
+
+// The table of the view whose filter ANode belongs to: up the tree to the
+// view. Nil for a node outside a view (a filter built in code).
+function FilterViewTable(const ANode: TEFTree): TKViewTable;
+var
+  LTree: TEFTree;
+begin
+  Result := nil;
+  LTree := ANode;
+  while Assigned(LTree) do
+  begin
+    if LTree is TKViewTable then
+      Exit(TKViewTable(LTree));
+    if LTree is TKDataView then
+      Exit(TKDataView(LTree).MainTable);
+    if not (LTree is TEFNode) then
+      Break;
+    LTree := TEFNode(LTree).Parent;
+  end;
+end;
+
+function FilterModelField(const AViewTable: TKViewTable; const AFieldName: string): TKModelField;
+var
+  LViewTable: TKViewTable;
+  LViewField: TKViewField;
+begin
+  Result := nil;
+  LViewTable := AViewTable;
+  if not Assigned(LViewTable) or (AFieldName = '') then
+    Exit;
+  LViewField := LViewTable.FindField(AFieldName);
+  if Assigned(LViewField) then
+    Result := LViewField.ModelField
+  else if Assigned(LViewTable.Model) then
+    Result := LViewTable.Model.FindField(AFieldName);
+end;
+
+// The SQL of AFieldName: the column of the field of the view, qualified as in
+// the query; of the model, by its name; otherwise as written (an expression).
+function FilterColumn(const AViewTable: TKViewTable; const AFieldName: string): string;
+var
+  LViewField: TKViewField;
+  LModelField: TKModelField;
+begin
+  Result := Trim(AFieldName);
+  if not Assigned(AViewTable) or (Result = '') then
+    Exit;
+  LViewField := AViewTable.FindField(Result);
+  if Assigned(LViewField) and not LViewField.IsReference then
+    Exit(LViewField.QualifiedDBNameOrExpression);
+  LModelField := FilterModelField(AViewTable, Result);
+  if Assigned(LModelField) then
+    Result := LModelField.DBColumnNameOrExpression;
+end;
+
+function FilterAllowedValues(const ANode: TEFNode; const AViewTable: TKViewTable): TEFPairs;
+var
+  LModelField: TKModelField;
+  I: Integer;
+begin
+  Result := nil;
+  LModelField := FilterModelField(AViewTable, ANode.GetString('FieldName'));
+  if not Assigned(LModelField) then
+    Exit;
+  Result := Copy(LModelField.AllowedValues);
+  for I := 0 to High(Result) do
+    Result[I].Value := _(Result[I].Value);
+end;
+
+// The view table given, or the one ANode belongs to.
+function ResolveViewTable(const ANode: TEFNode; const AViewTable: TObject): TKViewTable;
+begin
+  if AViewTable is TKViewTable then
+    Result := TKViewTable(AViewTable)
+  else
+    Result := FilterViewTable(ANode);
+end;
+
+function KXFilterListOptions(const ANode: TEFNode; const AViewTable: TObject): TEFPairs;
+var
+  LItems: TEFNode;
+  I: Integer;
+begin
+  Result := FilterAllowedValues(ANode, ResolveViewTable(ANode, AViewTable));
+  LItems := ANode.FindNode('Items');
+  if Assigned(LItems) then
+    for I := 0 to LItems.ChildCount - 1 do
+      Result := Result + [TEFPair.Create(LItems.Children[I].Name, _(LItems.Children[I].AsExpandedString))];
+end;
+
+// The expression of the option AKey of a List or ButtonList: an item of its
+// own, else an allowed value of its FieldName; '' if it is neither.
+function FilterListExpression(const ANode: TEFNode; const AViewTable: TKViewTable; const AKey: string): string;
+var
+  LItems, LItem: TEFNode;
+  LPair: TEFPair;
+begin
+  Result := '';
+  LItems := ANode.FindNode('Items');
+  if Assigned(LItems) then
+  begin
+    LItem := LItems.FindNode(AKey);
+    if Assigned(LItem) then
+      Exit(LItem.GetExpandedString('Expression'));
+  end;
+  for LPair in FilterAllowedValues(ANode, AViewTable) do
+    if LPair.Key = AKey then
+    begin
+      Result := ANode.GetExpandedString('ExpressionTemplate');
+      if Result = '' then
+        Result := FilterColumn(AViewTable, ANode.GetString('FieldName')) + ' = ''{value}''';
+      SQLReplaceUserValue(Result, '{value}', AKey);
+      Exit;
+    end;
+end;
+
+// A date for the database of the view: the form that every engine reads the
+// same way whatever the language of the session.
+function FilterDateLiteral(const AViewTable: TKViewTable; const ADate: TDateTime): string;
+var
+  LIsSQLServer: Boolean;
+begin
+  LIsSQLServer := False;
+  if Assigned(AViewTable) then
+    LIsSQLServer := TKConfig.DatabaseFor(AViewTable.DatabaseName).DBEngineType is TEFSQLServerDBEngineType;
+  if LIsSQLServer then
+    Result := '''' + FormatDateTime('yyyymmdd', ADate) + ''''
+  else
+    Result := 'DATE ''' + FormatDateTime('yyyy-mm-dd', ADate) + '''';
+end;
+
+function TryISODate(const AText: string; out ADate: TDateTime): Boolean;
+var
+  LYear, LMonth, LDay: Integer;
+begin
+  Result := (Length(AText) = 10) and (AText[5] = '-') and (AText[8] = '-')
+    and TryStrToInt(Copy(AText, 1, 4), LYear) and TryStrToInt(Copy(AText, 6, 2), LMonth)
+    and TryStrToInt(Copy(AText, 9, 2), LDay) and (LYear >= 1000)
+    and TryEncodeDate(LYear, LMonth, LDay, ADate);
+end;
+
+// From and to of a DateRangeSearch: the upper bound is the day after, so that
+// the last day is whole on a column with the time too.
+function FilterDateRangeExpression(const ANode: TEFNode; const AViewTable: TKViewTable; const AValue: string): string;
+var
+  LColumn, LFrom, LTo: string;
+  LDate: TDateTime;
+  LPos: Integer;
+begin
+  Result := '';
+  LColumn := FilterColumn(AViewTable, ANode.GetString('FieldName'));
+  if LColumn = '' then
+    Exit;
+  LPos := Pos(KX_FILTER_RANGE_SEPARATOR, AValue);
+  if LPos = 0 then
+    Exit;
+  LFrom := Trim(Copy(AValue, 1, LPos - 1));
+  LTo := Trim(Copy(AValue, LPos + Length(KX_FILTER_RANGE_SEPARATOR), MaxInt));
+  if TryISODate(LFrom, LDate) then
+    Result := LColumn + ' >= ' + FilterDateLiteral(AViewTable, LDate);
+  if TryISODate(LTo, LDate) then
+  begin
+    if Result <> '' then
+      Result := Result + ' and ';
+    Result := Result + LColumn + ' < ' + FilterDateLiteral(AViewTable, IncDay(LDate));
+  end;
+end;
+
+// A NumericSearch on the columns of Fields: equal to any of them; with
+// AbsoluteValue, compared without the sign. A value that is not a number
+// matches nothing.
+function FilterNumericFieldsExpression(const ANode: TEFNode; const AViewTable: TKViewTable; const AValue: string): string;
+var
+  LNumber: Double;
+  LText, LColumn: string;
+  LAbsolute: Boolean;
+  LFields: TArray<string>;
+  LField: string;
+begin
+  if not TryStrToFloat(StringReplace(Trim(AValue), ',', '.', []), LNumber, TFormatSettings.Invariant) then
+    Exit('1 = 0');
+  LAbsolute := ANode.GetBoolean('AbsoluteValue');
+  if LAbsolute then
+    LNumber := Abs(LNumber);
+  LText := FloatToStr(LNumber, TFormatSettings.Invariant);
+  Result := '';
+  LFields := ANode.GetString('Fields').Split([',']);
+  for LField in LFields do
+  begin
+    LColumn := FilterColumn(AViewTable, LField);
+    if LColumn = '' then
+      Continue;
+    if LAbsolute then
+      LColumn := 'abs(' + LColumn + ')';
+    if Result <> '' then
+      Result := Result + ' or ';
+    Result := Result + LColumn + ' = ' + LText;
+  end;
+end;
 
 function GetPostedFilterValue(const AIndex: Integer;
   const AGetField: TFunc<string, string>): string;
@@ -137,6 +362,11 @@ begin
   Result := AGetField(LName);
   if Result <> '' then
     Exit;
+  // A DateRangeSearch: from and to, either of them may be empty.
+  LDate := AGetField(LName + '__from');
+  LTime := AGetField(LName + '__to');
+  if (LDate <> '') or (LTime <> '') then
+    Exit(LDate + KX_FILTER_RANGE_SEPARATOR + LTime);
   LDate := AGetField(LName + '__date');
   if LDate = '' then
     Exit;
@@ -161,10 +391,12 @@ begin
 end;
 
 function BuildFilterExpression(AItemsNode: TEFNode;
-  const AConnector: string; AGetValue: TKXFilterValueGetter): string;
+  const AConnector: string; AGetValue: TKXFilterValueGetter;
+  const AViewTable: TObject): string;
 var
+  LViewTable: TKViewTable;
   I, K: Integer;
-  LNode, LSubItemsNode, LSubNode: TEFNode;
+  LNode: TEFNode;
   LFilterType, LValue, LExpr, LEscapedValue: string;
   LKeys: TArray<string>;
   LBtnConnector, LSubExpr: string;
@@ -172,6 +404,7 @@ begin
   Result := '';
   if not Assigned(AItemsNode) then
     Exit;
+  LViewTable := ResolveViewTable(AItemsNode, AViewTable);
 
   for I := 0 to AItemsNode.ChildCount - 1 do
   begin
@@ -208,7 +441,11 @@ begin
     // kept from the macros the statement still goes through).
     LEscapedValue := LValue;
 
-    if SameText(LFilterType, 'FreeSearch') or
+    if SameText(LFilterType, 'NumericSearch') and (LNode.GetString('Fields') <> '') then
+      LExpr := FilterNumericFieldsExpression(LNode, LViewTable, LValue)
+    else if SameText(LFilterType, 'DateRangeSearch') then
+      LExpr := FilterDateRangeExpression(LNode, LViewTable, LValue)
+    else if SameText(LFilterType, 'FreeSearch') or
        SameText(LFilterType, 'DynaList') or
        SameText(LFilterType, 'DateSearch') or
        SameText(LFilterType, 'TimeSearch') or
@@ -219,15 +456,7 @@ begin
         SQLReplaceUserValue(LExpr, '{value}', LEscapedValue);
     end
     else if SameText(LFilterType, 'List') then
-    begin
-      LSubItemsNode := LNode.FindNode('Items');
-      if Assigned(LSubItemsNode) then
-      begin
-        LSubNode := LSubItemsNode.FindNode(LValue);
-        if Assigned(LSubNode) then
-          LExpr := LSubNode.GetExpandedString('Expression');
-      end;
-    end
+      LExpr := FilterListExpression(LNode, LViewTable, LValue)
     else if SameText(LFilterType, 'DateTimeSearch') then
     begin
       LExpr := LNode.GetExpandedString('ExpressionTemplate');
@@ -243,26 +472,18 @@ begin
             SameText(LFilterType, 'DynaButtonList') then
     begin
       // Value is comma-separated list of selected item keys (e.g. "Blond,Red")
-      LSubItemsNode := LNode.FindNode('Items');
-      if Assigned(LSubItemsNode) then
+      LBtnConnector := LNode.GetString('Connector', 'or');
+      LKeys := LValue.Split([',']);
+      LExpr := '';
+      for K := 0 to Length(LKeys) - 1 do
       begin
-        LBtnConnector := LNode.GetString('Connector', 'or');
-        LKeys := LValue.Split([',']);
-        LExpr := '';
-        for K := 0 to Length(LKeys) - 1 do
+        LSubExpr := FilterListExpression(LNode, LViewTable, Trim(LKeys[K]));
+        if LSubExpr <> '' then
         begin
-          LSubNode := LSubItemsNode.FindNode(Trim(LKeys[K]));
-          if Assigned(LSubNode) then
-          begin
-            LSubExpr := LSubNode.GetExpandedString('Expression');
-            if LSubExpr <> '' then
-            begin
-              if LExpr = '' then
-                LExpr := '(' + LSubExpr + ')'
-              else
-                LExpr := LExpr + ' ' + LBtnConnector + ' (' + LSubExpr + ')';
-            end;
-          end;
+          if LExpr = '' then
+            LExpr := '(' + LSubExpr + ')'
+          else
+            LExpr := LExpr + ' ' + LBtnConnector + ' (' + LSubExpr + ')';
         end;
       end;
     end;
@@ -286,6 +507,7 @@ initialization
   TKXFilterRegistry.Instance.RegisterClass('DateSearch', TKDateSearchFilter);
   TKXFilterRegistry.Instance.RegisterClass('TimeSearch', TKTimeSearchFilter);
   TKXFilterRegistry.Instance.RegisterClass('DateTimeSearch', TKDateTimeSearchFilter);
+  TKXFilterRegistry.Instance.RegisterClass('DateRangeSearch', TKDateRangeSearchFilter);
   TKXFilterRegistry.Instance.RegisterClass('NumericSearch', TKNumericSearchFilter);
   TKXFilterRegistry.Instance.RegisterClass('BooleanSearch', TKBooleanSearchFilter);
 

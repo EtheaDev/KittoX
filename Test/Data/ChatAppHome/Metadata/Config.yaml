@@ -1,0 +1,47 @@
+# Application used by Kitto.ChatAppRequestTests: requests to the Help Chat
+# started by the application. Nothing here reads a database.
+AppName: KxChatAppTest
+AppTitle: Chat application request tests
+HelpChat:
+  Enabled: True
+  PoolSize: 1
+  Provider: kxtestappreq
+  Attachments:
+    Enabled: True
+    MaxSizeKB: 4
+  Skills:
+    Enabled: True
+    MaxToolRounds: 3
+  Profiles:
+    Clerk:
+      Provider: kxtestappreq
+      MaxTokensPerUserPerDay: 500
+    Portal:
+      Provider: kxtestappreq
+      Attachments:
+        Enabled: False
+    # KXChatAskForData against the local Claude of Kitto.ChatAskForDataTests.
+    Data:
+      Provider: claude
+      AssistantName: Ada
+      Expertise: The accounts of condominiums, by the book.
+      Claude:
+        BaseUrl: http://127.0.0.1:18767
+        ApiKey: test-key
+        Model: claude-haiku-4-5
+        PromptCaching: False
+    DataNew:
+      Provider: claude
+      Claude:
+        BaseUrl: http://127.0.0.1:18767
+        ApiKey: test-key
+        Model: claude-opus-5-5
+        PromptCaching: False
+    DataCapped:
+      Provider: claude
+      MaxTokensPerUserPerDay: 1
+      Claude:
+        BaseUrl: http://127.0.0.1:18767
+        ApiKey: test-key
+        Model: claude-haiku-4-5
+        PromptCaching: False

@@ -37,6 +37,10 @@ CREATE TABLE taskitto.kitto_users
   last_name varchar(50),
   email_address varchar(100) NOT NULL,
   must_change_password boolean NOT NULL DEFAULT FALSE,
+  -- second factor (auth/twofactor): empty otp_secret = not active
+  otp_secret            varchar(200),
+  otp_last_step         bigint,
+  otp_recovery_codes    varchar(1000),
   CONSTRAINT pk_kitto_users PRIMARY KEY (user_name)
 );
 

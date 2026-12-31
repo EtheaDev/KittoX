@@ -221,6 +221,54 @@ type
   end;
 
   /// <summary>
+  ///  The provisional passwords the authenticator generates (reset, new
+  ///  users, assigned by an administrator). YAML path: Auth/TemporaryPassword
+  /// </summary>
+  TKAuthTemporaryPasswordConfig = class(TKConfigReader)
+  private
+    FLength: Integer;
+    FSpecialChars: Boolean;
+  protected
+    procedure ReadConfig; override;
+  public
+    [YamlNode('Length', '12', 'Characters of a provisional password (at least 10): capital and small letters and digits, without those that read alike (0 O 1 l I)')]
+    property Length: Integer read FLength;
+
+    [YamlNode('SpecialChars', 'False', 'Also a special character (!#$%&*+-=?@_), for a ValidatePassword rule that asks for one. True by default for DBCrypt')]
+    property SpecialChars: Boolean read FSpecialChars;
+  end;
+
+  /// <summary>
+  ///  Second authentication factor (TOTP). YAML path: Auth/TwoFactor, whose
+  ///  value is None (default), Optional or Required.
+  /// </summary>
+  TKAuthTwoFactorConfig = class(TKConfigReader)
+  private
+    FIssuer: string;
+    FReadCommandText: string;
+    FSetCommandText: string;
+    FSetLastStepCommandText: string;
+    FSetRecoveryCodesCommandText: string;
+  protected
+    procedure ReadConfig; override;
+  public
+    [YamlNode('Issuer', 'Name the authenticator app shows next to the account (default: AppTitle)')]
+    property Issuer: string read FIssuer;
+
+    [YamlNode('ReadCommandText', 'SQL reading OTP_SECRET, OTP_LAST_STEP, OTP_RECOVERY_CODES of :USER_NAME')]
+    property ReadCommandText: string read FReadCommandText;
+
+    [YamlNode('SetCommandText', 'SQL writing :OTP_SECRET, :OTP_LAST_STEP, :OTP_RECOVERY_CODES of :USER_NAME')]
+    property SetCommandText: string read FSetCommandText;
+
+    [YamlNode('SetLastStepCommandText', 'SQL writing :OTP_LAST_STEP of :USER_NAME only if greater than the stored one')]
+    property SetLastStepCommandText: string read FSetLastStepCommandText;
+
+    [YamlNode('SetRecoveryCodesCommandText', 'SQL writing :OTP_RECOVERY_CODES of :USER_NAME')]
+    property SetRecoveryCodesCommandText: string read FSetRecoveryCodesCommandText;
+  end;
+
+  /// <summary>
   ///  A templated e-mail message (From/Subject/Body/HTMLBody) used by the
   ///  authentication flows. YAML paths: Auth/ResetMailMessage and
   ///  Auth/NewUserMailMessage. Bodies may contain #Placeholders# (e.g.
@@ -297,7 +345,13 @@ type
     FAfterAuthenticateCommandText: string;
     FResetPasswordCommandText: string;
     FRegisterNewUserCommandText: string;
-    FLoginType: string;
+    FSetTemporaryPasswordCommandText: string;
+    FMaxLoginFailures: Integer;
+    FMaxLoginFailuresPerAddress: Integer;
+    FLoginFailureWindowMinutes: Integer;
+    FMaxRegistrationsPerAddress: Integer;
+    FRegistrationWindowMinutes: Integer;
+    FRegistrationUserCooldownSeconds: Integer;
     FFileName: string;
     FDatabaseChoices: string;
     FHost: string;
@@ -310,6 +364,8 @@ type
     FDefaults: TKAuthDefaultsConfig;
     FJWT: TKAuthJWTConfig;
     FValidatePassword: TKAuthValidatePasswordConfig;
+    FTemporaryPassword: TKAuthTemporaryPasswordConfig;
+    FTwoFactor: TKAuthTwoFactorConfig;
     FResetMailMessage: TKAuthMailMessageConfig;
     FNewUserMailMessage: TKAuthMailMessageConfig;
     FLDAPAttributes: TKAuthLDAPAttributesConfig;
@@ -339,11 +395,29 @@ type
     [YamlNode('ResetPasswordCommandText', 'SQL command to reset a user password')]
     property ResetPasswordCommandText: string read FResetPasswordCommandText;
 
+    [YamlNode('SetTemporaryPasswordCommandText', 'SQL command that gives a user a provisional password (params USER_NAME, PASSWORD_HASH) and raises MUST_CHANGE_PASSWORD: the TemporaryPassword tool')]
+    property SetTemporaryPasswordCommandText: string read FSetTemporaryPasswordCommandText;
+
     [YamlNode('RegisterNewUserCommandText', 'SQL command to register a new user')]
     property RegisterNewUserCommandText: string read FRegisterNewUserCommandText;
 
-    [YamlNode('LoginType', 'Login form variant / behaviour selector')]
-    property LoginType: string read FLoginType;
+    [YamlNode('MaxLoginFailures', '5', 'Failed logins of a user from one address in the window, before the next ones are refused unchecked (0 = no limit)')]
+    property MaxLoginFailures: Integer read FMaxLoginFailures;
+
+    [YamlNode('MaxLoginFailuresPerAddress', '50', 'Failed logins from one address in the window, for any user (0 = no limit)')]
+    property MaxLoginFailuresPerAddress: Integer read FMaxLoginFailuresPerAddress;
+
+    [YamlNode('LoginFailureWindowMinutes', '15', 'Window of MaxLoginFailures and MaxLoginFailuresPerAddress, in minutes')]
+    property LoginFailureWindowMinutes: Integer read FLoginFailureWindowMinutes;
+
+    [YamlNode('MaxRegistrationsPerAddress', '10', 'Self-registration requests from one address in the window (0 = no limit)')]
+    property MaxRegistrationsPerAddress: Integer read FMaxRegistrationsPerAddress;
+
+    [YamlNode('RegistrationWindowMinutes', '10', 'Window of MaxRegistrationsPerAddress, in minutes')]
+    property RegistrationWindowMinutes: Integer read FRegistrationWindowMinutes;
+
+    [YamlNode('RegistrationUserCooldownSeconds', '60', 'Seconds before a user name can be registered again after a request that went through; a refusal of the application does not count (0 = no limit)')]
+    property RegistrationUserCooldownSeconds: Integer read FRegistrationUserCooldownSeconds;
 
     [YamlNode('FileName', 'Text file path for text-file authentication')]
     property FileName: string read FFileName;
@@ -359,6 +433,15 @@ type
 
     [YamlSubNode('ValidatePassword', TKAuthValidatePasswordConfig, 'Optional password-strength policy (RegEx + Message) enforced when a user sets a password')]
     property ValidatePassword: TKAuthValidatePasswordConfig read FValidatePassword;
+
+    [YamlSubNode('TemporaryPassword', TKAuthTemporaryPasswordConfig, 'The provisional passwords the authenticator generates: length and special characters')]
+    property TemporaryPassword: TKAuthTemporaryPasswordConfig read FTemporaryPassword;
+
+    [YamlSubNode('TwoFactor', TKAuthTwoFactorConfig, 'Second authentication factor (TOTP): None, Optional or Required')]
+    [YamlEnumValue('None', 'No second factor')]
+    [YamlEnumValue('Optional', 'Each user decides whether to turn it on')]
+    [YamlEnumValue('Required', 'Every user must set it up at the next login')]
+    property TwoFactor: TKAuthTwoFactorConfig read FTwoFactor;
 
     [YamlSubNode('ResetMailMessage', TKAuthMailMessageConfig, 'E-mail sent when a user resets their password (carries the temporary password)')]
     property ResetMailMessage: TKAuthMailMessageConfig read FResetMailMessage;
@@ -462,6 +545,25 @@ begin
   FMessage := GetString('Message', 'Minimun 8 characters');
 end;
 
+{ TKAuthTemporaryPasswordConfig }
+
+procedure TKAuthTemporaryPasswordConfig.ReadConfig;
+begin
+  FLength := GetInteger('Length', 12);
+  FSpecialChars := GetBoolean('SpecialChars', False);
+end;
+
+{ TKAuthTwoFactorConfig }
+
+procedure TKAuthTwoFactorConfig.ReadConfig;
+begin
+  FIssuer := GetString('Issuer');
+  FReadCommandText := GetString('ReadCommandText');
+  FSetCommandText := GetString('SetCommandText');
+  FSetLastStepCommandText := GetString('SetLastStepCommandText');
+  FSetRecoveryCodesCommandText := GetString('SetRecoveryCodesCommandText');
+end;
+
 { TKAuthMailMessageConfig }
 
 procedure TKAuthMailMessageConfig.ReadConfig;
@@ -496,7 +598,13 @@ begin
   FAfterAuthenticateCommandText := GetString('AfterAuthenticateCommandText');
   FResetPasswordCommandText := GetString('ResetPasswordCommandText');
   FRegisterNewUserCommandText := GetString('RegisterNewUserCommandText');
-  FLoginType := GetString('LoginType');
+  FSetTemporaryPasswordCommandText := GetString('SetTemporaryPasswordCommandText');
+  FMaxLoginFailures := GetInteger('MaxLoginFailures', 5);
+  FMaxLoginFailuresPerAddress := GetInteger('MaxLoginFailuresPerAddress', 50);
+  FLoginFailureWindowMinutes := GetInteger('LoginFailureWindowMinutes', 15);
+  FMaxRegistrationsPerAddress := GetInteger('MaxRegistrationsPerAddress', 10);
+  FRegistrationWindowMinutes := GetInteger('RegistrationWindowMinutes', 10);
+  FRegistrationUserCooldownSeconds := GetInteger('RegistrationUserCooldownSeconds', 60);
   FFileName := GetString('FileName');
   FDatabaseChoices := GetString('DatabaseChoices');
   // LDAP authenticator settings (present when Auth: LDAP).
@@ -521,6 +629,14 @@ begin
     FValidatePassword := TKAuthValidatePasswordConfig.Create(SubNode('ValidatePassword'))
   else
     FValidatePassword.Refresh(SubNode('ValidatePassword'));
+  if FTemporaryPassword = nil then
+    FTemporaryPassword := TKAuthTemporaryPasswordConfig.Create(SubNode('TemporaryPassword'))
+  else
+    FTemporaryPassword.Refresh(SubNode('TemporaryPassword'));
+  if FTwoFactor = nil then
+    FTwoFactor := TKAuthTwoFactorConfig.Create(SubNode('TwoFactor'))
+  else
+    FTwoFactor.Refresh(SubNode('TwoFactor'));
   if FResetMailMessage = nil then
     FResetMailMessage := TKAuthMailMessageConfig.Create(SubNode('ResetMailMessage'))
   else
@@ -540,6 +656,8 @@ begin
   FDefaults.Free;
   FJWT.Free;
   FValidatePassword.Free;
+  FTemporaryPassword.Free;
+  FTwoFactor.Free;
   FResetMailMessage.Free;
   FNewUserMailMessage.Free;
   FLDAPAttributes.Free;

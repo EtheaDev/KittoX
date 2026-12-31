@@ -1843,7 +1843,8 @@ begin
   // ViewByName raises a bare "object not found", which does not tell the
   // developer WHY the framework is asking for a view the application never
   // declared: because a user carries MUST_CHANGE_PASSWORD or MUST_CONFIRM_ACCESS
-  // and the imposed step cannot be presented without it. Met while testing:
+  // (or has to turn on the second factor, Auth/TwoFactor: Required) and the
+  // imposed step cannot be presented without it. Met while testing:
   // HelloKitto declares ChangePassword only as a menu entry, so the home page
   // of a user who had to change the password showed "object not found".
   Result := Config.Views.FindView(AViewName);
@@ -1861,6 +1862,11 @@ begin
   if TKAuthenticator.Current.MustChangePassword then
   begin
     LView := RequiredStepView('ChangePassword');
+    TKWebSession.Current.AutoOpenViewName := '';
+  end
+  else if TKAuthenticator.Current.MustSetupTwoFactor then
+  begin
+    LView := RequiredStepView('TwoFactorSetup');
     TKWebSession.Current.AutoOpenViewName := '';
   end
   else if TKAuthenticator.Current.MustConfirmAccess then
@@ -1921,6 +1927,8 @@ begin
   begin
     if TKAuthenticator.Current.MustChangePassword then
       LView := RequiredStepView('ChangePassword')
+    else if TKAuthenticator.Current.MustSetupTwoFactor then
+      LView := RequiredStepView('TwoFactorSetup')
     else if TKAuthenticator.Current.MustConfirmAccess then
     begin
       LView := RequiredStepView('ConfirmAccess');
@@ -2245,7 +2253,9 @@ begin
         // so the dialog cannot offer what the endpoint would refuse.
         var LHelpChatAttach := 'false';
         var LHelpChatAccept := '';
-        if (LHelpChatEnabled = 'true') and KXChatAttachmentsEnabled then
+        // Any assistant that accepts files: the panel shows the clip only
+        // for those that do (data-attach of the identity it receives).
+        if (LHelpChatEnabled = 'true') and KXChatAnyAttachmentsEnabled then
         begin
           LHelpChatAttach := 'true';
           LHelpChatAccept := KXChatAcceptedExtensions;

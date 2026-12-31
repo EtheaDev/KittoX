@@ -50,7 +50,7 @@
         <GenDll>true</GenDll>
         <GenPackage>true</GenPackage>
         <VerInfo_Locale>1033</VerInfo_Locale>
-        <VerInfo_Keys>CompanyName=Ethea S.r.l.;FileDescription=KittoX Core Packages;FileVersion=4.6.0.0;InternalName=KittoXCore;LegalCopyright=Copyright (c) Ethea S.r.l.;LegalTrademarks=;OriginalFilename=;ProductName=KittoCore;ProductVersion=4.0;Comments=</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=Ethea S.r.l.;FileDescription=KittoX Core Packages;FileVersion=4.7.0.0;InternalName=KittoXCore;LegalCopyright=Copyright (c) Ethea S.r.l.;LegalTrademarks=;OriginalFilename=;ProductName=KittoCore;ProductVersion=4.0;Comments=</VerInfo_Keys>
         <DCC_Description>KittoX Core Run-Time Package</DCC_Description>
         <DCC_OutputNeverBuildDcps>true</DCC_OutputNeverBuildDcps>
         <RuntimeOnlyPackage>true</RuntimeOnlyPackage>
@@ -60,7 +60,7 @@
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
         <VerInfo_MajorVer>4</VerInfo_MajorVer>
         <VerInfo_Release>0</VerInfo_Release>
-        <VerInfo_MinorVer>6</VerInfo_MinorVer>
+        <VerInfo_MinorVer>7</VerInfo_MinorVer>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Base_Win32)'!=''">
         <BT_BuildType>Debug</BT_BuildType>
@@ -118,6 +118,9 @@
         <DCCReference Include="..\..\Source\EF\EF.SQL.pas"/>
         <DCCReference Include="..\..\Source\EF\EF.Streams.pas"/>
         <DCCReference Include="..\..\Source\EF\EF.StrUtils.pas"/>
+        <DCCReference Include="..\..\Source\EF\EF.Validation.pas"/>
+        <DCCReference Include="..\..\Source\EF\EF.Crypto.pas"/>
+        <DCCReference Include="..\..\Source\EF\EF.Secrets.pas"/>
         <DCCReference Include="..\..\Source\EF\EF.Sys.pas"/>
         <DCCReference Include="..\..\Source\EF\EF.Sys.Windows.pas"/>
         <DCCReference Include="..\..\Source\EF\EF.Tree.pas"/>
@@ -143,6 +146,7 @@
         <DCCReference Include="..\..\Source\Kitto.Config.Auth.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Config.Email.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Config.SMS.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Config.Secrets.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Config.Notifications.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Config.UserFormats.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Config.AccessControl.pas"/>
@@ -152,6 +156,9 @@
         <DCCReference Include="..\..\Source\Kitto.AccessControl.DB.pas"/>
         <DCCReference Include="..\..\Source\Kitto.AccessControl.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Auth.DB.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Auth.TOTP.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Html.TwoFactor.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Web.Handler.TwoFactor.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Auth.LDAP.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Auth.DBServer.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Auth.OSDB.pas"/>
@@ -181,6 +188,7 @@
         <DCCReference Include="..\..\Source\Kitto.Html.Login.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Html.Panel.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Html.ResetPassword.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Html.RegisterNewUser.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Html.Response.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Html.StatusBar.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Html.TabPanel.pas"/>
@@ -210,6 +218,11 @@
         <DCCReference Include="..\..\Source\Kitto.SMS.Aruba.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Tool.SMS.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Email.Receive.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Email.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.OutboundMessages.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Tool.OutboundMessages.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Tool.TemporaryPassword.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Tool.AskAssistant.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Tool.ReceiveEmail.pas"/>
         <DCCReference Include="..\..\Source\ThirdParty\Kitto.PdfiumLib.pas"/>
         <DCCReference Include="..\..\Source\ThirdParty\Kitto.PdfiumCore.pas"/>
@@ -246,6 +259,10 @@
         <DCCReference Include="..\..\Source\Kitto.Chat.Provider.Gemini.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Chat.Stream.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Chat.Prompt.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Chat.Schema.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Chat.AppRequest.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.Chat.Usage.pas"/>
+        <DCCReference Include="..\..\Source\Kitto.DB.Migrations.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Chat.Attachments.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Chat.Screen.pas"/>
         <DCCReference Include="..\..\Source\Kitto.Chat.Prefill.pas"/>
@@ -279,10 +296,8 @@
             <Form>KWebModule</Form>
             <DesignClass>TWebModule</DesignClass>
         </DCCReference>
-        <DCCReference Include="..\..\Source\ThirdParty\Kitto.Base32U.pas"/>
         <DCCReference Include="..\..\Source\ThirdParty\Kitto.Bcrypt.pas"/>
         <DCCReference Include="..\..\Source\ThirdParty\Kitto.DelphiZXIngQRCode.pas"/>
-        <DCCReference Include="..\..\Source\ThirdParty\Kitto.GoogleOTP.pas"/>
         <DCCReference Include="..\..\Source\ThirdParty\Kitto.ExprEvaluator.pas"/>
         <DCCReference Include="..\..\Source\ThirdParty\Kitto.TemplatePro.Types.pas"/>
         <DCCReference Include="..\..\Source\ThirdParty\Kitto.TemplatePro.pas"/>

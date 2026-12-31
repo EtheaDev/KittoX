@@ -46,7 +46,7 @@ msgid "Resource %s not found."
 msgstr "Recurso %s no encontrado."
 
 msgid "Access denied. The user is not allowed to perform this operation."
-msgstr ""
+msgstr "Acceso denegado. El usuario no está autorizado a realizar esta operación."
 "Acceso denegado. El usuario no tiene permiso para realizar esta operación."
 
 msgid "Resource URI: %s; access mode: %s."
@@ -351,7 +351,7 @@ msgstr "Registro no encontrado."
 
 msgid ""
 "Password changed successfully. You will be redirected to the login page."
-msgstr ""
+msgstr "Contraseña cambiada correctamente. Se le redirigirá a la página de acceso."
 "Contraseña cambiada correctamente. Será redirigido a la página de acceso."
 
 msgid "Select: %s"
@@ -360,7 +360,7 @@ msgstr "Seleccionar: %s"
 msgid ""
 "A new temporary password was generated and sent to the specified e-mail "
 "address."
-msgstr ""
+msgstr "Se ha generado una nueva contraseña temporal y se ha enviado a la dirección de correo indicada."
 "Se generó una nueva contraseña temporal y se envió a la dirección de correo "
 "indicada."
 
@@ -430,20 +430,17 @@ msgstr "Autenticador LDAP: no se puede inicializar la conexión con \"%s\"."
 msgid "LDAP authenticator: the \"Host\" parameter is required."
 msgstr "Autenticador LDAP: el parámetro \"Host\" es obligatorio."
 
-msgid "PIN/QR authentication is not supported by the LDAP authenticator."
-msgstr "El autenticador LDAP no admite la autenticación PIN/QR."
-
 msgid ""
 "Password reset is not supported by the LDAP authenticator. Manage passwords "
 "in the directory (Active Directory)."
-msgstr ""
+msgstr "El autenticador LDAP no admite el restablecimiento de la contraseña. Gestione las contraseñas en el directorio (Active Directory)."
 "El autenticador LDAP no admite el restablecimiento de contraseñas. Gestione "
 "las contraseñas en el directorio (Active Directory)."
 
 msgid ""
 "I could not find a specific page for your question. Browse the "
 "[documentation](%s)."
-msgstr ""
+msgstr "No he encontrado una página específica para su pregunta. Consulte la [documentación](%s)."
 "No encontré una página específica para tu pregunta. Consulta la "
 "[documentación](%s)."
 
@@ -454,11 +451,11 @@ msgid "See also:"
 msgstr "Véase también:"
 
 msgid "The help index is not available. See the [documentation](%s)."
-msgstr ""
+msgstr "El índice de la ayuda no está disponible. Consulte la [documentación](%s)."
 "El índice de ayuda no está disponible. Consulta la [documentación](%s)."
 
 msgid "Sorry, I have no elements to help you on this topic at the moment."
-msgstr ""
+msgstr "Lo siento, por ahora no tengo elementos para ayudarle con este tema."
 "Lo siento, por ahora no tengo información para ayudarte con este tema."
 
 msgid "How can I use the \"%s\" screen?"
@@ -467,7 +464,7 @@ msgstr "¿Cómo se usa la pantalla \"%s\"?"
 msgid ""
 "RunMode: Background is supported only for download-file tools in this "
 "version."
-msgstr ""
+msgstr "RunMode: Background solo se admite en esta versión para las herramientas que descargan un archivo."
 "RunMode: Background solo se admite para herramientas de descarga de archivos"
 " en esta versión."
 
@@ -505,7 +502,7 @@ msgid "Remove"
 msgstr "Quitar"
 
 msgid "The application restarted while this was running; please re-launch it."
-msgstr ""
+msgstr "La aplicación se reinició mientras se ejecutaba; vuelva a lanzarla."
 "La aplicación se reinició mientras esta operación estaba en curso; vuelve a "
 "lanzarla."
 
@@ -646,27 +643,15 @@ msgstr "No se puede generar el código QR: el registro del usuario no contiene n
 
 # ===== Kitto.Auth.DBServer =====
 #: Kitto.Auth.DBServer.pas
-msgid "PIN/QR authentication is not supported by the DBServer authenticator."
-msgstr "El authenticator DBServer no admite la autenticación PIN/QR."
-
-#: Kitto.Auth.DBServer.pas
 msgid "Password reset is not supported by the DBServer authenticator: credentials are database accounts, managed on the server."
 msgstr "El authenticator DBServer no admite el restablecimiento de la contraseña: las credenciales son cuentas de la base de datos, gestionadas en el servidor."
 
 # ===== Kitto.Auth.TextFile =====
 #: Kitto.Auth.TextFile.pas
-msgid "PIN/QR authentication is not supported by the TextFile authenticator."
-msgstr "El authenticator TextFile no admite la autenticación PIN/QR."
-
-#: Kitto.Auth.TextFile.pas
 msgid "Password reset is not supported by the TextFile authenticator: edit the user list file instead."
 msgstr "El authenticator TextFile no admite el restablecimiento de la contraseña: edite en su lugar el archivo con la lista de usuarios."
 
 # ===== Kitto.Auth =====
-#: Kitto.Auth.pas
-msgid "PIN/QR authentication is not available: this application does not authenticate users."
-msgstr "La autenticación PIN/QR no está disponible: esta aplicación no autentica usuarios."
-
 #: Kitto.Auth.pas
 msgid "Password reset is not available: this application does not authenticate users."
 msgstr "El restablecimiento de la contraseña no está disponible: esta aplicación no autentica usuarios."
@@ -926,10 +911,6 @@ msgid "Sequence \"%s\" returned no value."
 msgstr "La Sequence \"%s\" no ha devuelto ningún valor."
 
 # ===== Kitto.Auth.IniFile =====
-#: Kitto.Auth.IniFile.pas
-msgid "PIN/QR authentication is not supported by the Ini authenticator."
-msgstr "El authenticator Ini no admite la autenticación PIN/QR."
-
 #: Kitto.Auth.IniFile.pas
 msgid "Password reset is not supported by the Ini authenticator: edit the user list file instead."
 msgstr "El authenticator Ini no admite el restablecimiento de la contraseña: edite en su lugar el archivo con la lista de usuarios."
@@ -1617,4 +1598,524 @@ msgstr "Buzón %s: TLSMode \"%s\" desconocido (Implicit, Explicit o Required)."
 #: Kitto.Tool.Indy.pas
 msgid "SMTP server %s: unknown TLSMode \"%s\" (Explicit, Implicit or Required)."
 msgstr "Servidor SMTP %s: TLSMode \"%s\" desconocido (Explicit, Implicit o Required)."
+
+# ===== Kitto.Auth.DB =====
+#: Kitto.Auth.DB.pas
+msgid "Auth/TwoFactor is set but the second factor of the users cannot be read (add the OTP_SECRET, OTP_LAST_STEP and OTP_RECOVERY_CODES columns, or set TwoFactor/ReadCommandText): %s"
+msgstr "Auth/TwoFactor está definido pero no se puede leer el segundo factor de los usuarios (añada las columnas OTP_SECRET, OTP_LAST_STEP y OTP_RECOVERY_CODES, o defina TwoFactor/ReadCommandText): %s"
+
+#: Kitto.Auth.DB.pas
+msgid "Auth/TwoFactor: the statement has no :%s parameter."
+msgstr "Auth/TwoFactor: la sentencia no tiene el parámetro :%s."
+
+#: Kitto.Auth.DB.pas
+msgid "Error saving the second authentication factor."
+msgstr "Error al guardar el segundo factor de autenticación."
+
+# ===== Kitto.Auth =====
+#: Kitto.Auth.pas
+msgid "Auth/TwoFactor: unknown value \"%s\" (None, Optional or Required)."
+msgstr "Auth/TwoFactor: valor \"%s\" desconocido (None, Optional o Required)."
+
+#: Kitto.Auth.pas
+msgid "The second authentication factor is not active."
+msgstr "El segundo factor de autenticación no está activo."
+
+#: Kitto.Auth.pas
+msgid "This login type cannot store a second authentication factor."
+msgstr "Este tipo de acceso no puede guardar un segundo factor de autenticación."
+
+# ===== Kitto.Html.Login =====
+#: Kitto.Html.Login.pas
+msgid "Code"
+msgstr "Código"
+
+#: Kitto.Html.Login.pas
+msgid "Enter the code shown by your authenticator app, or one of your recovery codes."
+msgstr "Introduzca el código que muestra su aplicación de autenticación, o uno de sus códigos de recuperación."
+
+# ===== Kitto.Html.TwoFactor =====
+#: Kitto.Html.TwoFactor.pas
+msgid "Activate"
+msgstr "Activar"
+
+#: Kitto.Html.TwoFactor.pas
+msgid "Key"
+msgstr "Clave"
+
+#: Kitto.Html.TwoFactor.pas
+msgid "New recovery codes"
+msgstr "Nuevos códigos de recuperación"
+
+#: Kitto.Html.TwoFactor.pas
+msgid "Not available when logged in with the passepartout."
+msgstr "No disponible con el acceso mediante la contraseña maestra."
+
+#: Kitto.Html.TwoFactor.pas
+msgid "Please wait..."
+msgstr "Espere..."
+
+#: Kitto.Html.TwoFactor.pas
+msgid "Scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, FreeOTP...), or type the key in it, then enter the code the app shows."
+msgstr "Escanee el código QR con una aplicación de autenticación (Google Authenticator, Microsoft Authenticator, FreeOTP...) o escriba la clave, y luego introduzca el código que muestra la aplicación."
+
+#: Kitto.Html.TwoFactor.pas
+msgid "Template TwoFactorSetup.html not found."
+msgstr "Plantilla TwoFactorSetup.html no encontrada."
+
+#: Kitto.Html.TwoFactor.pas
+msgid "The record has no user name."
+msgstr "El registro no tiene nombre de usuario."
+
+#: Kitto.Html.TwoFactor.pas
+msgid "Turn off"
+msgstr "Desactivar"
+
+#: Kitto.Html.TwoFactor.pas
+msgid "Two-factor authentication"
+msgstr "Autenticación de dos factores"
+
+#: Kitto.Html.TwoFactor.pas
+msgid "Two-factor authentication is active. Recovery codes left: %d."
+msgstr "La autenticación de dos factores está activa. Códigos de recuperación restantes: %d."
+
+#: Kitto.Html.TwoFactor.pas
+msgid "Two-factor authentication is not enabled in this application."
+msgstr "La autenticación de dos factores no está habilitada en esta aplicación."
+
+#: Kitto.Html.TwoFactor.pas
+msgid "Two-factor authentication turned off for %s."
+msgstr "Autenticación de dos factores desactivada para %s."
+
+#: Kitto.Html.TwoFactor.pas
+msgid "You must be logged in."
+msgstr "Debe haber iniciado sesión."
+
+# ===== Kitto.PDFReport =====
+#: Kitto.PDFReport.pas
+msgid "Dataset \"%s\" not found."
+msgstr "Conjunto de datos \"%s\" no encontrado."
+
+#: Kitto.PDFReport.pas
+msgid "Invalid alignment \"%s\"."
+msgstr "Alineación \"%s\" no válida."
+
+#: Kitto.PDFReport.pas
+msgid "Invalid color \"%s\"."
+msgstr "Color \"%s\" no válido."
+
+#: Kitto.PDFReport.pas
+msgid "Invalid length \"%s\" in %s."
+msgstr "Longitud \"%s\" no válida en %s."
+
+#: Kitto.PDFReport.pas
+msgid "PDFium could not create the document."
+msgstr "PDFium no pudo crear el documento."
+
+#: Kitto.PDFReport.pas
+msgid "PDFium could not create the page."
+msgstr "PDFium no pudo crear la página."
+
+#: Kitto.PDFReport.pas
+msgid "PDFium could not load the font %s."
+msgstr "PDFium no pudo cargar la fuente %s."
+
+#: Kitto.PDFReport.pas
+msgid "Report template \"%s\" not found."
+msgstr "Plantilla de informe \"%s\" no encontrada."
+
+#: Kitto.PDFReport.pas
+msgid "The image is empty."
+msgstr "La imagen está vacía."
+
+#: Kitto.PDFReport.pas
+msgid "The table has no columns."
+msgstr "La tabla no tiene columnas."
+
+#: Kitto.PDFReport.pas
+msgid "Unknown font \"%s\"."
+msgstr "Fuente \"%s\" desconocida."
+
+#: Kitto.PDFReport.pas
+msgid "Unknown item \"%s\"."
+msgstr "Elemento \"%s\" desconocido."
+
+#: Kitto.PDFReport.pas
+msgid "Unknown page size \"%s\"."
+msgstr "Tamaño de página \"%s\" desconocido."
+
+# ===== Kitto.Tool.PDFReport =====
+#: Kitto.Tool.PDFReport.pas
+msgid "PDFReportTool: TemplateFileName is not set."
+msgstr "PDFReportTool: TemplateFileName no está definido."
+
+# ===== Kitto.Web.Handler.Auth =====
+#: Kitto.Web.Handler.Auth.pas
+msgid "Enter the authentication code."
+msgstr "Introduzca el código de autenticación."
+
+# ===== Kitto.Web.Handler.TwoFactor =====
+#: Kitto.Web.Handler.TwoFactor.pas
+msgid "Copy"
+msgstr "Copiar"
+
+#: Kitto.Web.Handler.TwoFactor.pas
+msgid "Enter the code shown by your authenticator app."
+msgstr "Introduzca el código que muestra su aplicación de autenticación."
+
+#: Kitto.Web.Handler.TwoFactor.pas
+msgid "Keep these codes in a safe place. Each one lets you log in once without the authenticator app, for instance if you lose the phone. They are not shown again."
+msgstr "Guarde estos códigos en un lugar seguro. Cada uno permite un acceso sin la aplicación de autenticación, por ejemplo si pierde el teléfono. No se volverán a mostrar."
+
+#: Kitto.Web.Handler.TwoFactor.pas
+msgid "Recovery codes"
+msgstr "Códigos de recuperación"
+
+#: Kitto.Web.Handler.TwoFactor.pas
+msgid "The setup has expired: close the window and open it again."
+msgstr "La configuración ha caducado: cierre la ventana y vuelva a abrirla."
+
+#: Kitto.Web.Handler.TwoFactor.pas
+msgid "Too many wrong codes. Try again later."
+msgstr "Demasiados códigos erróneos. Inténtelo más tarde."
+
+#: Kitto.Web.Handler.TwoFactor.pas
+msgid "Two-factor authentication has been turned off."
+msgstr "La autenticación de dos factores se ha desactivado."
+
+#: Kitto.Web.Handler.TwoFactor.pas
+msgid "Two-factor authentication is required and cannot be turned off."
+msgstr "La autenticación de dos factores es obligatoria y no se puede desactivar."
+
+#: Kitto.Web.Handler.TwoFactor.pas
+msgid "Unknown action."
+msgstr "Acción desconocida."
+
+#: Kitto.Web.Handler.TwoFactor.pas
+msgid "Wrong code."
+msgstr "Código erróneo."
+
+# ===== Kitto.Web.Handler.View =====
+#: Kitto.Web.Handler.View.pas
+msgid "The record no longer exists."
+msgstr "El registro ya no existe."
+
+# ===== Kitto.Rules =====
+#: Kitto.Rules.pas
+msgid "%s: \"%s\" is not a valid IBAN."
+msgstr "%s: \"%s\" no es un IBAN válido."
+
+#: Kitto.Rules.pas
+msgid "%s: \"%s\" is not a valid SEPA Creditor ID."
+msgstr "%s: \"%s\" no es un identificador de acreedor SEPA válido."
+
+#: Kitto.Rules.pas
+msgid "%s: \"%s\" is not a valid VAT number."
+msgstr "%s: \"%s\" no es un número de IVA válido."
+
+#: Kitto.Rules.pas
+msgid "%s: \"%s\" is not a valid recipient code (7 letters or digits)."
+msgstr "%s: \"%s\" no es un código de destinatario válido (7 letras o cifras)."
+
+#: Kitto.Rules.pas
+msgid "%s: \"%s\" is not a valid tax code."
+msgstr "%s: \"%s\" no es un código fiscal válido."
+
+# ===== EF.Crypto =====
+#: EF.Crypto.pas
+msgid "Encryption of the data needs OpenSSL (libcrypto), which could not be loaded."
+msgstr "El cifrado de los datos necesita OpenSSL (libcrypto), que no se ha podido cargar."
+
+#: EF.Crypto.pas
+msgid "Encryption of the data: %s failed (%.8x)."
+msgstr "Cifrado de los datos: %s fallido (%.8x)."
+
+#: EF.Crypto.pas
+msgid "Encryption of the data: %s failed (OpenSSL)."
+msgstr "Cifrado de los datos: %s fallido (OpenSSL)."
+
+#: EF.Crypto.pas
+msgid "Encryption of the data: no OpenSSL context."
+msgstr "Cifrado de los datos: sin contexto OpenSSL."
+
+#: EF.Crypto.pas
+msgid "The data key is missing."
+msgstr "Falta la clave de los datos."
+
+#: EF.Crypto.pas
+msgid "The data key is not valid: it must be %d bytes in base64."
+msgstr "La clave de los datos no es válida: deben ser %d bytes en base64."
+
+#: EF.Crypto.pas
+msgid "The encrypted value is not valid: altered, or encrypted with another key."
+msgstr "El valor cifrado no es válido: alterado, o cifrado con otra clave."
+
+#: EF.Crypto.pas
+msgid "The value is not encrypted."
+msgstr "El valor no está cifrado."
+
+# ===== EF.Secrets =====
+#: EF.Secrets.pas
+msgid "%s is not a valid secret name (upper-case letters, digits and _ only)."
+msgstr "%s no es un nombre de secreto válido (solo mayúsculas, cifras y _)."
+
+#: EF.Secrets.pas
+msgid "%s: %s does not decrypt. Is KITTOX_SECRETS_KEY the key the file was written with?"
+msgstr "%s: %s no se descifra. ¿Es KITTOX_SECRETS_KEY la clave con la que se escribió el archivo?"
+
+#: EF.Secrets.pas
+msgid "%s: %s is written twice."
+msgstr "%s: %s está escrito dos veces."
+
+#: EF.Secrets.pas
+msgid "%s: a line is not valid (NAME=encrypted value expected)."
+msgstr "%s: una línea no es válida (se espera NOMBRE=valor cifrado)."
+
+#: EF.Secrets.pas
+msgid "%s: a name is not valid (upper-case letters, digits and _ only)."
+msgstr "%s: un nombre no es válido (solo mayúsculas, cifras y _)."
+
+# ===== Kitto.Config =====
+#: Kitto.Config.pas
+msgid "%s needs the key it was written with, in the environment variable %s."
+msgstr "%s necesita la clave con la que se escribió, en la variable de entorno %s."
+
+#: Kitto.Config.pas
+msgid "Secrets: %d moved from %s to %s."
+msgstr "Secretos: %d movidos de %s a %s."
+
+#: Kitto.Config.pas
+msgid "Secrets: %d read from %s."
+msgstr "Secretos: %d leídos de %s."
+
+#: Kitto.Config.pas
+msgid "Secrets: %s"
+msgstr "Secretos: %s"
+
+#: Kitto.Config.pas
+msgid "Secrets: %s does not exist and %s cannot be written: the secrets written in clear are used as they are."
+msgstr "Secretos: %s no existe y %s no se puede escribir: se usan los secretos escritos en claro."
+
+#: Kitto.Config.pas
+msgid "Secrets: %s does not exist and there is nothing written in clear to store there."
+msgstr "Secretos: %s no existe y no hay nada escrito en claro que guardar allí."
+
+#: Kitto.Config.pas
+msgid "Secrets: %s, line %d: %s is still written in clear."
+msgstr "Secretos: %s, línea %d: %s sigue escrito en claro."
+
+#: Kitto.Config.pas
+msgid "Secrets: new key generated, in the environment variable %s of this Windows user. Set the same variable on the server."
+msgstr "Secretos: nueva clave generada, en la variable de entorno %s de este usuario de Windows. Defina la misma variable en el servidor."
+
+#: Kitto.Config.pas
+msgid "Secrets: new key generated. Set it in the environment variable %s, here and on the server: %s"
+msgstr "Secretos: nueva clave generada. Defínala en la variable de entorno %s, aquí y en el servidor: %s"
+
+# ===== Kitto.Email =====
+#: Kitto.Email.pas
+msgid "SMTP server not configured (Email/SMTP/%s in Config.yaml)."
+msgstr "Servidor SMTP no configurado (Email/SMTP/%s en Config.yaml)."
+
+# ===== Kitto.OutboundMessages =====
+#: Kitto.OutboundMessages.pas
+msgid "(confidential content, removed after sending)"
+msgstr "(contenido confidencial, eliminado tras el envío)"
+
+#: Kitto.OutboundMessages.pas
+msgid "Attachment not found: %s"
+msgstr "Adjunto no encontrado: %s"
+
+#: Kitto.OutboundMessages.pas
+msgid "No folder for the outbound messages (OutboundMessages/Folder)."
+msgstr "Falta la carpeta de los mensajes salientes (OutboundMessages/Folder)."
+
+#: Kitto.OutboundMessages.pas
+msgid "Only a message still in the queue or not sent can be cancelled."
+msgstr "Solo se puede anular un mensaje todavía en cola o no enviado."
+
+#: Kitto.OutboundMessages.pas
+msgid "Only a message that was not sent (Failed) can be retried."
+msgstr "Solo se puede reintentar un mensaje no enviado (Fallido)."
+
+#: Kitto.OutboundMessages.pas
+msgid "The confidential content of this message was removed: create it again."
+msgstr "El contenido confidencial de este mensaje se ha eliminado: créelo de nuevo."
+
+#: Kitto.OutboundMessages.pas
+msgid "Unknown OutboundMessages/DeliveryMode \"%s\" (Send, Folder or None)."
+msgstr "OutboundMessages/DeliveryMode \"%s\" desconocido (Send, Folder o None)."
+
+#: Kitto.OutboundMessages.pas
+msgid "Unknown channel \"%s\" of an outbound message (Email or SMS)."
+msgstr "Canal \"%s\" desconocido de un mensaje saliente (Email o SMS)."
+
+# ===== Kitto.Tool.OutboundMessages =====
+#: Kitto.Tool.OutboundMessages.pas
+msgid "Message cancelled."
+msgstr "Mensaje anulado."
+
+#: Kitto.Tool.OutboundMessages.pas
+msgid "The message is in the queue again."
+msgstr "El mensaje vuelve a estar en cola."
+
+# ===== Kitto.Auth.DB =====
+#: Kitto.Auth.DB.pas
+msgid "The provisional passwords do not satisfy Auth/ValidatePassword: set Auth/TemporaryPassword/Length and SpecialChars to match it."
+msgstr "Las contraseñas provisionales no cumplen Auth/ValidatePassword: ajuste Auth/TemporaryPassword/Length y SpecialChars para que coincidan."
+
+# ===== Kitto.Auth.DB =====
+#: Kitto.Auth.DB.pas
+msgid "No active user %s."
+msgstr "Ningún usuario activo %s."
+
+# ===== Kitto.Tool.TemporaryPassword =====
+#: Kitto.Tool.TemporaryPassword.pas
+msgid "A provisional password cannot be given to this user."
+msgstr "No se puede dar una contraseña provisional a este usuario."
+
+#: Kitto.Tool.TemporaryPassword.pas
+msgid "Pass it on to the user: it will have to be changed at the first login, and it will not be shown again."
+msgstr "Comuníquela al usuario: deberá cambiarla en el primer acceso y no se volverá a mostrar."
+
+#: Kitto.Tool.TemporaryPassword.pas
+msgid "The authenticator of the application does not keep passwords in a database."
+msgstr "La autenticación de la aplicación no guarda las contraseñas en una base de datos."
+
+#: Kitto.Tool.TemporaryPassword.pas
+msgid "The provisional password of %s is:"
+msgstr "La contraseña provisional de %s es:"
+
+#: Kitto.Tool.TemporaryPassword.pas
+msgid "The provisional password of %s was sent to %s."
+msgstr "La contraseña provisional de %s se ha enviado a %s."
+
+#: Kitto.Tool.TemporaryPassword.pas
+msgid "The user has no e-mail address: the password was not changed."
+msgstr "El usuario no tiene dirección de correo: la contraseña no se ha cambiado."
+
+#: Kitto.Tool.TemporaryPassword.pas
+msgid "You will be asked to change it at your first login."
+msgstr "Se le pedirá que la cambie en su primer acceso."
+
+#: Kitto.Tool.TemporaryPassword.pas
+msgid "Your access to %s"
+msgstr "Su acceso a %s"
+
+#: Kitto.Tool.TemporaryPassword.pas
+msgid "Your user name is %s and your provisional password is:"
+msgstr "Su nombre de usuario es %s y su contraseña provisional es:"
+
+# ===== Kitto.Auth.DB =====
+#: Kitto.Auth.DB.pas
+msgid "User %s not registered."
+msgstr "Usuario %s no registrado."
+
+#: Kitto.Auth.DB.pas
+msgid "User name and e-mail address are required."
+msgstr "El nombre de usuario y la dirección de correo son obligatorios."
+
+# ===== Kitto.Auth =====
+#: Kitto.Auth.pas
+msgid "Self-registration is not available with this login type."
+msgstr "El registro autónomo no está disponible con este tipo de acceso."
+
+# ===== Kitto.Html.RegisterNewUser =====
+#: Kitto.Html.RegisterNewUser.pas
+msgid "Register"
+msgstr "Registrarse"
+
+#: Kitto.Html.RegisterNewUser.pas
+msgid "Registering..."
+msgstr "Registrando..."
+
+# ===== Kitto.Web.Handler.Auth =====
+#: Kitto.Web.Handler.Auth.pas
+msgid "Fill in all the required fields."
+msgstr "Rellene todos los campos obligatorios."
+
+#: Kitto.Web.Handler.Auth.pas
+msgid "If the data can be accepted, you will receive an e-mail with your user name and a provisional password."
+msgstr "Si los datos pueden aceptarse, recibirá un correo con su nombre de usuario y una contraseña provisional."
+
+#: Kitto.Web.Handler.Auth.pas
+msgid "Registration"
+msgstr "Registro"
+
+# ===== Kitto.Web.Handler.Auth =====
+#: Kitto.Web.Handler.Auth.pas
+msgid "Too many attempts: try again in a few minutes."
+msgstr "Demasiados intentos: inténtelo de nuevo en unos minutos."
+
+# ===== Kitto.Chat.AppRequest =====
+#: Kitto.Chat.AppRequest.pas
+msgid "The assistant is not enabled in this application."
+msgstr "El asistente no está habilitado en esta aplicación."
+
+# ===== Kitto.Chat.Prompt =====
+#: Kitto.Chat.Prompt.pas
+msgid "Answer this request by calling the tool \"%s\", with the data it asks for."
+msgstr "Responde a esta solicitud llamando a la herramienta \"%s\", con los datos que pide."
+
+#: Kitto.Chat.Prompt.pas
+msgid "Instructions of the application for this request:"
+msgstr "Instrucciones de la aplicación para esta solicitud:"
+
+# ===== Kitto.Web.Handler.Chat =====
+#: Kitto.Web.Handler.Chat.pas
+msgid "You may not use this assistant."
+msgstr "No puedes usar este asistente."
+
+# ===== Kitto.Chat.Runner =====
+#: Kitto.Chat.Runner.pas
+msgid "This assistant cannot use the actions of the application (required: %s)."
+msgstr "Este asistente no puede usar las acciones de la aplicación (requerida: %s)."
+
+# ===== Kitto.Chat.Usage =====
+#: Kitto.Chat.Usage.pas
+msgid "You have used the assistant a lot today: you can ask again tomorrow."
+msgstr "Hoy has usado mucho el asistente: podrás volver a preguntar mañana."
+
+#: Kitto.Chat.Usage.pas
+msgid "You have used this assistant a lot today: you can ask again tomorrow."
+msgstr "Hoy has usado mucho este asistente: podrás volver a preguntar mañana."
+
+# ===== Kitto.Chat.AppRequest =====
+#: Kitto.Chat.AppRequest.pas
+msgid "The answer of the assistant was cut short: the request may be too long."
+msgstr "La respuesta del asistente se ha cortado: la solicitud puede ser demasiado larga."
+
+#: Kitto.Chat.AppRequest.pas
+msgid "The answer of the assistant was not in the expected form: please try again."
+msgstr "La respuesta del asistente no tenía la forma esperada: inténtalo de nuevo."
+
+#: Kitto.Chat.AppRequest.pas
+msgid "The assistant declined this request."
+msgstr "El asistente ha rechazado esta solicitud."
+
+#: Kitto.Chat.AppRequest.pas
+msgid "The assistant is not configured to answer this request: ask the administrator."
+msgstr "El asistente no está configurado para responder a esta solicitud: consulta al administrador."
+
+#: Kitto.Chat.AppRequest.pas
+msgid "The assistant service answered with an error: please try again later."
+msgstr "El servicio del asistente ha respondido con un error: inténtalo más tarde."
+
+#: Kitto.Chat.AppRequest.pas
+msgid "The assistant service is not reachable: please try again later."
+msgstr "El servicio del asistente no está disponible: inténtalo más tarde."
+
+#: Kitto.Chat.AppRequest.pas
+msgid "The assistant took too long to answer: please try again later."
+msgstr "El asistente ha tardado demasiado en responder: inténtalo más tarde."
+
+# ===== Kitto.Chat.Prompt =====
+#: Kitto.Chat.Prompt.pas
+msgid "Answer this request with the data it asks for, in the form required, and nothing else."
+msgstr "Responde a esta solicitud con los datos que pide, en la forma requerida, y nada más."
+
+# ===== Kitto.Html.DataPanel =====
+#: Kitto.Html.DataPanel.pas
+msgid "All"
+msgstr "Todos"
 

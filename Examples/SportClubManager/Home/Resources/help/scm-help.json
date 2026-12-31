@@ -1757,7 +1757,7 @@
 "keywords": [
 "Le funzioni del menù ammistratore"
 ],
-"text": "Menù operatore/amministatore\n\nIl menu amministratore di Sport Club Manager compare quando si accede all'applicazione con le credenziali di utente operatore/amministratore.\n\n Le funzioni del menù ammistratore\n\n Funzioni di menù....... | Pro | Base | Limitazioni versione Base |\n \n Gestione iscrizioni | | | |\n Campagne iscrizioni | x | x | Limitata ad una per stagione |\n Quote iscrizioni | x | x | |\n Iscrizioni | x | x | Limitate al profilo di acquisto |\n Nuova Iscrizione | x | x | Limitate al profilo di acquisto |\n Pagamenti | x | x | |\n Rate iscrizioni | x | x | |\n Situazione | x | x | |\n Gestione Anagrafiche | | | |\n Famiglie | x | x | |\n Membri famiglia | x | x | |\n Nominativi | x | x | |\n Detrazioni | x | x | |\n Visite mediche | x | x | |\n Documenti | x | x | |\n Ambulatori | x | x | |\n Attività | | | |\n Affiliazioni | x | x | |\n Federazioni | x | x | |\n Squadre | x | x | |\n Sponsor | x | x | |\n Tesseramenti | x | x | |\n Amministrazione | | | |\n Dati società | x | x | |\n Consiglio | x | x | |\n Libro soci | x | x | |\n Utenti | x | x | |\n Gestione Contabilità | | | |\n Clienti | | x | |\n Fornitori | | x | |\n Movimenti contabili | | x | |\n Ritenute d'acconto | | x | |\n Consultazione Contabilità | | | |\n Righe contabili | | x | |\n Saldo conti | | x | |\n Bilancio | | x | |\n Bilancio dettagliato | | x | |\n Registro Iva | | x | |\n Gestione Email | | | |\n Testi Email | x | x | |\n Coda Email | x | x | |\n Parametri geografici | | | |\n Nazioni | x | x | |\n Regioni | x | x | |\n Province | x | x | |\n Città/Comuni | x | x | |\n Parametri | | | |\n Parametri gestionali | | | |\n Stagioni | x | x | |\n Categorie | x | x | |\n Campionati | x | x | |\n Partite | x | x | |\n Impianti sportivi | x | x | |\n Tipi visite mediche | x | x | |\n Ruoli giocatori | x | x | |\n Tipi documenti | x | x | |\n Tipi ruoli/mansioni | x | x | |\n Tipi d'impianti | x | x | |\n Taglie | x | x | |\n Parametri di sistema | | | |\n Profili | x | x | |\n Tipologie di sport | x | x | |\n Parametri amministrativi | | | |\n Banche | x | x | |\n Modalità di pagamento | x | x | |\n Parametri contabili | | | |\n Forme giuridiche | | x | |\n Esercizi contabili | | x | |\n Causali contabili | | x | |\n Centri di costo | | x | |\n Conti contabili | | x | |\n Codici IVA | | x | |\n Tipi Registri IVA | | x | |\n Causali automatiche | | x | |\n Utente | | | |\n Dati profilo | x | x | |\n Modifica password | x | x | |\n Informazioni | x | x | |\n Chiudi sessione | x | x | |",
+"text": "Menù operatore/amministatore\n\nIl menu amministratore di Sport Club Manager compare quando si accede all'applicazione con le credenziali di utente operatore/amministratore.\n\n Le funzioni del menù ammistratore\n\n Funzioni di menù....... | Pro | Base | Limitazioni versione Base |\n \n Gestione iscrizioni | | | |\n Campagne iscrizioni | x | x | Limitata ad una per stagione |\n Quote iscrizioni | x | x | |\n Iscrizioni | x | x | Limitate al profilo di acquisto |\n Nuova Iscrizione | x | x | Limitate al profilo di acquisto |\n Pagamenti | x | x | |\n Rate iscrizioni | x | x | |\n Situazione | x | x | |\n Gestione Anagrafiche | | | |\n Famiglie | x | x | |\n Membri famiglia | x | x | |\n Nominativi | x | x | |\n Detrazioni | x | x | |\n Visite mediche | x | x | |\n Documenti | x | x | |\n Ambulatori | x | x | |\n Attività | | | |\n Affiliazioni | x | x | |\n Federazioni | x | x | |\n Squadre | x | x | |\n Sponsor | x | x | |\n Tesseramenti | x | x | |\n Amministrazione | | | |\n Dati società | x | x | |\n Consiglio | x | x | |\n Libro soci | x | x | |\n Utenti | x | x | |\n Gestione Contabilità | | | |\n Clienti | | x | |\n Fornitori | | x | |\n Movimenti contabili | | x | |\n Ritenute d'acconto | | x | |\n Consultazione Contabilità | | | |\n Righe contabili | | x | |\n Saldo conti | | x | |\n Bilancio | | x | |\n Bilancio dettagliato | | x | |\n Registro Iva | | x | |\n Gestione Email | | | |\n Testi Email | x | x | |\n Messaggi in uscita | x | x | |\n Parametri geografici | | | |\n Nazioni | x | x | |\n Regioni | x | x | |\n Province | x | x | |\n Città/Comuni | x | x | |\n Parametri | | | |\n Parametri gestionali | | | |\n Stagioni | x | x | |\n Categorie | x | x | |\n Campionati | x | x | |\n Partite | x | x | |\n Impianti sportivi | x | x | |\n Tipi visite mediche | x | x | |\n Ruoli giocatori | x | x | |\n Tipi documenti | x | x | |\n Tipi ruoli/mansioni | x | x | |\n Tipi d'impianti | x | x | |\n Taglie | x | x | |\n Parametri di sistema | | | |\n Profili | x | x | |\n Tipologie di sport | x | x | |\n Parametri amministrativi | | | |\n Banche | x | x | |\n Modalità di pagamento | x | x | |\n Parametri contabili | | | |\n Forme giuridiche | | x | |\n Esercizi contabili | | x | |\n Causali contabili | | x | |\n Centri di costo | | x | |\n Conti contabili | | x | |\n Codici IVA | | x | |\n Tipi Registri IVA | | x | |\n Causali automatiche | | x | |\n Utente | | | |\n Dati profilo | x | x | |\n Modifica password | x | x | |\n Informazioni | x | x | |\n Chiudi sessione | x | x | |",
 "areas": [
 "segreteria"
 ]
@@ -2178,33 +2178,35 @@
 },
 {
 "id": "emailqueue",
-"title": "Coda Email",
+"title": "Messaggi in uscita",
 "url": "emailqueue.html",
-"summary": "Nel menu amministratore, alla voce Gestione Email è possibile visualizzare la coda delle email automatiche di Sport Club Manager.",
+"summary": "Nel menu amministratore, alla voce Gestione Email, si trovano i messaggi in uscita: le email automatiche di Sport Club Manager, in attesa di invio o già inviate. Il server le invia da solo, pochi secondi dopo che sono state create; un messaggio che non parte viene ritentato più volte, a intervalli crescenti, e poi rest",
 "keywords": [
 "Finestra elenco con filtro di ricerca"
 ],
-"text": "Coda Email\n\nNel menu amministratore, alla voce Gestione Email è possibile visualizzare la coda delle email automatiche di Sport Club Manager.\n\n Finestra elenco con filtro di ricerca\n\nDall'elenco è possibile vedere la lista della coda delle email automatiche della società sportiva.\n\nSul pannello di ricerca è possibile indicare i \"filtri\" di ricerca:\n\n Ricerca libera: (Ricerca su From, To, Oggetto, Testo Mail)\n\n Invio: (Ricerca sullo stato di invio della mail)\n Non Inviate\n Inviate\n\n Tipo mail: (Ricerca sul tipo mail)\n Mail approvazione iscrizione\n Mail di conferma pagamento\n Mail notifica visita medica\n Mail di richiesta accesso nuovo utente\n Mail richiesta nuova password\n Mail ricevuta per detrazioni fiscali disponibile\n Mail richiesta iscrizione\n Mail richiesta pagamento\n Mail iscrizione rifiutata\n Mail rifiuto pagamento\n Mail cambio password\n\nSulla toolbar è possibile effettuare le operazioni di:\n\n Modifica della Mail automatica di Sport Club Manager\n Cancellazione della Mail\n Visualizzazione della Mail\n Aggiornamento elenco (refresh)\n Guida in linea",
+"text": "Messaggi in uscita\n\nNel menu amministratore, alla voce Gestione Email, si trovano i messaggi in uscita: le email automatiche di Sport Club Manager, in attesa di invio o già inviate. Il server le invia da solo, pochi secondi dopo che sono state create; un messaggio che non parte viene ritentato più volte, a intervalli crescenti, e poi resta Fallito con l'errore.\n\n Finestra elenco con filtro di ricerca\n\nSul pannello di ricerca è possibile indicare i \"filtri\" di ricerca:\n\n Ricerca libera: (Ricerca su destinatario e oggetto)\n\n Stato:\n In coda: in attesa di invio\n Inviate\n Fallite: non inviate dopo tutti i tentativi\n Annullate\n\n Tipo mail: (Ricerca sul tipo mail)\n Mail approvazione iscrizione\n Mail di conferma pagamento\n Mail notifica visita medica\n Mail di richiesta accesso nuovo utente\n Mail richiesta nuova password\n Mail ricevuta per detrazioni fiscali disponibile\n Mail richiesta iscrizione\n Mail richiesta pagamento\n Mail iscrizione rifiutata\n Mail rifiuto pagamento\n Mail cambio password\n\nSulla toolbar è possibile effettuare le operazioni di:\n\n Visualizzazione del messaggio\n Riprova: rimette in coda un messaggio Fallito, che il server riprova a inviare\n Annulla: annulla un messaggio In coda o Fallito, che non verrà più inviato\n Aggiornamento elenco (refresh)\n Guida in linea\n\nLe email che contengono una password (nuova password, accesso nuovo utente) sono riservate: dopo l'invio il loro testo viene tolto dalla coda.",
 "areas": [
 "segreteria"
 ]
 },
 {
 "id": "emailqueue_emailqueue",
-"title": "Maschera di Modifica/Visualizzazione mail",
+"title": "Visualizzazione del messaggio",
 "url": "emailqueue_emailqueue.html",
-"summary": "Maschera di Modifica/Visualizzazione mail Maschera di visualizzazione delle mail automatiche di Sport Club Manager.",
+"summary": "Visualizzazione del messaggio Maschera di visualizzazione dei messaggi in uscita di Sport Club Manager. I messaggi non si modificano: un messaggio sbagliato si annulla e si crea di nuovo.",
 "keywords": [
-"Tipo Mail",
-"Mittente",
+"Creato",
+"Canale",
+"Tipo",
 "Destinatario",
 "Oggetto",
-"Contenuto Email",
-"Data Ora Inserimento",
-"Operatore Inserimento",
-"Data Ora Trasmissione"
+"Stato",
+"Tentativi",
+"Prossimo tentativo",
+"Inviato",
+"Ultimo errore"
 ],
-"text": "Maschera di Modifica/Visualizzazione mail\nMaschera di visualizzazione delle mail automatiche di Sport Club Manager.\n\nIn questa maschera è possibile definire:\n\n Tipo Mail\nTipo della mail.\n\n Mittente\nMittente della mail.\n\n Destinatario\nDestinatario della mail.\n\n Oggetto\nOggetto della mail.\n\n Contenuto Email\nContenuto della mail in formato HTML.\n\n Data Ora Inserimento\nData e Ora inserimento della nella coda.\n\n Operatore Inserimento\nOperatore che ha inserito la mail nella coda.\n\n Data Ora Trasmissione\nData e Ora trasmissione della mail, cancellarla causa il rinvio della mail.",
+"text": "Visualizzazione del messaggio\nMaschera di visualizzazione dei messaggi in uscita di Sport Club Manager. I messaggi non si modificano: un messaggio sbagliato si annulla e si crea di nuovo.\n\n Creato\nData e ora in cui il messaggio è stato messo in coda.\n\n Canale\nEmail o SMS.\n\n Tipo\nIl tipo di mail, cioè il testo da cui è stato composto.\n\n Destinatario\nIndirizzo del destinatario.\n\n Oggetto\nOggetto della mail.\n\n Stato\nIn coda, Inviato, Fallito o Annullato.\n\n Tentativi\nQuanti tentativi di invio sono stati fatti.\n\n Prossimo tentativo\nQuando il server proverà a inviarlo.\n\n Inviato\nData e ora dell'invio.\n\n Ultimo errore\nL'errore dell'ultimo tentativo non riuscito.",
 "areas": [
 "segreteria"
 ]

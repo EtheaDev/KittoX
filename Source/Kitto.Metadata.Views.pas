@@ -61,6 +61,7 @@ type
     function GetMailSubject: string;
     function GetMailBody: string;
     function GetMailHTMLBody: string;
+    function GetHelpChatProfile: string;
   strict protected
     const DEFAULT_IMAGE_NAME = 'default_view';
     function GetDisplayLabel: string; virtual;
@@ -86,6 +87,9 @@ type
 
     [YamlNode('ACName', 'Resource name used for access control (defaults to the view name)')]
     property ACName: string read GetACName;
+
+    [YamlNode('HelpChatProfile', 'Help Chat assistant of this view, by name (HelpChat/Profiles). Empty: the one of the home view of the user')]
+    property HelpChatProfile: string read GetHelpChatProfile;
 
     /// <summary>RTTI carrier for the MobileSettings node (e.g.
     /// MobileSettings/Android/Manifest for the home view). Read by path at run time.</summary>
@@ -814,6 +818,11 @@ end;
 function TKView.GetControllerType: string;
 begin
   Result := GetExpandedString('Controller');
+end;
+
+function TKView.GetHelpChatProfile: string;
+begin
+  Result := GetString('HelpChatProfile');
 end;
 
 function TKView.GetViewType: string;

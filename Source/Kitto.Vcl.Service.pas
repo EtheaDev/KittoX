@@ -156,12 +156,25 @@ end;
 
 procedure TKService.ServiceStart(Sender: TService; var Started: Boolean);
 begin
-  Configure;
-  TEFLogger.Instance.LogDetailed('Service start. Updating description...');
-  SetDescription(FServiceDescription);
-  TEFLogger.Instance.LogDetailed('Service start. Turning on web server...');
-  FServer.Active := True;
-  TEFLogger.Instance.LogDetailed('Service start. Web server on.');
+  try
+    Configure;
+    TEFLogger.Instance.LogDetailed('Service start. Updating description...');
+    SetDescription(FServiceDescription);
+    TEFLogger.Instance.LogDetailed('Service start. Turning on web server...');
+    FServer.Active := True;
+    TEFLogger.Instance.LogDetailed('Service start. Web server on.');
+  except
+    // The service manager reports the service stopped with error -1.
+    on E: Exception do
+    begin
+      TEFLogger.Instance.Log('Service start failed: ' + E.Message, TEFLogger.LOG_ALWAYS);
+      Started := False;
+      if ErrCode = 0 then
+        ErrCode := DWORD(-1);
+      if ExitCode = 0 then
+        ExitCode := -1;
+    end;
+  end;
 end;
 
 procedure TKService.ServiceStop(Sender: TService; var Stopped: Boolean);

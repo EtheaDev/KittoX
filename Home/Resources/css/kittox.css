@@ -1147,6 +1147,42 @@ body.kx-preview .kx-preview-host {
   word-wrap: break-word;
 }
 
+.kx-msgbox-text {
+  margin: 0 0 8px;
+}
+
+.kx-msgbox-text:last-child {
+  margin-bottom: 0;
+}
+
+/* A provisional password shown once (TemporaryPassword tool): selectable in one click. */
+.kx-temporary-password {
+  margin: 4px 0 12px;
+  padding: 8px 12px;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 1.4em;
+  letter-spacing: 0.1em;
+  text-align: center;
+  user-select: all;
+  border: 1px dashed var(--kx-accent);
+  border-radius: 4px;
+}
+
+/* A document in a box (KXPrintableDocumentHTML): wide, as tall as the window. */
+.kx-msgbox-dialog.kx-msgbox-wide {
+  width: min(64em, 95vw);
+  max-width: none;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.kx-msgbox-dialog.kx-msgbox-wide .kx-msgbox-body {
+  max-height: none;
+  flex: 1;
+  min-height: 0;
+}
+
 .kx-msgbox-footer {
   padding: 8px 12px;
   text-align: right;
@@ -1467,6 +1503,14 @@ body.kx-mobile .kx-dialog {
   gap: 8px;
 }
 
+/* The hint under a field of the reset and registration dialogs; its margin
+   (the width of the labels) comes from the controller. */
+.kx-login-field-hint {
+  margin-top: -4px;
+  font-size: 11px;
+  color: var(--kx-text-muted);
+}
+
 .kx-login-field-label {
   text-align: right;
   font-size: var(--kx-font-size);
@@ -1656,6 +1700,83 @@ select.kx-login-field-input {
   background: var(--kx-error-surface);
   border: 1px solid var(--kx-error-border);
   border-radius: 4px;
+}
+
+/* Second step of a login with a second factor (Auth/TwoFactor). */
+.kx-login-info {
+  color: var(--kx-text-secondary);
+  font-size: var(--kx-font-size);
+  text-align: center;
+  padding: 8px;
+}
+
+.kx-login-otp-hint {
+  font-size: var(--kx-font-size);
+  color: var(--kx-text-secondary);
+  padding-bottom: 4px;
+}
+
+/* ===== TwoFactorSetup dialog (body from Templates/TwoFactorSetup.html) ===== */
+.kx-2fa {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 16px;
+}
+
+.kx-2fa-intro {
+  margin: 0;
+  font-size: var(--kx-font-size);
+}
+
+.kx-2fa-enrol {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+/* Black on white whatever the theme: a camera reads it better. */
+.kx-2fa-qr .kx-qrcode {
+  width: 180px;
+  height: 180px;
+  background: #fff;
+  padding: 4px;
+  border-radius: 4px;
+}
+
+.kx-2fa-key {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.kx-2fa-key-label,
+.kx-2fa-account {
+  font-size: var(--kx-font-size);
+  color: var(--kx-text-secondary);
+}
+
+.kx-2fa-key-value {
+  font-family: monospace;
+  font-size: calc(var(--kx-font-size) + 1px);
+  word-break: break-all;
+  user-select: all;
+}
+
+.kx-2fa-button + .kx-2fa-button {
+  margin-left: 6px;
+}
+
+.kx-2fa-codes {
+  font-family: monospace;
+  font-size: calc(var(--kx-font-size) + 2px);
+  padding: 8px 12px;
+  background: var(--kx-surface-alt);
+  border: 1px solid var(--kx-border);
+  border-radius: 4px;
+  user-select: all;
 }
 
 /* ===== ResetPassword / ChangePassword Form (reuses login field styles) ===== */
@@ -1993,6 +2114,17 @@ body.kx-mobile .kx-login-dialog {
   min-width: 0;
   margin-left: auto;
   padding-left: 8px;
+}
+
+/* DateRangeSearch: the two dates side by side. */
+.kx-filter-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.kx-filter-range-sep {
+  color: var(--kx-text-secondary);
 }
 
 /* Spacer: filler row (Spacer: node) as tall as an input row, so what follows
@@ -5159,6 +5291,7 @@ body:has(.kx-dialog-overlay) .kx-chat-host-region { position: relative; z-index:
   cursor: pointer; line-height: 1; }
 .kx-chat-clip:hover { color: var(--kx-text, #222); border-color: var(--kx-accent, #d9534f); }
 .kx-chat-clip:disabled { opacity: .5; cursor: default; }
+.kx-chat-clip[hidden] { display: none; }
 .kx-chat-clip .kx-icon { width: 17px; height: 17px; }
 
 /* While a file is dragged over the panel. An inset outline rather than a border,

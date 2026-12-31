@@ -100,6 +100,9 @@
   // reply is being written, and that must not send the answer to another
   // conversation.
   var profile = '';
+  // Whether the assistant in the panel accepts files: the page says whether any
+  // does (KX_CFG.helpChatAttach), the identity of the panel says for this one.
+  var profileAttach = true;
 
   // The models the user may choose from for that assistant, as the server
   // declares them with the identity ({name, provider, model, icon}), and the one
@@ -194,7 +197,7 @@
 
   function attachOn() {
     var cfg = window.KX_CFG || {};
-    return cfg.helpChatAttach === true;
+    return cfg.helpChatAttach === true && profileAttach;
   }
 
   function acceptList() {
@@ -289,7 +292,7 @@
       '<div class="kx-chat-attbar"></div>' +
       '<div class="kx-chat-footer">' +
         (attachOn()
-          ? '<input type="file" class="kx-chat-file" accept="' + acceptList() + '" multiple hidden>' +
+          ? '<input type="file" class="kx-chat-fileinput" accept="' + acceptList() + '" multiple hidden>' +
             '<button type="button" class="kx-chat-clip" title="' + t('attach', 'Attach a file') +
             '" aria-label="' + t('attach', 'Attach a file') + '">' + iconHtml('attach_file') + '</button>'
           : '') +
@@ -311,7 +314,7 @@
       langs: panel.querySelector('.kx-chat-langslot'),
       models: panel.querySelector('.kx-chat-modelslot'),
       attbar: panel.querySelector('.kx-chat-attbar'),
-      file: panel.querySelector('.kx-chat-file'),
+      file: panel.querySelector('.kx-chat-fileinput'),
       clip: panel.querySelector('.kx-chat-clip'),
       chatsBtn: panel.querySelector('.kx-chat-hbtn[data-action="chats"]'),
       clearBtn: panel.querySelector('.kx-chat-hbtn[data-action="clear"]'),
@@ -832,6 +835,11 @@
     modelDefault = ident.getAttribute('data-model-default') || '';
     modelUser = ident.getAttribute('data-user') || '';
     skillsOn = (ident.getAttribute('data-skills') || '').split(',').filter(Boolean);
+    var wasAttach = profileAttach;
+    profileAttach = ident.getAttribute('data-attach') !== '0';
+    if (ui.clip) { ui.clip.hidden = !profileAttach; }
+    if (!profileAttach) { setBar(''); }
+    else if (!wasAttach) { loadAttachments(); }
     var micon = ident.getAttribute('data-model-icon') || '';
     soleModel = micon ? { icon: micon, label: ident.getAttribute('data-model-label') || '' } : null;
     renderModels();
@@ -1176,6 +1184,9 @@
   // The first load of the panel in this page: a reply that waited for the
   // page before (closed, reloaded) is closed by the server, not resumed.
   var freshPage = true;
+  // The assistant a request of the application named: the next load of the
+  // panel asks for it, instead of the one of the screen.
+  var requestedProfile = null;
 
   function loadHistory() {
     // The screen decides which assistant answers, and only here: from this
@@ -1183,6 +1194,10 @@
     var view = currentViewName();
     var qs = new URLSearchParams();
     if (view) { qs.set('viewName', view); }
+    if (requestedProfile !== null) {
+      if (requestedProfile) { qs.set('profile', requestedProfile); }
+      requestedProfile = null;
+    }
     // Said until the server has heard it: a first load that fails must not
     // turn the next one into an ordinary reopening.
     var fresh = freshPage;
@@ -1596,11 +1611,34 @@
     });
   }
 
+  // A request of the application (a tool such as AskAssistant) was sent by the
+  // server: the question and its reply are already in the conversation of
+  // that assistant. The panel opens on it, reloaded, and follows the reply.
+  function showRequest(marker) {
+    var reqProfile = marker.getAttribute('data-profile') || '';
+    if (marker.parentNode) { marker.parentNode.removeChild(marker); }
+    if (!ui) { return; }
+    stopWaiting();
+    requestedProfile = reqProfile;
+    // Said at once, so the bar of the attachments asks for this assistant's;
+    // the panel endpoint confirms it with the identity it returns.
+    profile = reqProfile;
+    loaded = false;
+    if (isOpen) {
+      historyLoading = loadHistory();
+      loadAttachments();
+    } else {
+      open(true);
+    }
+  }
+
   function watchErrors() {
     new MutationObserver(function (mutations) {
       mutations.forEach(function (m) {
         m.addedNodes.forEach(function (node) {
           if (node.nodeType !== 1 || !node.querySelector) { return; }
+          var req = node.classList.contains('kx-chat-request') ? node : node.querySelector('.kx-chat-request');
+          if (req) { showRequest(req); return; }
           var dlg = node.classList.contains('kx-msgbox-dialog') ? node : node.querySelector('.kx-msgbox-dialog');
           if (dlg) { takeErrorDialog(dlg); }
         });

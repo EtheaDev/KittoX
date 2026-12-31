@@ -62,6 +62,7 @@ uses
   EF.Sys,
   EF.Tree,
   Kitto.Config,
+  Kitto.DB.Migrations,
   Kitto.Web.Host,
   Kitto.Web.Application;
 
@@ -135,6 +136,7 @@ var
   LLogEndPoint: TKConsoleLogEndpoint;
   LServer: TKWebHost;
   LApplication: TKWebApplication;
+  LExitCode: Integer;
   {$IFDEF POSIX}
   LSignal: Integer;
   {$ENDIF}
@@ -171,8 +173,16 @@ begin
   BlockTerminationSignals;
   {$ENDIF}
   LLogEndPoint := nil;
-  Configure;
   try
+    Configure;
+    // -migrate, -migrate-status, -migrate-baseline N: the command is run and
+    // the program ends, with its outcome in the exit code.
+    if KXRunMigrationCommandLine(LExitCode) then
+    begin
+      ExitCode := LExitCode;
+      FreeAndNil(LLogEndPoint);
+      Exit;
+    end;
     WriteLn(Format(_('Build date: %s'), [DateTimeToStr(GetFileDateTime(ParamStr(0)))]));
     TEFLogger.Instance.LogDetailed('Console start. Initializing web server...');
     // Which stack serves it is in Server/Engine; the console does not care.
@@ -198,9 +208,19 @@ begin
     finally
       FreeAndNil(LServer);
     end;
-  finally
-    FreeAndNil(LLogEndPoint);
+  except
+    // A start that fails ends the process with -1, unless an exit code
+    // was already set, so that a script or systemd sees it.
+    on E: Exception do
+    begin
+      TEFLogger.Instance.Log('Start failed: ' + E.Message, TEFLogger.LOG_ALWAYS);
+      if not Assigned(LLogEndPoint) then
+        WriteLn(ErrOutput, 'Start failed: ' + E.Message);
+      if ExitCode = 0 then
+        ExitCode := -1;
+    end;
   end;
+  FreeAndNil(LLogEndPoint);
 end;
 
 { TKConsoleLogEndpoint }

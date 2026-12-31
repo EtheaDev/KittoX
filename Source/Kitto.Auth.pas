@@ -32,6 +32,26 @@ uses
   EF.Tree;
 
 type
+  /// <summary>Whether users log in with a second factor (Auth/TwoFactor):
+  /// never, when they have turned it on, or always (those who have not are
+  /// made to turn it on right after the login).</summary>
+  TKTwoFactorMode = (tfmNone, tfmOptional, tfmRequired);
+
+  /// <summary>The stored state of a user's second factor.</summary>
+  TKTwoFactorData = record
+    /// <summary>The TOTP secret, Base32, in clear (already passed through
+    /// TKAuthenticator.DecryptTwoFactorSecret). Empty: not turned on.</summary>
+    Secret: string;
+    /// <summary>The last time step accepted: a code of this step or of an
+    /// earlier one is not accepted again.</summary>
+    LastStep: Int64;
+    /// <summary>The SHA-256 hashes of the unused recovery codes, separated by
+    /// spaces.</summary>
+    RecoveryCodes: string;
+    /// <summary>True when the user has a second factor.</summary>
+    function IsEnabled: Boolean;
+  end;
+
   /// <summary>
   ///   <para>Abstract base authenticator. An authenticator defines a method
   ///   for user authentication.</para>
@@ -45,6 +65,12 @@ type
     class threadvar FCurrent: TKAuthenticator;
     procedure ClearAuthData;
     procedure AssignSessionAuthData(const AAuthData: TEFNode);
+    /// <summary>The second-factor step of Authenticate, after the password
+    /// matched. True when no code is needed (mode None, factor off,
+    /// passepartout) or AOtpCode is valid. Without a code where one is needed
+    /// it sets SecondFactorRequired in AAuthData, so the login can ask for it.
+    /// Records TwoFactorEnabled in AAuthData for MustSetupTwoFactor.</summary>
+    function CheckSecondFactor(const AAuthData: TEFNode; const AOtpCode: string): Boolean;
   strict
   private
     FIsBCrypted: Boolean;
@@ -114,11 +140,6 @@ type
     /// than once per session.</remarks>
     procedure SetPassword(const AValue: string); virtual;
 
-    /// <summary>For PIN-based authenticators, this function should return
-    /// the current user's secret code (to generate the 6-digit one time PIN).
-    /// The default implementation returns a blank string.</summary>
-    function GetSecretCode: string; virtual;
-
     /// <summary>Returns True if the authentication data contains a custom field
     /// called MUST_CHANGE_PASSWORD with value 1. Override this method to implement a
     /// custom way of signaling that the user needs to change his password.</summary>
@@ -128,6 +149,41 @@ type
     /// called MUST_CONFIRM_ACCESS with value 1. Override this method to implement a
     /// custom way of signaling that the user needs to confirm the access to the system.</summary>
     function GetMustConfirmAccess: Boolean; virtual;
+
+    /// <summary>
+    ///  Reads the second-factor state of AUserName from wherever the
+    ///  authenticator keeps it. False when it cannot (unknown user, or no
+    ///  storage: the default). Implementations return the secret decrypted.
+    /// </summary>
+    function ReadTwoFactorData(const AUserName: string;
+      out AData: TKTwoFactorData): Boolean; virtual;
+    /// <summary>Stores the whole second-factor state of AUserName (secret
+    /// encrypted by the implementation). An empty secret turns the factor off.
+    /// The default raises: no storage.</summary>
+    procedure WriteTwoFactorData(const AUserName: string;
+      const AData: TKTwoFactorData); virtual;
+    /// <summary>
+    ///  Records AStep as the last step accepted for AUserName, only if it is
+    ///  after the stored one, and says whether it was: False means that the
+    ///  code was used meanwhile by another request. The default reads and
+    ///  writes the whole state; the DB authenticator does it with one
+    ///  conditional update, which is atomic.
+    /// </summary>
+    function WriteTwoFactorLastStep(const AUserName: string;
+      const AStep: Int64): Boolean; virtual;
+    /// <summary>Stores the recovery-code hashes of AUserName. The default
+    /// reads and writes the whole state.</summary>
+    procedure WriteTwoFactorRecoveryCodes(const AUserName, AHashes: string); virtual;
+    /// <summary>Turns the TOTP secret into what is stored. The default
+    /// encrypts it with Secrets/DataKey when that is set (EF.Crypto, "v1:..."),
+    /// and stores it as it is otherwise.</summary>
+    function EncryptTwoFactorSecret(const ASecret: string): string; virtual;
+    /// <summary>The inverse of EncryptTwoFactorSecret. The default decrypts a
+    /// value written as "v1:..." and returns any other as it is, so the
+    /// secrets stored before the key was set keep working.</summary>
+    function DecryptTwoFactorSecret(const AStoredSecret: string): string; virtual;
+    /// <summary>Implements MustSetupTwoFactor.</summary>
+    function GetMustSetupTwoFactor: Boolean; virtual;
   public
     /// <summary>Defines the auth data on the current session and creates the
     /// auth macro expander.</summary>
@@ -191,11 +247,6 @@ type
     /// string.</summary>
     property Password: string read GetPassword write SetPassword;
 
-    /// <summary>For PIN-based authenticators, returns the current user's
-    /// secret code (to generate the 6-digit one time PIN).
-    /// The default implementation returns a blank string.</summary>
-    property SecretCode: string read GetSecretCode;
-
     /// <summary>Returns True if the autheticator uses clear passwords, False
     /// if hashing is used. Only meaningful for password-based authenticators.
     /// By default, returns True.</summary>
@@ -215,6 +266,12 @@ type
     /// a pre-requisite to access to system.</summary>
     property MustConfirmAccess: Boolean read GetMustConfirmAccess;
 
+    /// <summary>True when Auth/TwoFactor is Required and the authenticated
+    /// user has not turned the second factor on yet: the TwoFactorSetup view
+    /// is imposed, as ChangePassword is by MustChangePassword. Never for a
+    /// passepartout login.</summary>
+    property MustSetupTwoFactor: Boolean read GetMustSetupTwoFactor;
+
     /// <summary>
     ///  Called (with no authenticated user) when a password reset is initiated.
     ///  Override this method to implement an application-defined scheme, such
@@ -225,20 +282,19 @@ type
     /// </summary>
     procedure ResetPassword(const AParams: TEFNode); virtual; abstract;
 
+    /// <summary>
+    ///  Registers a new user from the login page (endpoint
+    ///  kx/registernewuser, controller RegisterNewUser), with no
+    ///  authenticated user. AParams has UserName, EmailAddress and the extra
+    ///  fields of the view. Raise EKRegistrationRefused for a refusal the
+    ///  person must read; any other error is only logged. Not available by
+    ///  default; TKDBAuthenticator implements it.
+    /// </summary>
+    procedure RegisterNewUser(const AParams: TEFNode); virtual;
+
     /// <summary>Thread-local reference to the currently active authenticator
     /// instance for the request being served.</summary>
     class property Current: TKAuthenticator read GetCurrent write SetCurrent;
-
-    /// <summary>
-    ///  Called (with no authenticated user) when a QR code (for PIN authentication)
-    ///  is requested. Override this method to implement an application-defined
-    ///  scheme, such as generating a QR code containing the secret to share with
-    ///  the third party authenticator app and emailing it to the user.
-    ///  The specified params depend on the calling controller.
-    ///  A standard controller might specify the user name (UserName) and
-    ///  email address (EmailAddress) to which the generated QR code should be sent.
-    /// </summary>
-    procedure QRGenerate(const AParams: TEFNode); virtual; abstract;
 
     /// <summary>Returns True if the supplied password hash matches the stored
     /// one. Concrete authenticators define the actual matching rules.</summary>
@@ -302,6 +358,40 @@ type
     /// field). Public so the engine can attach/read its parsed config; the base
     /// frees it. Assigning a new value frees the previous one.</summary>
     property JWTState: TObject read FJWTState write SetJWTState;
+  public
+    /// <summary>True when the authenticator can store a second factor
+    /// (overrides ReadTwoFactorData and WriteTwoFactorData). Default False.</summary>
+    function SupportsTwoFactor: Boolean; virtual;
+    /// <summary>Auth/TwoFactor: None (default), Optional or Required. Always
+    /// None when the authenticator does not support a second factor.</summary>
+    function TwoFactorMode: TKTwoFactorMode;
+    /// <summary>The issuer an authenticator app shows next to the account:
+    /// Auth/TwoFactor/Issuer, or the application title.</summary>
+    function TwoFactorIssuer: string;
+    /// <summary>True when AUserName has turned the second factor on.</summary>
+    function IsTwoFactorEnabledFor(const AUserName: string): Boolean;
+    /// <summary>
+    ///  Checks a code for AUserName: a TOTP code of the current time step (one
+    ///  step either side, never one already accepted), or one of the unused
+    ///  recovery codes, which is then spent. Records what it used.
+    /// </summary>
+    function VerifySecondFactor(const AUserName, ACode: string): Boolean;
+    /// <summary>
+    ///  Turns the second factor on for AUserName with ASecret (Base32, the one
+    ///  shown to the user), if ACode is a valid code of it: stores it with new
+    ///  recovery codes, returned in clear in ARecoveryCodes (shown once, only
+    ///  their hashes are stored). False when the code is wrong.
+    /// </summary>
+    function EnableTwoFactor(const AUserName, ASecret, ACode: string;
+      out ARecoveryCodes: TArray<string>): Boolean;
+    /// <summary>Turns the second factor off for AUserName (secret, last step
+    /// and recovery codes cleared). Also what an administrator's reset does.</summary>
+    procedure DisableTwoFactor(const AUserName: string);
+    /// <summary>Replaces the recovery codes of AUserName with new ones,
+    /// returned in clear.</summary>
+    function RenewTwoFactorRecoveryCodes(const AUserName: string): TArray<string>;
+    /// <summary>How many unused recovery codes AUserName has.</summary>
+    function TwoFactorRecoveryCodeCount(const AUserName: string): Integer;
   end;
   /// <summary>Metaclass reference used to register and create authenticators
   /// by class.</summary>
@@ -339,11 +429,10 @@ type
     procedure InternalDefineAuthData(const AAuthData: TEFNode); override;
     function GetUserName: string; override;
     function GetPassword: string; override;
-    function GetSecretCode: string; override;
 
     /// <summary>
-    ///  The body of InternalDefineAuthData: declares the UserName, Password,
-    ///  Language and SecretCode auth items. Not virtual, and kept apart from the
+    ///  The body of InternalDefineAuthData: declares the UserName, Password
+    ///  and Language auth items. Not virtual, and kept apart from the
     ///  virtual method for the same reason as TKAuthenticator.ApplyConfigDefaults
     ///  — a decorator that re-declares InternalDefineAuthData as abstract can
     ///  still reach this behaviour when it has to answer locally.
@@ -370,8 +459,6 @@ type
     function SupportsPasswordChange: Boolean; override;
     /// <summary>Raises: there is no account whose password could be reset.</summary>
     procedure ResetPassword(const AParams: TEFNode); override;
-    /// <summary>Raises: no per-user secret exists to enrol a device with.</summary>
-    procedure QRGenerate(const AParams: TEFNode); override;
     /// <summary>Always False. No password is stored, so nothing can match one,
     /// and returning True would make an empty password look verified.</summary>
     function IsPasswordMatching(const ASuppliedPasswordHash: string;
@@ -424,7 +511,11 @@ uses
   System.SysUtils,
   EF.StrUtils,
   EF.Localization,
+  EF.Logger,
+  EF.Crypto,
   Kitto.Types,
+  Kitto.Config,
+  Kitto.Auth.TOTP,
   Kitto.Web.Application,
   Kitto.Web.Session;
 
@@ -480,11 +571,6 @@ end;
 procedure TKNullAuthenticator.ResetPassword(const AParams: TEFNode);
 begin
   raise EKError.Create(_('Password reset is not available: this application does not authenticate users.'));
-end;
-
-procedure TKNullAuthenticator.QRGenerate(const AParams: TEFNode);
-begin
-  raise EKError.Create(_('PIN/QR authentication is not available: this application does not authenticate users.'));
 end;
 
 function TKNullAuthenticator.IsPasswordMatching(const ASuppliedPasswordHash,
@@ -625,11 +711,6 @@ begin
   Result := '';
 end;
 
-function TKAuthenticator.GetSecretCode: string;
-begin
-  Result := '';
-end;
-
 function TKAuthenticator.GetMustChangePassword: Boolean;
 begin
   Result := TKWebSession.Current.AuthData.GetInteger('MUST_CHANGE_PASSWORD') = 1;
@@ -684,7 +765,7 @@ begin
   end;
 
   // Seed any EXTRA default that is not one of the standard auth items handled
-  // above (UserName/Password/Language/SecretCode). This lets the config pre-set
+  // above (UserName/Password/Language). This lets the config pre-set
   // an application-specific auth field the standard flow does not declare -- most
   // usefully the user profile that a %Auth:<field>% macro reads to resolve a
   // profile-dependent HomeView. Example: with
@@ -775,6 +856,11 @@ procedure TKAuthenticator.SetPassword(const AValue: string);
 begin
 end;
 
+procedure TKAuthenticator.RegisterNewUser(const AParams: TEFNode);
+begin
+  raise EKError.Create(_('Self-registration is not available with this login type.'));
+end;
+
 procedure TKAuthenticator.ClearAuthData;
 begin
   // Under the session's auth lock: a page refresh of the same session, on
@@ -817,15 +903,25 @@ begin
 end;
 
 function TKAuthenticator.Authenticate(const AAuthData: TEFNode): Boolean;
+var
+  LOtpCode: string;
 begin
   Assert(Assigned(AAuthData), 'Assigned(AAuthData)');
 
   Result := False;
+  // The second-factor code, if the caller supplied one, is taken out of the
+  // auth data before anything copies it to the session: it is a credential,
+  // and the auth data is what the %Auth:...% macros read.
+  LOtpCode := Trim(AAuthData.GetString('OtpCode'));
+  AAuthData.DeleteNode('OtpCode');
+  AAuthData.DeleteNode('SecondFactorRequired');
   // Make sure the macros are enabled while authenticating.
   AssignSessionAuthData(AAuthData);
   try
     InternalBeforeAuthenticate(AAuthData);
     Result := InternalAuthenticate(AAuthData);
+    if Result then
+      Result := CheckSecondFactor(AAuthData, LOtpCode);
     TKWebSession.Current.IsAuthenticated := Result;
     if Result then
     begin
@@ -846,16 +942,237 @@ begin
   end;
 end;
 
+function TKAuthenticator.CheckSecondFactor(const AAuthData: TEFNode;
+  const AOtpCode: string): Boolean;
+var
+  LUserName: string;
+  LEnabled: Boolean;
+begin
+  Result := True;
+  if TwoFactorMode = tfmNone then
+    Exit;
+  // The passepartout is the technician's master key: it opens every account
+  // as it always did, without the user's phone.
+  if AAuthData.GetBoolean('IsPassepartoutAuthentication') then
+    Exit;
+  LUserName := AAuthData.GetString('UserName');
+  LEnabled := IsTwoFactorEnabledFor(LUserName);
+  AAuthData.SetBoolean('TwoFactorEnabled', LEnabled);
+  if not LEnabled then
+    Exit;
+  if AOtpCode = '' then
+  begin
+    AAuthData.SetBoolean('SecondFactorRequired', True);
+    Result := False;
+  end
+  else
+  begin
+    Result := VerifySecondFactor(LUserName, AOtpCode);
+    if not Result then
+      TEFLogger.Instance.LogFmt('Authentication refused for user %s: wrong second-factor code.',
+        [LUserName], TEFLogger.LOG_DETAILED);
+  end;
+end;
+
+{ TKTwoFactorData }
+
+function TKTwoFactorData.IsEnabled: Boolean;
+begin
+  Result := Secret <> '';
+end;
+
+{ TKAuthenticator: second factor }
+
+function TKAuthenticator.SupportsTwoFactor: Boolean;
+begin
+  Result := False;
+end;
+
+function TKAuthenticator.TwoFactorMode: TKTwoFactorMode;
+var
+  LValue: string;
+begin
+  Result := tfmNone;
+  if not SupportsTwoFactor then
+    Exit;
+  LValue := Config.GetString('TwoFactor');
+  if SameText(LValue, 'Optional') then
+    Result := tfmOptional
+  else if SameText(LValue, 'Required') then
+    Result := tfmRequired
+  else if (LValue <> '') and not SameText(LValue, 'None') then
+    raise EKError.CreateFmt(_('Auth/TwoFactor: unknown value "%s" (None, Optional or Required).'), [LValue]);
+end;
+
+function TKAuthenticator.TwoFactorIssuer: string;
+begin
+  Result := Config.GetExpandedString('TwoFactor/Issuer');
+  if Result = '' then
+    Result := _(TKConfig.Instance.AppTitle);
+end;
+
+function TKAuthenticator.ReadTwoFactorData(const AUserName: string;
+  out AData: TKTwoFactorData): Boolean;
+begin
+  AData := Default(TKTwoFactorData);
+  Result := False;
+end;
+
+procedure TKAuthenticator.WriteTwoFactorData(const AUserName: string;
+  const AData: TKTwoFactorData);
+begin
+  raise EKError.Create(_('This login type cannot store a second authentication factor.'));
+end;
+
+function TKAuthenticator.WriteTwoFactorLastStep(const AUserName: string;
+  const AStep: Int64): Boolean;
+var
+  LData: TKTwoFactorData;
+begin
+  Result := ReadTwoFactorData(AUserName, LData) and (AStep > LData.LastStep);
+  if Result then
+  begin
+    LData.LastStep := AStep;
+    WriteTwoFactorData(AUserName, LData);
+  end;
+end;
+
+procedure TKAuthenticator.WriteTwoFactorRecoveryCodes(const AUserName, AHashes: string);
+var
+  LData: TKTwoFactorData;
+begin
+  if ReadTwoFactorData(AUserName, LData) then
+  begin
+    LData.RecoveryCodes := AHashes;
+    WriteTwoFactorData(AUserName, LData);
+  end;
+end;
+
+function TKAuthenticator.EncryptTwoFactorSecret(const ASecret: string): string;
+begin
+  if (ASecret <> '') and TKConfig.Instance.Secrets.HasDataKey then
+    Result := TKConfig.Instance.Secrets.EncryptData(ASecret)
+  else
+    Result := ASecret;
+end;
+
+function TKAuthenticator.DecryptTwoFactorSecret(const AStoredSecret: string): string;
+begin
+  if IsEncryptedData(AStoredSecret) then
+    Result := TKConfig.Instance.Secrets.DecryptData(AStoredSecret)
+  else
+    Result := AStoredSecret;
+end;
+
+function TKAuthenticator.IsTwoFactorEnabledFor(const AUserName: string): Boolean;
+var
+  LData: TKTwoFactorData;
+begin
+  Result := (AUserName <> '') and ReadTwoFactorData(AUserName, LData) and LData.IsEnabled;
+end;
+
+function TKAuthenticator.VerifySecondFactor(const AUserName, ACode: string): Boolean;
+var
+  LData: TKTwoFactorData;
+  LStep: Int64;
+  LRemaining: string;
+begin
+  Result := False;
+  if (AUserName = '') or (Trim(ACode) = '') then
+    Exit;
+  if not ReadTwoFactorData(AUserName, LData) or not LData.IsEnabled then
+    Exit;
+  if TKTOTP.IsNumericCode(ACode) then
+    // The conditional write is what makes the code single-use when two
+    // requests bring it at the same time: only one of them records the step.
+    Result := TKTOTP.VerifyCode(LData.Secret, ACode, LData.LastStep, LStep)
+      and WriteTwoFactorLastStep(AUserName, LStep)
+  else if TKTOTP.ConsumeRecoveryCode(LData.RecoveryCodes, ACode, LRemaining) then
+  begin
+    WriteTwoFactorRecoveryCodes(AUserName, LRemaining);
+    TEFLogger.Instance.LogFmt('User %s logged in with a recovery code (%d left).',
+      [AUserName, TKTOTP.RecoveryCodeCount(LRemaining)], TEFLogger.LOG_ALWAYS);
+    Result := True;
+  end;
+end;
+
+function TKAuthenticator.EnableTwoFactor(const AUserName, ASecret, ACode: string;
+  out ARecoveryCodes: TArray<string>): Boolean;
+var
+  LData: TKTwoFactorData;
+  LStep: Int64;
+begin
+  ARecoveryCodes := [];
+  Result := (AUserName <> '') and (ASecret <> '')
+    and TKTOTP.VerifyCode(ASecret, ACode, 0, LStep);
+  if not Result then
+    Exit;
+  ARecoveryCodes := TKTOTP.GenerateRecoveryCodes;
+  LData.Secret := ASecret;
+  // The code just typed is spent: it cannot also open the next login.
+  LData.LastStep := LStep;
+  LData.RecoveryCodes := TKTOTP.HashRecoveryCodes(ARecoveryCodes);
+  WriteTwoFactorData(AUserName, LData);
+  TEFLogger.Instance.LogFmt('Second factor turned on for user %s.', [AUserName], TEFLogger.LOG_ALWAYS);
+end;
+
+procedure TKAuthenticator.DisableTwoFactor(const AUserName: string);
+begin
+  WriteTwoFactorData(AUserName, Default(TKTwoFactorData));
+  TEFLogger.Instance.LogFmt('Second factor turned off for user %s.', [AUserName], TEFLogger.LOG_ALWAYS);
+end;
+
+function TKAuthenticator.RenewTwoFactorRecoveryCodes(const AUserName: string): TArray<string>;
+begin
+  if not IsTwoFactorEnabledFor(AUserName) then
+    raise EKError.Create(_('The second authentication factor is not active.'));
+  Result := TKTOTP.GenerateRecoveryCodes;
+  WriteTwoFactorRecoveryCodes(AUserName, TKTOTP.HashRecoveryCodes(Result));
+end;
+
+function TKAuthenticator.TwoFactorRecoveryCodeCount(const AUserName: string): Integer;
+var
+  LData: TKTwoFactorData;
+begin
+  if ReadTwoFactorData(AUserName, LData) then
+    Result := TKTOTP.RecoveryCodeCount(LData.RecoveryCodes)
+  else
+    Result := 0;
+end;
+
+function TKAuthenticator.GetMustSetupTwoFactor: Boolean;
+var
+  LNode: TEFNode;
+  LEnabled: Boolean;
+begin
+  Result := (TwoFactorMode = tfmRequired) and IsAuthenticated
+    and not AuthData.GetBoolean('IsPassepartoutAuthentication');
+  if not Result then
+    Exit;
+  // Asked on every request by the imposed-step gate: the answer is kept in
+  // the auth data, set at the login and by the setup. A session rebuilt from
+  // a token (RehydrateAuthData) does not have it, and reads it once.
+  LNode := AuthData.FindNode('TwoFactorEnabled');
+  if Assigned(LNode) then
+    LEnabled := LNode.AsBoolean
+  else
+  begin
+    LEnabled := IsTwoFactorEnabledFor(UserName);
+    TKWebSession.Current.LockAuthData;
+    try
+      AuthData.SetBoolean('TwoFactorEnabled', LEnabled);
+    finally
+      TKWebSession.Current.UnlockAuthData;
+    end;
+  end;
+  Result := not LEnabled;
+end;
+
 { TKClassicAuthenticator }
 
 function TKClassicAuthenticator.GetPassword: string;
 begin
   Result := TKWebSession.Current.AuthData.GetString('Password');
-end;
-
-function TKClassicAuthenticator.GetSecretCode: string;
-begin
-  Result := TKWebSession.Current.AuthData.GetString('SecretCode');
 end;
 
 function TKClassicAuthenticator.GetUserName: string;
@@ -873,7 +1190,6 @@ begin
   AAuthData.SetString('UserName', '');
   AAuthData.SetString('Password', '');
   AAuthData.SetString('Language', '');
-  AAuthData.SetString('SecretCode','');
 end;
 
 initialization

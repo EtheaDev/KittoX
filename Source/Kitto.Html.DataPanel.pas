@@ -736,6 +736,42 @@ begin
         SBCol.Append(TKXEditorFactory.RenderSelectInput(LCtx, LPairs, True));
       end
       // --- List (static dropdown) ---
+      else if SameText(LFilterType, 'List') and (LNode.GetString('FieldName') <> '') then
+      begin
+        // The values of the field (its AllowedValues), after a first option
+        // that filters nothing; then the filter's own Items, if any.
+        var LAllLabel := LNode.GetExpandedString('AllLabel');
+        if LAllLabel = '' then
+          LAllLabel := _('All')
+        else
+          LAllLabel := _(LAllLabel);
+        var LPairs: TEFPairs := [TEFPair.Create('', LAllLabel)] + KXFilterListOptions(LNode, AViewTable);
+        // DefaultValue, else the first of its own Items marked IsDefault.
+        LDefaultKey := LNode.GetExpandedString('DefaultValue');
+        LSubItemsNode := LNode.FindNode('Items');
+        if (LDefaultKey = '') and Assigned(LSubItemsNode) then
+          for J := 0 to LSubItemsNode.ChildCount - 1 do
+            if LSubItemsNode.Children[J].GetBoolean('IsDefault') then
+            begin
+              LDefaultKey := LSubItemsNode.Children[J].Name;
+              Break;
+            end;
+        LDefaultValues[I] := LDefaultKey;
+        var LCtx: TKXEditorContext;
+        LCtx.InputId := 'kx-filter-' + AViewName + '-' + IntToStr(I);
+        LCtx.InputName := 'f_' + IntToStr(I);
+        LCtx.Value := LDefaultKey;
+        LCtx.CssInputClass := 'kx-filter-input';
+        LCtx.IsReadOnly := False;
+        LCtx.IsRequired := False;
+        LCtx.IsKey := False;
+        LCtx.TriggerWidthStyle := FilterWidthStyle(LNode);
+        if not LHasApplyButton then
+          LCtx.ExtraAttrs := LHxAttrs + 'hx-trigger="change"'
+        else
+          LCtx.ExtraAttrs := '';
+        SBCol.Append(TKXEditorFactory.RenderSelectInput(LCtx, LPairs, False));
+      end
       else if SameText(LFilterType, 'List') then
       begin
         LSubItemsNode := LNode.FindNode('Items');
@@ -812,6 +848,39 @@ begin
         else
           LCtx.ExtraAttrs := '';
         SBCol.Append(TKXEditorFactory.RenderDateInput(LCtx));
+      end
+      // --- DateRangeSearch: from and to ---
+      else if SameText(LFilterType, 'DateRangeSearch') then
+      begin
+        var LFromValue := LNode.GetExpandedString('DefaultValue');
+        var LToValue := LNode.GetExpandedString('DefaultToValue');
+        if (LFromValue <> '') or (LToValue <> '') then
+          LDefaultValues[I] := LFromValue + KX_FILTER_RANGE_SEPARATOR + LToValue
+        else
+          LDefaultValues[I] := '';
+        var LCtx: TKXEditorContext;
+        LCtx.CssInputClass := 'kx-filter-input';
+        LCtx.IsReadOnly := False;
+        LCtx.IsRequired := False;
+        LCtx.IsKey := False;
+        LCtx.TriggerWidthStyle := FilterWidthStyle(LNode);
+        if not LHasApplyButton then
+          // As for DateSearch: an empty or a complete date.
+          LCtx.ExtraAttrs := LHxAttrs +
+            'hx-trigger="change[!this.value || (this.value.length===10 && parseInt(this.value.substring(0,4))>=1000)]"'
+        else
+          LCtx.ExtraAttrs := '';
+        SBCol.Append('<span class="kx-filter-range">');
+        LCtx.InputId := 'kx-filter-' + AViewName + '-' + IntToStr(I) + '-from';
+        LCtx.InputName := 'f_' + IntToStr(I) + '__from';
+        LCtx.Value := LFromValue;
+        SBCol.Append(TKXEditorFactory.RenderDateInput(LCtx));
+        SBCol.Append('<span class="kx-filter-range-sep">&ndash;</span>');
+        LCtx.InputId := 'kx-filter-' + AViewName + '-' + IntToStr(I) + '-to';
+        LCtx.InputName := 'f_' + IntToStr(I) + '__to';
+        LCtx.Value := LToValue;
+        SBCol.Append(TKXEditorFactory.RenderDateInput(LCtx));
+        SBCol.Append('</span>');
       end
       // --- TimeSearch ---
       else if SameText(LFilterType, 'TimeSearch') then
@@ -912,8 +981,9 @@ begin
       else if SameText(LFilterType, 'ButtonList') then
       begin
         LSubItemsNode := LNode.FindNode('Items');
-        // Collect default keys (items with IsDefault: True)
-        LDefaultKey := '';
+        // Collect default keys (items with IsDefault: True, the values of
+        // DefaultValue)
+        LDefaultKey := LNode.GetExpandedString('DefaultValue');
         if Assigned(LSubItemsNode) then
           for J := 0 to LSubItemsNode.ChildCount - 1 do
             if LSubItemsNode.Children[J].GetBoolean('IsDefault') then
@@ -923,25 +993,25 @@ begin
               LDefaultKey := LDefaultKey + LSubItemsNode.Children[J].Name;
             end;
         LDefaultValues[I] := LDefaultKey;
+        var LDefaultKeys := LDefaultKey.Split([',']);
 
         LIsSingleSelect := LNode.GetBoolean('IsSingleSelect', False);
         SBCol.Append('<div class="kx-filter-buttonlist"');
         if LIsSingleSelect then
           SBCol.Append(' data-single="true"');
         SBCol.Append('>');
-        if Assigned(LSubItemsNode) then
-          for J := 0 to LSubItemsNode.ChildCount - 1 do
-          begin
-            LSubNode := LSubItemsNode.Children[J];
-            SBCol.Append('<button type="button" class="kx-filter-btn');
-            if LSubNode.GetBoolean('IsDefault') then
-              SBCol.Append(' kx-active');
-            SBCol.Append('" data-key="');
-            SBCol.Append(TNetEncoding.HTML.Encode(LSubNode.Name));
-            SBCol.Append('" onclick="kxFilterBtn(this)">');
-            SBCol.Append(TNetEncoding.HTML.Encode(_(LSubNode.AsExpandedString)));
-            SBCol.Append('</button>');
-          end;
+        // The values of FieldName, then the filter's own Items.
+        for var LOption in KXFilterListOptions(LNode, AViewTable) do
+        begin
+          SBCol.Append('<button type="button" class="kx-filter-btn');
+          if IndexStr(LOption.Key, LDefaultKeys) >= 0 then
+            SBCol.Append(' kx-active');
+          SBCol.Append('" data-key="');
+          SBCol.Append(TNetEncoding.HTML.Encode(LOption.Key));
+          SBCol.Append('" onclick="kxFilterBtn(this)">');
+          SBCol.Append(TNetEncoding.HTML.Encode(LOption.Value));
+          SBCol.Append('</button>');
+        end;
         SBCol.Append('</div>');
         // Hidden input holds comma-separated selected keys
         SBCol.Append('<input type="hidden" name="f_').Append(IntToStr(I));
@@ -991,7 +1061,7 @@ begin
           Result := LDefaultValues[AIndex]
         else
           Result := '';
-      end);
+      end, AViewTable);
 
     // Wrap everything in the filter panel using standard kx-panel-* classes
     SB := TStringBuilder.Create;

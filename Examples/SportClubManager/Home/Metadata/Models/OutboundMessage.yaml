@@ -1,0 +1,77 @@
+﻿ModelName: OutboundMessage
+PhysicalName: KITTO_OUTBOUND_MESSAGES
+ImageName: outbox
+DisplayLabel: _(Outbound Message)
+PluralDisplayLabel: _(Outbound Messages)
+IsReadOnly: True
+DefaultSorting: {Q}CREATED_AT desc
+Fields:
+  Id: String(32) not null primary key
+    PhysicalName: ID
+    IsVisible: False
+  CreatedAt: DateTime not null
+    PhysicalName: CREATED_AT
+    DisplayLabel: _(Created)
+  Channel: String(10) not null
+    PhysicalName: CHANNEL
+    DisplayLabel: _(Channel)
+    DisplayWidth: 6
+  MessageType: String(50)
+    PhysicalName: MESSAGE_TYPE
+    DisplayLabel: _(Type)
+    DisplayWidth: 10
+  ReferenceId: String(100)
+    PhysicalName: REFERENCE_ID
+    DisplayLabel: _(Reference)
+    IsVisible: False
+  AccountName: String(50)
+    PhysicalName: ACCOUNT_NAME
+    DisplayLabel: _(Account)
+    IsVisible: False
+  Recipient: String(320) not null
+    PhysicalName: RECIPIENT
+    DisplayLabel: _(Recipient)
+    DisplayWidth: 24
+  RecipientName: String(200)
+    PhysicalName: RECIPIENT_NAME
+    DisplayLabel: _(Recipient Name)
+    IsVisible: False
+  Subject: String(200)
+    PhysicalName: SUBJECT
+    DisplayLabel: _(Subject)
+    DisplayWidth: 30
+  Body: Memo
+    PhysicalName: BODY
+    DisplayLabel: _(Text)
+    IsVisible: False
+  AttachmentName: String(200)
+    PhysicalName: ATTACHMENT_NAME
+    DisplayLabel: _(Attachment)
+    IsVisible: False
+  IsConfidential: Integer not null
+    PhysicalName: IS_CONFIDENTIAL
+    IsVisible: False
+  Status: String(10) not null
+    PhysicalName: STATUS
+    DisplayLabel: _(Status)
+    DisplayWidth: 9
+    AllowedValues:
+      Queued: _(Queued)
+      Sending: _(Sending)
+      Sent: _(Sent)
+      Failed: _(Failed)
+      Cancelled: _(Cancelled)
+  Attempts: Integer not null
+    PhysicalName: ATTEMPTS
+    DisplayLabel: _(Attempts)
+    DisplayWidth: 5
+  NextAttemptAt: DateTime not null
+    PhysicalName: NEXT_ATTEMPT_AT
+    DisplayLabel: _(Next Attempt)
+  SentAt: DateTime
+    PhysicalName: SENT_AT
+    DisplayLabel: _(Sent)
+  LastError: String(1000)
+    PhysicalName: LAST_ERROR
+    DisplayLabel: _(Last Error)
+    DisplayWidth: 30

@@ -49,6 +49,11 @@ type
     function GetFormAction: string; override;
     function GetFormTarget: string; override;
     function RenderFormScript: string; override;
+    /// <summary>The hint under a field (empty: nothing), aligned with the
+    /// inputs.</summary>
+    function RenderFieldHint(const AHint: string): string;
+    /// <summary>The number of hints, for the height of the dialog.</summary>
+    function GetHintCount: Integer; virtual;
   public
     [YamlNode('LabelWidth', '100', 'Label width in pixels for form fields')]
     property LabelWidth: Integer read GetLabelWidth;
@@ -77,7 +82,32 @@ begin
   inherited;
   if Width = 0 then
     Width := 400;
-  Height := Max(Height, 250);
+  // With regions around the form (a logo, a policy to read) and no height
+  // set, the dialog takes the height of its content: a fixed one would
+  // squeeze the fields.
+  if Assigned(Config.FindNode('BorderPanel')) and (Config.GetInteger('Height') = 0) and
+    (Config.GetInteger('PopupWindow/Height') = 0) then
+    Height := 0
+  else
+    Height := Max(Height, 250) + 20 * GetHintCount;
+end;
+
+function TKXResetPasswordController.GetHintCount: Integer;
+begin
+  Result := 0;
+  if Config.GetString('FormPanel/UserNameHint') <> '' then
+    Inc(Result);
+  if Config.GetString('FormPanel/EmailAddressHint') <> '' then
+    Inc(Result);
+end;
+
+function TKXResetPasswordController.RenderFieldHint(const AHint: string): string;
+begin
+  if AHint = '' then
+    Result := ''
+  else
+    Result := Format('<div class="kx-login-field-hint" style="margin-left: %dpx;">', [GetLabelWidth + 8]) +
+      TNetEncoding.HTML.Encode(_(AHint)) + '</div>';
 end;
 
 function TKXResetPasswordController.GetFormId: string;
@@ -117,6 +147,7 @@ begin
         '<input type="text" id="kx-rp-username" name="UserName" ' +
           'class="kx-login-field-input" autocomplete="username" required>' +
       '</div>' +
+      RenderFieldHint(Config.GetString('FormPanel/UserNameHint')) +
       '<div class="kx-login-field-row">' +
         '<label class="kx-login-field-label" for="kx-rp-email"' +
           LLabelStyleAttr + '>' +
@@ -124,6 +155,7 @@ begin
         '<input type="email" id="kx-rp-email" name="EmailAddress" ' +
           'class="kx-login-field-input" autocomplete="email" required>' +
       '</div>' +
+      RenderFieldHint(Config.GetString('FormPanel/EmailAddressHint')) +
     '</div>';
 end;
 

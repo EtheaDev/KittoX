@@ -109,7 +109,8 @@ type
     function GetMaxTotalKB: Integer;
     function GetImageMaxKB: Integer;
   public
-    [YamlNode('Enabled', 'False', 'Let the user attach files to a question (PDF, pictures, text). What is attached reaches the provider')]
+    [YamlNode('Enabled', 'False', 'Let the user attach files to a question (PDF, pictures, text). What is attached reaches the provider. ' +
+      'Also per profile: HelpChat/Profiles/<name>/Attachments/Enabled')]
     property Enabled: Boolean read GetEnabled;
 
     [YamlNode('MaxCount', KX_CHAT_DEF_ATTACH_MAXCOUNT, 'Files a conversation may hold at a time (0 = no limit)')]
@@ -157,6 +158,132 @@ type
   end;
 
   /// <summary>
+  ///  The register of the use (Kitto.Chat.Usage): one row per reply, with
+  ///  user, assistant, model, tokens, duration and outcome, never the texts.
+  ///  Off unless TableName is set; the table is the application's (DDL in the
+  ///  documentation). With it the caps of MaxTokensPerUserPerDay survive a
+  ///  restart.
+  /// </summary>
+  /// <example>
+  ///  HelpChat:
+  ///    MaxTokensPerUserPerDay: 200000
+  ///    Usage:
+  ///      TableName: KITTO_CHAT_USAGE
+  /// </example>
+  [YamlConfigNode('HelpChat/Usage')]
+  TKHelpChatUsageConfig = class(TEFNode)
+  private
+    function GetTableName: string;
+    function GetDatabaseName: string;
+  public
+    [YamlNode('TableName', 'Table where every reply is written (user, assistant, model, tokens, duration, outcome). Empty: none')]
+    property TableName: string read GetTableName;
+
+    [YamlNode('DatabaseName', 'Database of the table. Empty: the default database')]
+    property DatabaseName: string read GetDatabaseName;
+  end;
+
+  /// <summary>
+  ///  One model the Help Chat panel offers, by name, under HelpChat/Models (or
+  ///  HelpChat/Profiles/&lt;Name&gt;/Models). Declared for KIDE only: the
+  ///  entries are read by KXChatModelsOf.
+  /// </summary>
+  /// <example>
+  ///  HelpChat:
+  ///    Models:
+  ///      Gemma (local):
+  ///        Provider: openai
+  ///        Model: gemma4:12b
+  ///        BaseUrl: http://localhost:11434/v1
+  /// </example>
+  TKHelpChatModelConfig = class(TEFNode)
+  private
+    function GetModelProvider: string;
+    function GetModelId: string;
+    function GetBaseUrl: string;
+    function GetApiKey: string;
+    function GetIcon: string;
+  public
+    [YamlNode('Provider', 'Provider of the model. Empty: HelpChat/Provider')]
+    [YamlEnumValue('claude', 'Anthropic Claude')]
+    [YamlEnumValue('openai', 'OpenAI-compatible (OpenAI, Azure, Ollama, LM Studio, vLLM, Groq...)')]
+    [YamlEnumValue('gemini', 'Google Gemini')]
+    [YamlEnumOpen]
+    property Provider: string read GetModelProvider;
+
+    [YamlNode('Model', 'Model id sent to the provider. Empty: the Model of the provider section')]
+    property Model: string read GetModelId;
+
+    [YamlNode('BaseUrl', 'Address of the API, for a server of your own (e.g. http://localhost:11434/v1). Empty: the provider default')]
+    property BaseUrl: string read GetBaseUrl;
+
+    [YamlNode('ApiKey', 'Key of the API. Write it as a macro (%ENV_VAR%), not in clear. Empty: the key of the provider section')]
+    property ApiKey: string read GetApiKey;
+
+    [YamlNode('Icon', 'Icon next to the model in the panel: one of the built-in ones, or the URL of a picture. Empty: guessed from model and address')]
+    [YamlEnumValue('azure', 'Azure')]
+    [YamlEnumValue('claude', 'Claude')]
+    [YamlEnumValue('cohere', 'Cohere')]
+    [YamlEnumValue('deepseek', 'DeepSeek')]
+    [YamlEnumValue('gemini', 'Gemini')]
+    [YamlEnumValue('gemma', 'Gemma')]
+    [YamlEnumValue('github', 'GitHub')]
+    [YamlEnumValue('groq', 'Groq')]
+    [YamlEnumValue('llama', 'Llama')]
+    [YamlEnumValue('lmstudio', 'LM Studio')]
+    [YamlEnumValue('mistral', 'Mistral')]
+    [YamlEnumValue('ollama', 'Ollama')]
+    [YamlEnumValue('openai', 'OpenAI')]
+    [YamlEnumValue('openrouter', 'OpenRouter')]
+    [YamlEnumValue('qwen', 'Qwen')]
+    [YamlEnumOpen]
+    property Icon: string read GetIcon;
+  end;
+
+  /// <summary>
+  ///  The skills of the Help Chat assistant (HelpChat/Skills, also per
+  ///  profile): what it may do in the application. Declared for KIDE only:
+  ///  the values are read through KXChatSetting.
+  /// </summary>
+  TKHelpChatSkillsConfig = class(TEFNode)
+  private
+    function GetEnabled: Boolean;
+    function GetAllowed: string;
+    function GetConfirm: string;
+    function GetMaxToolRounds: Integer;
+    function GetMaxActions: Integer;
+    function GetConfirmTimeout: Integer;
+    function GetReadDataMaxRows: Integer;
+    function GetReadDataFields: string;
+  public
+    [YamlNode('Enabled', 'False', 'Let the assistant act in the application (open menus, search, open records...)')]
+    property Enabled: Boolean read GetEnabled;
+
+    [YamlNode('Allowed', 'Skills offered, separated by commas (e.g. open_menu, search, open_record). Empty: every skill the DataAccess level allows')]
+    property Allowed: string read GetAllowed;
+
+    [YamlNode('Confirm', 'Skills that must ask the user first, separated by commas')]
+    property Confirm: string read GetConfirm;
+
+    [YamlNode('MaxToolRounds', '5', 'Rounds of tool calls within one answer')]
+    property MaxToolRounds: Integer read GetMaxToolRounds;
+
+    [YamlNode('MaxActions', '10', 'Actions within one answer; the ones beyond are not run')]
+    property MaxActions: Integer read GetMaxActions;
+
+    [YamlNode('ConfirmTimeout', '10', 'Minutes an answer waits for the confirmation of the user')]
+    property ConfirmTimeout: Integer read GetConfirmTimeout;
+
+    [YamlNode('ReadDataMaxRows', '50', 'Rows read_data may send at most')]
+    property ReadDataMaxRows: Integer read GetReadDataMaxRows;
+
+    [YamlNode('ReadDataFields', 'All', 'Fields read_data may send: All (every visible field but the excluded ones) or Marked (only fields with HelpChatInclude: True)')]
+    [YamlEnumValue('All', 'Every visible field, except passwords, blobs, memos and fields with HelpChatExclude')]
+    [YamlEnumValue('Marked', 'Only the fields with HelpChatInclude: True')]
+    property ReadDataFields: string read GetReadDataFields;
+  end;
+
+  /// <summary>
   ///  Help Chat assistant settings (bubble, bottom-right). Opt-in. Root config of
   ///  the chat domain; each provider adds its own [YamlConfigNode('HelpChat/&lt;X&gt;')]
   ///  reader in its own unit (e.g. TKClaudeProviderConfig). The class-level
@@ -191,6 +318,14 @@ type
     function GetDocIndex: string;
     function GetDocBaseUrl: string;
     function GetSelectedModel: string;
+    function GetModels: TEFNode;
+    function GetProfiles: TEFNode;
+    function GetPlaceholder: string;
+    function GetDataAccess: string;
+    function GetDocAreas: string;
+    function GetMaxQuestionsPerHour: Integer;
+    function GetMaxTokensPerUserPerDay: Integer;
+    function GetSkills: TEFNode;
   public
     [YamlNode('Enabled', 'False', 'Enable the in-app Help Chat assistant (bubble, bottom-right)')]
     property Enabled: Boolean read GetEnabled;
@@ -208,6 +343,33 @@ type
     [YamlNode('SelectedModel', 'Default model, by name, among the ones under HelpChat/Models (each a child with Provider, Model, BaseUrl, ApiKey, Icon). ' +
       'With more than one model the panel shows a menu and the browser remembers the choice. Empty or unknown: the first')]
     property SelectedModel: string read GetSelectedModel;
+
+    [YamlContainer('Models', TKHelpChatModelConfig, 'Models the panel offers, by name. In a profile the node may also narrow the list of the root: Models: Claude, Gemini')]
+    property Models: TEFNode read GetModels;
+
+    [YamlContainer('Profiles', TKHelpChatConfig, 'Assistants, by name: each one may set again any HelpChat setting (name, instructions, models, skills...). A view picks one with HelpChatProfile')]
+    property Profiles: TEFNode read GetProfiles;
+
+    [YamlNode('Placeholder', 'Hint in the question box. Empty: the built-in one', True)]
+    property Placeholder: string read GetPlaceholder;
+
+    [YamlNode('DataAccess', 'Metadata', 'What the AI service is told of the application: None (only the manual and the questions), Metadata (also screens, fields and errors), Visible (also the values on screen)')]
+    [YamlEnumValue('None', 'The manual and the questions; the skills that only act on the interface')]
+    [YamlEnumValue('Metadata', 'Also the description of screens, fields and errors')]
+    [YamlEnumValue('Visible', 'Also the values on screen: read_data, the values in explain_error, the actions that report data')]
+    property DataAccess: string read GetDataAccess;
+
+    [YamlNode('DocAreas', 'Areas of the manual the assistant reads, separated by commas. Empty: all of it')]
+    property DocAreas: string read GetDocAreas;
+
+    [YamlNode('MaxQuestionsPerHour', '0', 'Questions per user per hour (0 = no limit)')]
+    property MaxQuestionsPerHour: Integer read GetMaxQuestionsPerHour;
+
+    [YamlNode('MaxTokensPerUserPerDay', 0, 'Tokens a user may use in a day: at the root with all the assistants, in a profile with that one (0 = no limit)')]
+    property MaxTokensPerUserPerDay: Integer read GetMaxTokensPerUserPerDay;
+
+    [YamlSubNode('Skills', TKHelpChatSkillsConfig, 'What the assistant may do in the application (see Help Chat skills)')]
+    property Skills: TEFNode read GetSkills;
 
     [YamlNode('PoolSize', KX_HELPCHAT_DEF_POOLSIZE, 'Number of worker threads for the chat runner')]
     property PoolSize: Integer read GetPoolSize;
@@ -343,6 +505,16 @@ type
     LastError: string;
     ErrorView: string;
     ErrorField: string;
+    /// <summary>The label the application gave the request that started the
+    /// reply (<see cref="TKXChatContext.RequestTag" />): which of its functions,
+    /// which document. Empty for a question the user typed.</summary>
+    RequestTag: string;
+    /// <summary>The record of the application the request is about (its
+    /// key), as the application gave it (TKXChatContext.ReferenceId).</summary>
+    ReferenceId: string;
+    /// <summary>The database of the session that asked (empty: the default);
+    /// TKConfig.Database already gives it to the handler.</summary>
+    DatabaseName: string;
   end;
 
   /// <summary>
@@ -384,6 +556,17 @@ type
     /// commas; <c>Default</c> names the application's own assistant. Empty:
     /// all of them.</summary>
     Profiles: string;
+    /// <summary>
+    ///  True when the arguments must match <c>ParametersSchema</c> exactly:
+    ///  they are the data the model extracted (an invoice read, a proposal),
+    ///  and the handler takes them as they are. Each provider asks the service
+    ///  for it by its own means (Claude and OpenAI <c>strict</c>, Gemini
+    ///  <c>VALIDATED</c>); the runner checks them anyway before the handler
+    ///  runs, and a call that does not match goes back to the model with what
+    ///  is wrong, not to the handler. The schema follows the rules of
+    ///  <see cref="KXChatStrictSchemaIssue" />.
+    /// </summary>
+    StrictArguments: Boolean;
   end;
 
   /// <summary>One call the model made to a skill.</summary>
@@ -506,6 +689,39 @@ type
     /// <summary>The field of that view the error is about, when the browser
     /// knows it (a field the form itself refused) and the view has it.</summary>
     ErrorField: string;
+    /// <summary>True when the application started the request (a button, its
+    /// code: see Kitto.Chat.AppRequest) instead of the user typing it: no
+    /// excerpts of the manual and no search terms, which would only cost
+    /// tokens next to the documents and instructions of the application.</summary>
+    FromApplication: Boolean;
+    /// <summary>Further instructions of the application for this request
+    /// alone (how to read an invoice, how to write the minutes): they go with
+    /// the question, never into the cached system prompt, and never into the
+    /// history.</summary>
+    Instructions: string;
+    /// <summary>The action the model must use to answer, one of
+    /// <c>Tools</c>: the provider forces it at the first round (where the
+    /// model accepts it) and the question context names it.</summary>
+    RequiredAction: string;
+    /// <summary>A free label of the application for the request (its function
+    /// and the document): passed to the actions it calls and to the register
+    /// of the replies. Never shown to the model.</summary>
+    RequestTag: string;
+    /// <summary>The record of the application the request is about (its
+    /// key): passed to the actions and to the register of the replies, to
+    /// find the request again from the record. Never shown to the model.</summary>
+    ReferenceId: string;
+    /// <summary>The database of the session that asked (empty: the default),
+    /// set by the runner from the conversation key: the worker works on it.
+    /// Never shown to the model.</summary>
+    DatabaseName: string;
+    /// <summary>A strict JSON schema the answer must match, for a request of
+    /// the application without the panel (KXChatAskForData). The answer comes
+    /// as the arguments of the required action, which carries the schema; a
+    /// model that refuses a forced tool is asked for structured output with
+    /// it instead (Claude: <c>output_config.format</c>), and the text is the
+    /// JSON. Empty for everything else.</summary>
+    ResponseSchema: string;
   end;
 
   /// <summary>Callback invoked by a streaming provider for each produced token.</summary>
@@ -705,11 +921,88 @@ type
   /// <see cref="TKXChatSkillRegistry.OnAction" />.</summary>
   TKXChatActionEvent = reference to procedure(const AInfo: TKXChatActionInfo);
 
+  /// <summary>The tokens the AI service counted, summed over the requests of
+  /// one reply (one per round of tool calls). What a provider does not report
+  /// stays zero.</summary>
+  TKXChatUsage = record
+    /// <summary>Input tokens not read from the cache.</summary>
+    InputTokens: Int64;
+    OutputTokens: Int64;
+    /// <summary>Input tokens read from the prompt cache.</summary>
+    CacheReadTokens: Int64;
+    /// <summary>Input tokens written to the prompt cache.</summary>
+    CacheWriteTokens: Int64;
+    /// <summary>Requests that reported a usage.</summary>
+    Requests: Integer;
+    procedure Add(const AOther: TKXChatUsage);
+    /// <summary>All of them: what the caps count.</summary>
+    function Total: Int64;
+  end;
+
+  /// <summary>How a reply ended.</summary>
+  TKXChatReplyOutcome = (croCompleted, croFailed, croCancelled);
+
+  /// <summary>How a response of the service ended, when not as it should: cut
+  /// at the limit of tokens, or declined by the model.</summary>
+  TKXChatStop = (cstNone, cstCut, cstRefused);
+
+  /// <summary>
+  ///  One reply of an assistant, for the application's register of the use:
+  ///  who asked, which service and model answered, the tokens, how long it
+  ///  took and how it ended. Never the text of the question, of the answer or
+  ///  of the documents: only what the documents were.
+  /// </summary>
+  TKXChatReplyInfo = record
+    /// <summary>The chat user, as the conversation key knows it.</summary>
+    User: string;
+    /// <summary>The user as a log may show it (KXChatUserLabel).</summary>
+    UserName: string;
+    Profile: string;
+    Provider: string;
+    /// <summary>The model id the provider was configured with, or the name of
+    /// the model of HelpChat/Models; empty when unknown.</summary>
+    Model: string;
+    Usage: TKXChatUsage;
+    /// <summary>When the question was queued.</summary>
+    StartedAt: TDateTime;
+    /// <summary>From the queueing to the end, the waits for the browser and
+    /// for the user's confirmations included.</summary>
+    DurationMs: Int64;
+    Outcome: TKXChatReplyOutcome;
+    /// <summary>The error of a failed reply.</summary>
+    Error: string;
+    /// <summary>Rounds of tool calls.</summary>
+    Rounds: Integer;
+    /// <summary>The names of the actions called, in order.</summary>
+    Actions: TArray<string>;
+    ViewName: string;
+    /// <summary>The label of a request of the application.</summary>
+    RequestTag: string;
+    /// <summary>The record of the application a request is about.</summary>
+    ReferenceId: string;
+    /// <summary>What was attached ("PDF of 240 KB, JPG of 27 KB").</summary>
+    Documents: string;
+    FromApplication: Boolean;
+    /// <summary>The database of the session that asked (empty: the
+    /// default). OnReply may run on another session's thread: an application
+    /// with a database per customer writes its register there.</summary>
+    DatabaseName: string;
+    /// <summary>A request of the application answered without the panel
+    /// (KXChatAskForData): no conversation, the data went back to the caller.
+    /// In the table, FROM_APPLICATION is 2.</summary>
+    WithoutPanel: Boolean;
+  end;
+
+  /// <summary>Called for every reply; see
+  /// <see cref="TKXChatSkillRegistry.OnReply" />.</summary>
+  TKXChatReplyEvent = reference to procedure(const AInfo: TKXChatReplyInfo);
+
   TKXChatSkillRegistry = class
   strict private
     class var FSkills: TList<TKXChatToolDef>;
     class var FLock: TObject;
     class var FOnAction: TKXChatActionEvent;
+    class var FOnReply: TKXChatReplyEvent;
   public
     class constructor Create;
     class destructor Destroy;
@@ -725,11 +1018,14 @@ type
     ///  the least data access of the assistant, by what the result tells the
     ///  service. Like every skill, it is offered only where
     ///  <c>Skills/Enabled</c> is on and <c>Skills/Allowed</c>, if given, names it.
+    ///  <para>AStrict: the arguments must match AParametersSchema exactly
+    ///  (<see cref="TKXChatToolDef.StrictArguments" />); a schema that breaks the rules
+    ///  of a strict schema raises here, at start-up.</para>
     /// </summary>
     class procedure RegisterAction(const AName, ATitle, ADescription, AParametersSchema: string;
       const AKind: TKXChatActionKind; const AHandler: TKXChatSkillHandler;
       const AResourceURI: string = ''; const AProfiles: string = '';
-      const ADataAccess: TKXChatDataAccess = cdaMetadata);
+      const ADataAccess: TKXChatDataAccess = cdaMetadata; const AStrict: Boolean = False);
     /// <summary>Removes a skill.</summary>
     class procedure UnregisterSkill(const AName: string);
     /// <summary>All the registered skills, in order of registration.</summary>
@@ -743,6 +1039,14 @@ type
     class property OnAction: TKXChatActionEvent read FOnAction write FOnAction;
     /// <summary>Logs the action and calls <see cref="OnAction" />.</summary>
     class procedure NotifyAction(const AInfo: TKXChatActionInfo);
+    /// <summary>
+    ///  The application's register of the replies, completed, failed or
+    ///  cancelled: set it once at start-up. Called from the worker that
+    ///  ran the reply; an exception raised by the handler is logged.
+    /// </summary>
+    class property OnReply: TKXChatReplyEvent read FOnReply write FOnReply;
+    /// <summary>Logs the reply and calls <see cref="OnReply" />.</summary>
+    class procedure NotifyReply(const AInfo: TKXChatReplyInfo);
   end;
 
   /// <summary>
@@ -940,9 +1244,24 @@ function KXChatCanonicalProfile(const AProfile: string): string;
 /// </summary>
 function KXChatSettingPath(const AProfile, ARelativePath: string): string;
 
-/// <summary>The value of a setting for one assistant, macro-expanded (so
-/// <c>%ENV(...)%</c> works in a key).</summary>
+/// <summary>The value of a setting for one assistant, macro-expanded. For a
+/// key or an address, <see cref="KXChatSettingResolved" />.</summary>
 function KXChatSetting(const AProfile, ARelativePath: string;
+  const ADefault: string = ''): string;
+
+/// <summary>
+///  A key or an address read from the configuration, after the macros:
+///  <c>%NAME%</c> is the environment variable NAME (the engine's syntax), and
+///  so is <c>%ENV(NAME)%</c>, the form the documentation used. A value that is
+///  still a macro, an environment variable that is not set, is empty: the
+///  caller then takes its default, and a placeholder never reaches a service
+///  as a key or as an address.
+/// </summary>
+function KXChatResolveMacroValue(const AValue: string): string;
+
+/// <summary><see cref="KXChatSetting" /> for a key or an address, through
+/// <see cref="KXChatResolveMacroValue" />: ADefault when that leaves it empty.</summary>
+function KXChatSettingResolved(const AProfile, ARelativePath: string;
   const ADefault: string = ''): string;
 
 /// <summary>The value of a setting for one assistant, not expanded: for the
@@ -984,6 +1303,43 @@ function KXChatIsAnonymousUser(const AUser: string): Boolean;
 /// <summary>The name of a chat user as a log, a document or the application's
 /// OnAction may show it: the user name, "PUBLIC" for an anonymous one.</summary>
 function KXChatUserLabel(const AUser: string): string;
+
+/// <summary>The chat user of a conversation key (see KXChatConversationKey).</summary>
+function KXChatUserOfKey(const AKey: string): string;
+
+/// <summary>
+///  The chat user of AUser working on the database ADatabaseName, when the
+///  session chose one of its own (an application with a database per
+///  customer): two users with the same name in two databases are two chat
+///  users, with their own conversations, history and counts. AUser as it is
+///  when ADatabaseName is empty.
+/// </summary>
+function KXChatQualifiedUser(const AUser, ADatabaseName: string): string;
+
+/// <summary>The database a chat user was qualified with
+/// (KXChatQualifiedUser); empty when none.</summary>
+function KXChatDatabaseOfUser(const AUser: string): string;
+
+/// <summary>
+///  Said by a provider after each request to its service, with the tokens the
+///  service counted: they are summed for the reply being written on this
+///  thread, and reach the register of the replies and the caps. A provider of
+///  the application calls it too, or its replies count nothing.
+/// </summary>
+procedure KXChatReportUsage(const AInputTokens, AOutputTokens, ACacheReadTokens,
+  ACacheWriteTokens: Int64);
+
+/// <summary>What was reported on this thread since the last call, which
+/// starts the count again. For the runner.</summary>
+function KXChatTakeReportedUsage: TKXChatUsage;
+
+/// <summary>Said by a provider after each request, when the response was cut
+/// at the limit of tokens or declined by the model; the last one counts.</summary>
+procedure KXChatReportStop(const AStop: TKXChatStop);
+
+/// <summary>What was reported on this thread since the last call (cstNone
+/// when nothing), which starts it again.</summary>
+function KXChatTakeReportedStop: TKXChatStop;
 
 /// <summary>As <see cref="KXChatSettingPath" />, in a tree of one's choice
 /// (the configuration, or a tree a test builds).</summary>
@@ -1094,11 +1450,19 @@ function KXChatAssistantIcon(const AProfile: string): string;
 function KXChatResolveModel(const AProfile, ARequested: string): TKXChatModelEntry;
 
 /// <summary>
-///  True when the application lets the user attach files to a question
-///  (<c>HelpChat/Attachments/Enabled</c>). Off unless the application says
-///  otherwise: what is attached reaches the provider.
+///  True when an assistant may be given files with a question
+///  (<c>Attachments/Enabled</c>, read through the profile: the root says it for
+///  all, a profile for its own assistant). Off unless the application says
+///  otherwise: what is attached reaches the provider. It decides the paper clip
+///  of that assistant, <c>kx/chat/attach</c> and the files of a request of the
+///  application.
 /// </summary>
-function KXChatAttachmentsEnabled: Boolean;
+function KXChatAttachmentsEnabled(const AProfile: string = ''): Boolean;
+
+/// <summary>True when some assistant may be given files: the root or any
+/// profile. The page then carries what the paper clip needs; each assistant
+/// shows it or not (<see cref="KXChatAttachmentsEnabled" />).</summary>
+function KXChatAnyAttachmentsEnabled: Boolean;
 
 /// <summary>
 ///  The skills an assistant may use, ready for the context: none unless
@@ -1271,7 +1635,8 @@ uses
   System.StrUtils,
   Kitto.AccessControl,
   Kitto.Metadata.Context,
-  Kitto.Config;
+  Kitto.Config,
+  Kitto.Chat.Schema;
 
 { TKHelpChatConfig }
 
@@ -1414,6 +1779,127 @@ end;
 function TKHelpChatConfig.GetSelectedModel: string;
 begin
   Result := GetString('SelectedModel');
+end;
+
+function TKHelpChatConfig.GetModels: TEFNode;
+begin
+  Result := FindNode('Models');
+end;
+
+function TKHelpChatConfig.GetProfiles: TEFNode;
+begin
+  Result := FindNode('Profiles');
+end;
+
+function TKHelpChatConfig.GetPlaceholder: string;
+begin
+  Result := GetString('Placeholder');
+end;
+
+function TKHelpChatConfig.GetDataAccess: string;
+begin
+  Result := GetString('DataAccess', 'Metadata');
+end;
+
+function TKHelpChatConfig.GetDocAreas: string;
+begin
+  Result := GetString('DocAreas');
+end;
+
+function TKHelpChatConfig.GetMaxQuestionsPerHour: Integer;
+begin
+  Result := GetInteger('MaxQuestionsPerHour');
+end;
+
+function TKHelpChatConfig.GetMaxTokensPerUserPerDay: Integer;
+begin
+  Result := GetInteger('MaxTokensPerUserPerDay');
+end;
+
+{ TKHelpChatUsageConfig }
+
+function TKHelpChatUsageConfig.GetTableName: string;
+begin
+  Result := GetString('TableName');
+end;
+
+function TKHelpChatUsageConfig.GetDatabaseName: string;
+begin
+  Result := GetString('DatabaseName');
+end;
+
+function TKHelpChatConfig.GetSkills: TEFNode;
+begin
+  Result := FindNode('Skills');
+end;
+
+{ TKHelpChatSkillsConfig }
+
+function TKHelpChatSkillsConfig.GetEnabled: Boolean;
+begin
+  Result := GetBoolean('Enabled');
+end;
+
+function TKHelpChatSkillsConfig.GetAllowed: string;
+begin
+  Result := GetString('Allowed');
+end;
+
+function TKHelpChatSkillsConfig.GetConfirm: string;
+begin
+  Result := GetString('Confirm');
+end;
+
+function TKHelpChatSkillsConfig.GetMaxToolRounds: Integer;
+begin
+  Result := GetInteger('MaxToolRounds', 5);
+end;
+
+function TKHelpChatSkillsConfig.GetMaxActions: Integer;
+begin
+  Result := GetInteger('MaxActions', 10);
+end;
+
+function TKHelpChatSkillsConfig.GetConfirmTimeout: Integer;
+begin
+  Result := GetInteger('ConfirmTimeout', 10);
+end;
+
+function TKHelpChatSkillsConfig.GetReadDataMaxRows: Integer;
+begin
+  Result := GetInteger('ReadDataMaxRows', 50);
+end;
+
+function TKHelpChatSkillsConfig.GetReadDataFields: string;
+begin
+  Result := GetString('ReadDataFields', 'All');
+end;
+
+{ TKHelpChatModelConfig }
+
+function TKHelpChatModelConfig.GetModelProvider: string;
+begin
+  Result := GetString('Provider');
+end;
+
+function TKHelpChatModelConfig.GetModelId: string;
+begin
+  Result := GetString('Model');
+end;
+
+function TKHelpChatModelConfig.GetBaseUrl: string;
+begin
+  Result := GetString('BaseUrl');
+end;
+
+function TKHelpChatModelConfig.GetApiKey: string;
+begin
+  Result := GetExpandedString('ApiKey');
+end;
+
+function TKHelpChatModelConfig.GetIcon: string;
+begin
+  Result := GetString('Icon');
 end;
 
 { TKXChatProviderBase }
@@ -1724,11 +2210,11 @@ function KXChatModelsOf(const AConfig: TEFTree;
     Result.Name := Trim(ANode.Name);
     Result.Provider := Trim(ANode.GetString('Provider'));
     Result.Model := Trim(ANode.GetString('Model'));
-    Result.BaseUrl := Trim(ANode.GetString('BaseUrl'));
+    // Expanded, so %NAME% keeps an address or a key out of the file.
+    Result.BaseUrl := KXChatResolveMacroValue(ANode.GetExpandedString('BaseUrl'));
     if Result.BaseUrl.EndsWith('/') then
       Result.BaseUrl := Result.BaseUrl.Substring(0, Result.BaseUrl.Length - 1);
-    // Expanded, so %ENV(...)% keeps a key out of the file.
-    Result.ApiKey := Trim(ANode.GetExpandedString('ApiKey'));
+    Result.ApiKey := KXChatResolveMacroValue(ANode.GetExpandedString('ApiKey'));
     Result.Icon := Trim(ANode.GetString('Icon'));
   end;
 
@@ -1963,7 +2449,7 @@ begin
   // No catalogue: the provider of the assistant, as its section configures it.
   Result := Default(TKXChatModelEntry);
   Result.Provider := Trim(KXChatSettingRaw(AProfile, 'Provider', KX_CHAT_PROVIDER_STUB));
-  Result.BaseUrl := Trim(KXChatSettingRaw(AProfile, Result.Provider + '/BaseUrl'));
+  Result.BaseUrl := KXChatSettingResolved(AProfile, Result.Provider + '/BaseUrl');
   ModelIsConfigured(AProfile, Result);
 end;
 
@@ -1977,6 +2463,29 @@ function KXChatSetting(const AProfile, ARelativePath, ADefault: string): string;
 begin
   Result := TKConfig.Instance.Config.GetExpandedString(
     KXChatSettingPath(AProfile, ARelativePath), ADefault);
+end;
+
+function KXChatResolveMacroValue(const AValue: string): string;
+var
+  LInner: string;
+begin
+  Result := Trim(AValue);
+  if (Length(Result) > 7) and Result.StartsWith('%ENV(', True) and Result.EndsWith(')%') then
+    Result := Trim(GetEnvironmentVariable(Copy(Result, 6, Length(Result) - 7)))
+  else if (Length(Result) > 2) and Result.StartsWith('%') and Result.EndsWith('%') then
+  begin
+    // A whole macro left as it was: an environment variable that is not set.
+    LInner := Copy(Result, 2, Length(Result) - 2);
+    if (Pos('%', LInner) = 0) and (Pos(' ', LInner) = 0) then
+      Result := '';
+  end;
+end;
+
+function KXChatSettingResolved(const AProfile, ARelativePath, ADefault: string): string;
+begin
+  Result := KXChatResolveMacroValue(KXChatSetting(AProfile, ARelativePath));
+  if Result = '' then
+    Result := ADefault;
 end;
 
 function KXChatSettingRaw(const AProfile, ARelativePath, ADefault: string): string;
@@ -2014,6 +2523,9 @@ const
   // user of an anonymous conversation: a character no user name contains.
   KX_CHAT_PUBLIC_USER = 'PUBLIC';
   KX_CHAT_ANONYMOUS_MARK = #1;
+  // Between a user name and the database of its session: a character no user
+  // name or database name contains.
+  KX_CHAT_DATABASE_MARK = #2;
 
 function KXChatAnonymousUser(const ASessionId: string): string;
 begin
@@ -2030,11 +2542,102 @@ function KXChatUserLabel(const AUser: string): string;
 var
   LMark: Integer;
 begin
-  LMark := Pos(KX_CHAT_ANONYMOUS_MARK, AUser);
+  Result := AUser;
+  LMark := Pos(KX_CHAT_DATABASE_MARK, Result);
   if LMark > 0 then
-    Result := Copy(AUser, 1, LMark - 1)
+    Result := Copy(Result, 1, LMark - 1);
+  LMark := Pos(KX_CHAT_ANONYMOUS_MARK, Result);
+  if LMark > 0 then
+    Result := Copy(Result, 1, LMark - 1);
+end;
+
+function KXChatQualifiedUser(const AUser, ADatabaseName: string): string;
+begin
+  if ADatabaseName = '' then
+    Result := AUser
   else
-    Result := AUser;
+    Result := AUser + KX_CHAT_DATABASE_MARK + ADatabaseName;
+end;
+
+function KXChatDatabaseOfUser(const AUser: string): string;
+var
+  LMark: Integer;
+begin
+  LMark := Pos(KX_CHAT_DATABASE_MARK, AUser);
+  if LMark > 0 then
+    Result := Copy(AUser, LMark + 1, MaxInt)
+  else
+    Result := '';
+end;
+
+function KXChatUserOfKey(const AKey: string): string;
+var
+  LTab: Integer;
+begin
+  LTab := Pos(#9, AKey);
+  if LTab > 0 then
+    Result := Copy(AKey, 1, LTab - 1)
+  else
+    Result := AKey;
+end;
+
+{ TKXChatUsage }
+
+procedure TKXChatUsage.Add(const AOther: TKXChatUsage);
+begin
+  InputTokens := InputTokens + AOther.InputTokens;
+  OutputTokens := OutputTokens + AOther.OutputTokens;
+  CacheReadTokens := CacheReadTokens + AOther.CacheReadTokens;
+  CacheWriteTokens := CacheWriteTokens + AOther.CacheWriteTokens;
+  Requests := Requests + AOther.Requests;
+end;
+
+function TKXChatUsage.Total: Int64;
+begin
+  Result := InputTokens + OutputTokens + CacheReadTokens + CacheWriteTokens;
+end;
+
+threadvar
+  // What the providers reported on this thread for the reply being written.
+  GReportedInput, GReportedOutput, GReportedCacheRead, GReportedCacheWrite: Int64;
+  GReportedRequests: Integer;
+  GReportedStop: TKXChatStop;
+
+procedure KXChatReportStop(const AStop: TKXChatStop);
+begin
+  if AStop <> cstNone then
+    GReportedStop := AStop;
+end;
+
+function KXChatTakeReportedStop: TKXChatStop;
+begin
+  Result := GReportedStop;
+  GReportedStop := cstNone;
+end;
+
+procedure KXChatReportUsage(const AInputTokens, AOutputTokens, ACacheReadTokens,
+  ACacheWriteTokens: Int64);
+begin
+  GReportedInput := GReportedInput + AInputTokens;
+  GReportedOutput := GReportedOutput + AOutputTokens;
+  GReportedCacheRead := GReportedCacheRead + ACacheReadTokens;
+  GReportedCacheWrite := GReportedCacheWrite + ACacheWriteTokens;
+  Inc(GReportedRequests);
+end;
+
+function KXChatTakeReportedUsage: TKXChatUsage;
+begin
+  Result := Default(TKXChatUsage);
+  Result.InputTokens := GReportedInput;
+  Result.OutputTokens := GReportedOutput;
+  Result.CacheReadTokens := GReportedCacheRead;
+  Result.CacheWriteTokens := GReportedCacheWrite;
+  Result.Requests := GReportedRequests;
+  GReportedInput := 0;
+  GReportedOutput := 0;
+  GReportedCacheRead := 0;
+  GReportedCacheWrite := 0;
+  GReportedRequests := 0;
 end;
 
 procedure TKXChatProviderBase.Configure(const AProfile: string);
@@ -2495,10 +3098,20 @@ begin
   end;
 end;
 
-function KXChatAttachmentsEnabled: Boolean;
+function KXChatAttachmentsEnabled(const AProfile: string): Boolean;
 begin
-  Result := TKConfig.Instance.Config.GetBoolean('HelpChat/Attachments/Enabled',
-    KX_CHAT_DEF_ATTACH_ENABLED);
+  Result := KXChatSettingBoolean(AProfile, 'Attachments/Enabled', KX_CHAT_DEF_ATTACH_ENABLED);
+end;
+
+function KXChatAnyAttachmentsEnabled: Boolean;
+var
+  LProfile: string;
+begin
+  Result := KXChatAttachmentsEnabled('');
+  if not Result then
+    for LProfile in KXChatProfileNames do
+      if KXChatAttachmentsEnabled(LProfile) then
+        Exit(True);
 end;
 
 function KXChatAttachmentLimits: TKXChatAttachmentLimits;
@@ -2719,9 +3332,11 @@ end;
 
 class procedure TKXChatSkillRegistry.RegisterAction(const AName, ATitle, ADescription,
   AParametersSchema: string; const AKind: TKXChatActionKind; const AHandler: TKXChatSkillHandler;
-  const AResourceURI, AProfiles: string; const ADataAccess: TKXChatDataAccess);
+  const AResourceURI, AProfiles: string; const ADataAccess: TKXChatDataAccess;
+  const AStrict: Boolean);
 var
   LDef: TKXChatToolDef;
+  LIssue: string;
 begin
   Assert(Assigned(AHandler), 'An action of the application needs a handler: ' + AName);
   LDef := Default(TKXChatToolDef);
@@ -2729,8 +3344,20 @@ begin
   LDef.Title := ATitle;
   LDef.Description := ADescription;
   LDef.ParametersSchema := AParametersSchema;
-  if LDef.ParametersSchema = '' then
+  if (LDef.ParametersSchema = '') and AStrict then
+    LDef.ParametersSchema := KX_CHAT_STRICT_EMPTY_SCHEMA
+  else if LDef.ParametersSchema = '' then
     LDef.ParametersSchema := '{"type":"object","properties":{}}';
+  // A schema the services would refuse, or that leaves a value optional
+  // against the rules, is the developer's mistake: told now, not at the first
+  // question that uses it.
+  if AStrict then
+  begin
+    LIssue := KXChatStrictSchemaIssue(LDef.ParametersSchema);
+    if LIssue <> '' then
+      raise Exception.CreateFmt('The schema of the strict action %s is not valid: %s', [AName, LIssue]);
+  end;
+  LDef.StrictArguments := AStrict;
   LDef.Kind := AKind;
   // What writes is never done without the user.
   LDef.Confirm := AKind = cakWrite;
@@ -2779,6 +3406,27 @@ begin
     except
       on E: Exception do
         TEFLogger.Instance.Log('Help Chat: the action register failed: ' + E.Message, TEFLogger.LOG_LOW);
+    end;
+end;
+
+class procedure TKXChatSkillRegistry.NotifyReply(const AInfo: TKXChatReplyInfo);
+const
+  OUTCOMES: array[TKXChatReplyOutcome] of string = ('completed', 'failed', 'cancelled');
+var
+  LHandler: TKXChatReplyEvent;
+begin
+  TEFLogger.Instance.Log(Format('Help Chat: reply of user %s, profile "%s", %s %s, %s in %d ms, ' +
+    'tokens input %d, output %d, cache read %d, cache written %d, %d round(s)',
+    [AInfo.UserName, AInfo.Profile, AInfo.Provider, AInfo.Model, OUTCOMES[AInfo.Outcome],
+     AInfo.DurationMs, AInfo.Usage.InputTokens, AInfo.Usage.OutputTokens,
+     AInfo.Usage.CacheReadTokens, AInfo.Usage.CacheWriteTokens, AInfo.Rounds]), TEFLogger.LOG_MEDIUM);
+  LHandler := FOnReply;
+  if Assigned(LHandler) then
+    try
+      LHandler(AInfo);
+    except
+      on E: Exception do
+        TEFLogger.Instance.Log('Help Chat: the reply register failed: ' + E.Message, TEFLogger.LOG_LOW);
     end;
 end;
 

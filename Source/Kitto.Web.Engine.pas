@@ -164,7 +164,9 @@ uses
   Kitto.Web.Application,
   Kitto.Html.Response,
   Kitto.Web.Types,
-  Kitto.Email.Receive;
+  Kitto.Email.Receive,
+  Kitto.OutboundMessages,
+  Kitto.DB.Migrations;
 
 function ReadSessionTimeOutMinutes(const AConfig: TEFTree): Integer;
 begin
@@ -187,6 +189,9 @@ begin
   // instance in order to read engine-wide params.
   LConfig := TKConfig.Create;
   try
+    // First of all: the secrets file puts passwords and keys in the
+    // environment, where the %NAME% macros of everything below find them.
+    LConfig.ApplySecrets;
     { TODO :  No multiple applications until we can have multiple cookie names. }
     FSessionIDCookieName := LConfig.AppName;
     FCharset := LConfig.Config.GetString('Charset', 'utf-8');
@@ -253,6 +258,12 @@ begin
   finally
     FreeAndNil(LConfig);
   end;
+{$IFNDEF KITTOX_PREVIEW_MODE}
+  // Databases/<name>/Migrations/AutoApply: the schema is brought up to date
+  // before any request is served; if it cannot be, the application does not
+  // start. Not in the preview of KIDEX, which only looks at the database.
+  KXApplyMigrationsAtStart;
+{$ENDIF}
 end;
 
 destructor TKWebEngine.Destroy;
@@ -355,10 +366,19 @@ begin
         on E: Exception do
           TEFLogger.Instance.LogFmt('E-mail: background reading not started: %s', [E.Message]);
       end;
+      // The queue of outbound messages is sent in the background as well
+      // (OutboundMessages).
+      try
+        TKXOutbox.StartSending;
+      except
+        on E: Exception do
+          TEFLogger.Instance.LogFmt('Outbound messages: background sending not started: %s', [E.Message]);
+      end;
     end
     else
     begin
       TKXEmailReceiver.StopPolling;
+      TKXOutbox.StopSending;
       if Assigned(FSessionCleanupThread) then
       begin
         FSessionCleanupThread.Terminate;
@@ -595,7 +615,14 @@ begin
   TKWebSession.Current := nil;
   try
     EnsureSession(AURL);
-    TKWebSession.Current.SetDefaultLanguage(TKWebRequest.Current.AcceptLanguage);
+    // A new session takes the language as the home page does: LanguageId of
+    // the configuration first, the browser's otherwise. A request that does
+    // not come through the home (a form posted to an anonymous endpoint, with
+    // no Accept-Language) used to get English despite LanguageId.
+    if (TKWebSession.Current.Language = '') and (TKConfig.Instance.Config.GetString('LanguageId') <> '') then
+      TKWebSession.Current.Language := TKConfig.Instance.Config.GetString('LanguageId')
+    else
+      TKWebSession.Current.SetDefaultLanguage(TKWebRequest.Current.AcceptLanguage);
     TKWebSession.Current.LastRequestInfo.SetData(TKWebRequest.Current);
 
     TKWebResponse.Current.Items.Charset := FCharset;

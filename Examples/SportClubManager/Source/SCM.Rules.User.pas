@@ -117,7 +117,7 @@ procedure TUserCheck.BeforeAddOrUpdate(const ARecord: TKRecord);
 var
   LBirthDate: TDateTime;
   LEta: Integer;
-  LFrom, LSubject, LHTMLBody, LCc: string;
+  LSubject, LHTMLBody: string;
   LTaxCode, LUserName, LEmailAddress, LPassword, LMailMessageId, LLastName, LFirstName: string;
   LPasswordField: TKField;
 begin
@@ -175,9 +175,9 @@ begin
     LLastName := ARecord.FieldByName('LastName').AsString;
     LFirstName := ARecord.FieldByName('FirstName').AsString;
 
-    GetEmailMsg(LMailMessageId, LFrom, LSubject, LHTMLBody, LCc);
+    GetEmailMsg(LMailMessageId, LSubject, LHTMLBody);
     ARecord.ExpandExpression(LHTMLBody);
-    InsertMailQueue(LMailMessageId, LEmailAddress, LFrom, LSubject, LHTMLBody, LCc, '', '', True);
+    InsertMailQueue(LMailMessageId, LEmailAddress, LSubject, LHTMLBody, '', True);
 
     //Hash the password before storing it in the table
     ARecord.FieldByName('Password').AsString := GetPasswordHash(LPassword);

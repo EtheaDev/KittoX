@@ -437,7 +437,8 @@ type
 ///  Applies the case rules of a field (ForceUpperCase, ForceLowerCase,
 ///  ForceCamelCaps) to AValue and returns the result. The browser applies the
 ///  same rules while the user types; a request that did not come from the form
-///  gets them here. ARules may be nil.
+///  gets them here. A field with an identifier rule (IsIdentifierRule) is put
+///  in upper case without blanks. ARules may be nil.
 /// </summary>
 function ApplyFieldCaseRules(const AValue: string; const ARules: TKRules): string;
 
@@ -453,6 +454,16 @@ function ApplyFieldCaseRules(const AValue: string; const ARules: TKRules): strin
 function ValidateFieldValue(const ALabel: string; const AValue: Variant;
   const AIsRequired: Boolean; const ARules: TKRules; const AAllowedValues: TEFPairs): string;
 
+/// <summary>
+///  True if ARuleName is one of the identifier rules of a field:
+///  ItalianTaxCode, ItalianVATNumber, IBAN, SdICode, SEPACreditorId (see
+///  EF.Validation). A field with one of them is stored in upper case without
+///  blanks (ApplyFieldCaseRules), and a value that fails the check is refused
+///  (ValidateFieldValue). The message can be replaced with an ErrorMessage
+///  node under the rule.
+/// </summary>
+function IsIdentifierRule(const ARuleName: string): Boolean;
+
 implementation
 
 uses
@@ -463,7 +474,59 @@ uses
   EF.StrUtils,
   EF.Localization,
   EF.VariantUtils,
+  EF.Validation,
   Kitto.Metadata.DataView;
+
+function IsIdentifierRule(const ARuleName: string): Boolean;
+begin
+  Result := SameText(ARuleName, 'ItalianTaxCode') or SameText(ARuleName, 'ItalianVATNumber')
+    or SameText(ARuleName, 'IBAN') or SameText(ARuleName, 'SdICode')
+    or SameText(ARuleName, 'SEPACreditorId');
+end;
+
+// The message of an identifier rule that AValue fails, or '' when it passes
+// (or ARule is not an identifier rule).
+function IdentifierRuleError(const ARule: TKRule; const ALabel, AValue: string): string;
+var
+  LName: string;
+  LValid: Boolean;
+begin
+  Result := '';
+  LName := ARule.Name;
+  if SameText(LName, 'ItalianTaxCode') then
+  begin
+    LValid := IsValidItalianTaxCode(AValue);
+    Result := _('%s: "%s" is not a valid tax code.');
+  end
+  else if SameText(LName, 'ItalianVATNumber') then
+  begin
+    LValid := IsValidItalianVATNumber(AValue);
+    Result := _('%s: "%s" is not a valid VAT number.');
+  end
+  else if SameText(LName, 'IBAN') then
+  begin
+    LValid := IsValidIBAN(AValue);
+    Result := _('%s: "%s" is not a valid IBAN.');
+  end
+  else if SameText(LName, 'SdICode') then
+  begin
+    LValid := IsValidSdICode(AValue);
+    Result := _('%s: "%s" is not a valid recipient code (7 letters or digits).');
+  end
+  else if SameText(LName, 'SEPACreditorId') then
+  begin
+    LValid := IsValidSEPACreditorId(AValue);
+    Result := _('%s: "%s" is not a valid SEPA Creditor ID.');
+  end
+  else
+    Exit;
+  if LValid then
+    Exit('');
+  if ARule.GetExpandedString('ErrorMessage') <> '' then
+    Result := _(ARule.GetExpandedString('ErrorMessage'))
+  else
+    Result := Format(Result, [ALabel, AValue]);
+end;
 
 { TKRuleImpl }
 
@@ -735,7 +798,9 @@ begin
           Result[J] := AnsiUpperCase(Result[J])[1];
         LWordStart := not (Result[J].IsLetterOrDigit or (Result[J] = '_'));
       end;
-    end;
+    end
+    else if IsIdentifierRule(LName) then
+      Result := NormalizeCode(Result);
   end;
 end;
 
@@ -765,6 +830,16 @@ begin
     for I := 0 to ARules.RuleCount - 1 do
     begin
       LName := ARules[I].Name;
+      if IsIdentifierRule(LName) then
+      begin
+        if VarIsStr(AValue) then
+        begin
+          LText := IdentifierRuleError(ARules[I], ALabel, VarToStr(AValue));
+          if LText <> '' then
+            Exit(LText);
+        end;
+        Continue;
+      end;
       LLimitText := Trim(ARules[I].AsString);
       if LLimitText = '' then
         Continue;

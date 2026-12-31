@@ -1,28 +1,50 @@
 ﻿Type: Data
+DisplayLabel: _(Outbound Messages)
+ImageName: outbox
+
 Controller: List
   Filters:
-    DisplayLabel: _(Search in E-mail Queue)
+    DisplayLabel: _(Search)
     Items:
       FreeSearch: _(Free search)
-        ExpressionTemplate: (CODA_EMAIL.EMAIL_FROM like '%{value}%') or (CODA_EMAIL.EMAIL_TO like '%{value}%') or (CODA_EMAIL.EMAIL_CC like '%{value}%') or (CODA_EMAIL.EMAIL_BCC like '%{value}%') or (CODA_EMAIL.EMAIL_SUBJECT like '%{value}%') or (CODA_EMAIL.EMAIL_BODY like '%{value}%') or (CODA_EMAIL.EMAIL_ATTACH like '%{value}%') or (CODA_EMAIL.TABELLA_ORIGINE like '%{value}%') or (CODA_EMAIL.OGGETTO_ORIGINE like '%{value}%')
-      ButtonList: _(Sending)
+        ExpressionTemplate: (KITTO_OUTBOUND_MESSAGES.RECIPIENT like '%{value}%') or (KITTO_OUTBOUND_MESSAGES.SUBJECT like '%{value}%')
+      ButtonList: _(Status)
         Items:
-          NO: _(Not Sent)
-            Expression: {Q}DATA_ORA_TRASMISSIONE IS NULL
-            IsDefault: True
-          SI: _(Sent)
-            Expression: {Q}DATA_ORA_TRASMISSIONE IS NOT NULL
+          Queued: _(Queued)
+            Expression: {Q}STATUS in ('Queued', 'Sending')
+          Sent: _(Sent)
+            Expression: {Q}STATUS = 'Sent'
+          Failed: _(Failed)
+            Expression: {Q}STATUS = 'Failed'
+          Cancelled: _(Cancelled)
+            Expression: {Q}STATUS = 'Cancelled'
       ColumnBreak:
       DynaList: _(E-mail type)
         Width: 50
         CommandText: SELECT ID, DX FROM TESTI_EMAIL
-        ExpressionTemplate: {Q}TESTO_EMAILID = '{value}'
+        ExpressionTemplate: {Q}MESSAGE_TYPE = '{value}'
         AutoCompleteMinChars: 3
+
+# The queue of KittoX (KITTO_OUTBOUND_MESSAGES): SCM.Mail writes there the
+# e-mail made from the templates, the server sends them in the background.
 MainTable:
-  Model: EmailQueue
+  Model: OutboundMessage
   Controller:
     AllowViewing: True
     PreventAdding: True
+    PreventDeleting: True
     PopupWindow:
       Width: 800
       Height: 650
+    ToolViews:
+      Retry:
+        DisplayLabel: _(Retry)
+        Controller: RetryOutboundMessage
+          RequireSelection: True
+          AutoRefresh: Current
+      Cancel:
+        DisplayLabel: _(Cancel)
+        Controller: CancelOutboundMessage
+          RequireSelection: True
+          ConfirmationMessage: _(Cancel the message?)
+          AutoRefresh: Current

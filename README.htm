@@ -169,6 +169,30 @@ pre.mermaid{
 <p>Visit <a href="https://ethea.it/Kitto-Demo/">this site</a> for online demos.</p>
 <hr />
 <h1 id="release-notes">Release Notes</h1>
+<h2 id="31-dec-2026-ver-470">31 Dec 2026: ver. 4.7.0</h2>
+<ul>
+<li><strong>Two-factor authentication (TOTP)</strong>: <code>Auth/TwoFactor: None|Optional|Required</code>, two-step login, <code>TwoFactorSetup</code> view with QR code, recovery codes, <code>ResetTwoFactor</code> tool, <code>otp</code> in REST <code>/token</code></li>
+<li><strong>Identifier rules</strong>: <code>ItalianTaxCode</code>, <code>ItalianVATNumber</code>, <code>IBAN</code>, <code>SdICode</code>, <code>SEPACreditorId</code> (unit <code>EF.Validation</code>)</li>
+<li><strong>Secrets</strong>: <code>SecretKeysStorage</code>, secrets encrypted with AES-256-GCM under <code>KITTOX_SECRETS_KEY</code> (Windows and Linux), moved there from <code>Config.yaml</code> at the first start; <code>Tools\Secrets.ps1</code>; <code>Secrets/DataKey</code> for data encrypted in the database (units <code>EF.Secrets</code>, <code>EF.Crypto</code>); two-factor secrets encrypted with the data key</li>
+<li><strong>Tool answers</strong>: <code>ShowMessage</code>, <code>ShowError</code>, <code>ShowPrintableDocument</code> on <code>TKXToolController</code>; <code>KXMessageBoxHTML</code>, <code>KXPrintableDocumentHTML</code></li>
+<li><strong>Outbound messages</strong>: queue of e-mail and SMS sent in the background (<code>OutboundMessages</code>, <code>KITTO_OUTBOUND_MESSAGES</code>), tools <code>RetryOutboundMessage</code> and <code>CancelOutboundMessage</code>; <code>From</code> on the SMTP servers (units <code>Kitto.OutboundMessages</code>, <code>Kitto.Email</code>)</li>
+<li><strong>SportClubManager</strong>: e-mail from the templates through the outbound queue, view with Retry/Cancel (<code>DB\SCM_SQLServer_OutboundMessages.sql</code> for existing databases)</li>
+<li><strong>Provisional passwords</strong>: <code>Auth/TemporaryPassword</code> (<code>Length</code>, <code>SpecialChars</code>), readable and checked against <code>ValidatePassword</code> (<code>GenerateReadablePassword</code>); <code>SetTemporaryPassword</code> assigns one to a user (<code>SetTemporaryPasswordCommandText</code>); <code>TemporaryPassword</code> tool (Show / Email), HelloKitto <code>Users</code> view</li>
+<li><strong>Self-registration</strong>: <code>RegisterNewUser</code> on the authenticator, endpoint <code>kx/registernewuser</code> and controller <code>RegisterNewUser</code> (<code>ExtraFields</code>, <code>Hint</code>), limits in <code>Auth</code> (<code>MaxRegistrationsPerAddress</code>, <code>RegistrationWindowMinutes</code>, <code>RegistrationUserCooldownSeconds</code>)</li>
+<li><strong>Help Chat</strong>: actions with strict arguments (<code>Strict</code> on <code>RegisterAction</code>, unit <code>Kitto.Chat.Schema</code>); requests started by the application with a required action (<code>AskAssistant</code> tool, unit <code>Kitto.Chat.AppRequest</code>)</li>
+<li><strong>Help Chat usage</strong>: <code>OnReply</code> with tokens, duration and outcome of every reply; <code>HelpChat/Usage/TableName</code>; <code>MaxTokensPerUserPerDay</code> (also per profile); requests sent again when the service is busy (unit <code>Kitto.Chat.Usage</code>)</li>
+<li><strong>Help Chat attachments per assistant</strong>: <code>Attachments/Enabled</code> also in <code>HelpChat/Profiles/&lt;name&gt;</code></li>
+<li><strong>Help Chat without the panel</strong>: <code>KXChatAskForData</code> / <code>KXChatAskForDataFromApplication</code>, JSON answer validated against a strict schema</li>
+<li><strong>Database migrations</strong>: numbered SQL files per database (<code>Databases/&lt;name&gt;/Migrations</code>), register <code>KITTO_SCHEMA_VERSION</code>, <code>AutoApply</code> at start, <code>-migrate</code> / <code>-migrate-status</code> / <code>-migrate-baseline N</code> from the command line (FireDAC); databases added by the application (<code>KXOnCollectMigrationDatabases</code>), checked at start</li>
+<li><strong>Database of a background thread</strong>: <code>TKConfig.RunInDatabase</code>; outbound queue on several databases (<code>TKXOutbox.DatabasesHandler</code>)</li>
+<li><strong>Filters</strong>: <code>List</code> and <code>ButtonList</code> from the <code>AllowedValues</code> of a field (<code>FieldName</code>, <code>AllLabel</code>); <code>DateRangeSearch</code>; <code>NumericSearch</code> on several fields (<code>Fields</code>, <code>AbsoluteValue</code>)</li>
+<li><strong>Help Chat</strong>: links of the answers open in a new tab; <code>ReferenceId</code> of a request of the application (column <code>REFERENCE_ID</code>)</li>
+<li><strong>Start failures</strong>: exit code -1 in console, service and Linux</li>
+<li><strong>Changed</strong>: <code>AppTitle</code> defaults to <code>KittoX</code>, and titles a message box without one</li>
+<li><strong>KIDEX</strong>: attributes for SendSMS, ReceiveEmail, HelpChat; validation of the value of nodes with children</li>
+<li><strong>Removed</strong>: GoogleOTP, Base32U, <code>LoginType: PIN</code>, <code>QRGenerate</code>, <code>SendQR</code></li>
+<li><strong>Fixed</strong>: a provisional password stayed provisional only until its first login (BCrypt hash upgrade); <code>LanguageId</code> ignored by a request that does not pass through the home page; tools on a record that no longer exists; AV in <code>RefreshData</code> without a record; Copy button of the recovery codes cut off; file picker of the chat visible with attachments enabled; <code>%ENV(NAME)%</code> in the keys of the chat providers never resolved, macros in their <code>BaseUrl</code>; tokens of the tool rounds of Gemini not counted</li>
+</ul>
 <h2 id="27-dec-2026-ver-460">27 Dec 2026: ver. 4.6.0</h2>
 <ul>
 <li><strong>PDF reports from YAML templates</strong>: new <code>PDFReportTool</code> (PDFium); PDF units in <code>KittoXCore</code> and <code>Kitto.Html.All</code></li>

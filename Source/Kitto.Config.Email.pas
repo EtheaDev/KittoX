@@ -62,6 +62,16 @@ const
   /// and configurations written then say Require; when TLSMode came in, that
   /// spelling fell back to Explicit without a word.</summary>
   KX_TLS_REQUIRE_ALIAS = 'Require';
+  /// <summary>Values of OutboundMessages/DeliveryMode.</summary>
+  KX_OUTBOX_DELIVERY_SEND = 'Send';
+  KX_OUTBOX_DELIVERY_FOLDER = 'Folder';
+  KX_OUTBOX_DELIVERY_NONE = 'None';
+  KX_OUTBOX_DEF_TABLE = 'KITTO_OUTBOUND_MESSAGES';
+  KX_OUTBOX_DEF_POLLINTERVAL = 60;
+  KX_OUTBOX_MIN_POLLINTERVAL = 5;
+  KX_OUTBOX_DEF_MAXATTEMPTS = 5;
+  KX_OUTBOX_ATTACHMENT_FAIL = 'Fail';
+  KX_OUTBOX_ATTACHMENT_SKIP = 'Skip';
 
 type
   /// <summary>
@@ -79,9 +89,11 @@ type
   ///        Password: secret
   ///        UseTLS: True
   ///        TLSMode: Explicit
+  ///        From: My Application <noreply@example.com>
   /// </example>
   TKSMTPConfig = class(TKConfigReader)
   private
+    FFrom: string;
     FHostName: string;
     FPort: Integer;
     FUserName: string;
@@ -115,6 +127,9 @@ type
 
     [YamlNode('VerifyCertificate', 'True', 'Check the server certificate. Set to False only for an internal server with a self-signed certificate, knowing that the connection is then open to interception')]
     property VerifyCertificate: Boolean read FVerifyCertificate;
+
+    [YamlNode('From', 'The sender of the messages the outbound queue (OutboundMessages) sends through this server, as Name <address>')]
+    property From: string read FFrom;
   end;
 
   /// <summary>
@@ -235,6 +250,62 @@ type
     property IMAP: TKIMAPConfig read FIMAP;
   end;
 
+  /// <summary>
+  ///  Settings of the queue of outbound messages (e-mail and SMS) that the
+  ///  server sends in the background (Kitto.OutboundMessages). The servers
+  ///  are those of Email/SMTP and the accounts those of SMS/Accounts: this
+  ///  node holds only what the queue itself needs.
+  ///  YAML path: OutboundMessages
+  /// </summary>
+  /// <example>
+  ///  OutboundMessages:
+  ///    DeliveryMode: Send
+  ///    PollInterval: 60
+  ///    MaxAttempts: 5
+  /// </example>
+  TKOutboundMessagesConfig = class(TKConfigReader)
+  private
+    FDeliveryMode: string;
+    FFolder: string;
+    FPollInterval: Integer;
+    FMaxAttempts: Integer;
+    FTableName: string;
+    FSendInBackground: Boolean;
+    FMissingAttachment: string;
+    FBodyStyle: string;
+  protected
+    procedure ReadConfig; override;
+  public
+    [YamlNode('DeliveryMode', 'None', 'What happens to the queued messages: Send (e-mail through Email/SMTP, SMS through SMS/Accounts) | Folder (written as files to Folder, for development and tests) | None (they stay in the queue)')]
+    [YamlEnumValue('Send', 'E-mail through the SMTP servers of Email/SMTP, SMS through the accounts of SMS/Accounts')]
+    [YamlEnumValue('Folder', 'Each message written to Folder: <Id>.eml for an e-mail, <Id>.sms.txt for an SMS')]
+    [YamlEnumValue('None', 'Nothing is sent: the messages stay in the queue')]
+    property DeliveryMode: string read FDeliveryMode;
+
+    [YamlNode('Folder', '%HOME_PATH%Outbox', 'Where DeliveryMode: Folder writes the messages')]
+    property Folder: string read FFolder;
+
+    [YamlNode('PollInterval', '60', 'Seconds between two rounds of the background sender (at least 5). Queuing a message wakes it up before')]
+    property PollInterval: Integer read FPollInterval;
+
+    [YamlNode('MaxAttempts', '5', 'Attempts before a message is given up as Failed; the wait between two grows: 2, 4, 8, 16 minutes')]
+    property MaxAttempts: Integer read FMaxAttempts;
+
+    [YamlNode('TableName', 'KITTO_OUTBOUND_MESSAGES', 'The table of the queue, in the default database')]
+    property TableName: string read FTableName;
+
+    [YamlNode('SendInBackground', 'True', 'False stops the framework from sending in the background: the application calls TKXOutbox.Process itself (for instance once per database)')]
+    property SendInBackground: Boolean read FSendInBackground;
+
+    [YamlNode('MissingAttachment', 'Fail', 'What happens to an e-mail whose attachment no longer exists: Fail (a failed attempt) | Skip (sent without it)')]
+    [YamlEnumValue('Fail', 'The attempt fails, and the message is tried again')]
+    [YamlEnumValue('Skip', 'The e-mail is sent without the attachment, and the log says so')]
+    property MissingAttachment: string read FMissingAttachment;
+
+    [YamlNode('BodyStyle', '', 'CSS style of the HTML body of the e-mail, e.g. font-family: Arial, sans-serif; font-size: 14px')]
+    property BodyStyle: string read FBodyStyle;
+  end;
+
 /// <summary>
 ///  True if AValue is a TLSMode the SMTP and IMAP clients understand
 ///  (Explicit, Implicit, Required or its older spelling Require; case
@@ -275,6 +346,26 @@ begin
   // On by default: an unverified certificate makes the encryption pointless
   // against anyone able to sit in the middle.
   FVerifyCertificate := GetBoolean('VerifyCertificate', True);
+  FFrom := GetExpandedString('From');
+end;
+
+{ TKOutboundMessagesConfig }
+
+procedure TKOutboundMessagesConfig.ReadConfig;
+begin
+  FDeliveryMode := GetString('DeliveryMode', KX_OUTBOX_DELIVERY_NONE);
+  // Expanded by the reader of the queue, with the macros of the application.
+  FFolder := GetString('Folder', '%HOME_PATH%Outbox');
+  FPollInterval := GetInteger('PollInterval', KX_OUTBOX_DEF_POLLINTERVAL);
+  if FPollInterval < KX_OUTBOX_MIN_POLLINTERVAL then
+    FPollInterval := KX_OUTBOX_MIN_POLLINTERVAL;
+  FMaxAttempts := GetInteger('MaxAttempts', KX_OUTBOX_DEF_MAXATTEMPTS);
+  if FMaxAttempts < 1 then
+    FMaxAttempts := 1;
+  FTableName := GetString('TableName', KX_OUTBOX_DEF_TABLE);
+  FSendInBackground := GetBoolean('SendInBackground', True);
+  FMissingAttachment := GetString('MissingAttachment', KX_OUTBOX_ATTACHMENT_FAIL);
+  FBodyStyle := GetString('BodyStyle');
 end;
 
 { TKIMAPConfig }

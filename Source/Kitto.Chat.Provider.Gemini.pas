@@ -171,6 +171,14 @@ type
       const ASystem, AQuestionContext: string;
       const AAttachments: TArray<TKXChatAttachment>; const AMaxTokens: Integer;
       const ATools: TArray<TKXChatToolDef>; const ARounds: TArray<TKXChatToolRound>): string; overload; static;
+    /// <summary>The same, with <c>AForcedTool</c>, when not empty, as the
+    /// function the model must call (mode <c>ANY</c> with
+    /// <c>allowedFunctionNames</c>).</summary>
+    class function BuildRequestBody(const AHistory: TArray<TKXChatMessage>;
+      const ASystem, AQuestionContext: string;
+      const AAttachments: TArray<TKXChatAttachment>; const AMaxTokens: Integer;
+      const ATools: TArray<TKXChatToolDef>; const ARounds: TArray<TKXChatToolRound>;
+      const AForcedTool: string): string; overload; static;
 
     /// <summary>A readable message out of a failed response: the
     /// <c>error.message</c> of the body - an object, or for a failed stream an
@@ -191,6 +199,7 @@ uses
   , System.Classes
   , System.Generics.Collections
   , System.Math
+  , System.StrUtils
   , System.JSON
   , System.Net.HttpClient
   , System.Net.URLClient
@@ -335,13 +344,14 @@ const
   PFX = 'Gemini/';
 begin
   inherited Create;
-  FSectionKey := Trim(KXChatSetting(AProfile, PFX + 'ApiKey'));
+  FSectionKey := KXChatSettingResolved(AProfile, PFX + 'ApiKey');
   FModel := KXChatSettingRaw(AProfile, PFX + 'Model', KX_GEMINI_DEF_MODEL);
   FMaxTokens := KXChatSettingInteger(AProfile, PFX + 'MaxTokens', KX_GEMINI_DEF_MAXTOKENS);
   FGroundingMaxPages := KXChatSettingInteger(AProfile, PFX + 'GroundingMaxPages',
     KX_GEMINI_DEF_GROUNDING);
   FSystemPrompt := KXChatSetting(AProfile, PFX + 'SystemPrompt');
-  FBaseUrl := KXChatSettingRaw(AProfile, PFX + 'BaseUrl', KX_GEMINI_DEF_BASEURL);
+  // Expanded, so an address can come from the environment (%NAME%).
+  FBaseUrl := KXChatSettingResolved(AProfile, PFX + 'BaseUrl', KX_GEMINI_DEF_BASEURL);
   if FBaseUrl.EndsWith('/') then
     FBaseUrl := FBaseUrl.Substring(0, FBaseUrl.Length - 1);
   FSectionBaseUrl := FBaseUrl;
@@ -482,6 +492,16 @@ class function TKXGeminiProvider.BuildRequestBody(const AHistory: TArray<TKXChat
   const ASystem, AQuestionContext: string;
   const AAttachments: TArray<TKXChatAttachment>; const AMaxTokens: Integer;
   const ATools: TArray<TKXChatToolDef>; const ARounds: TArray<TKXChatToolRound>): string;
+begin
+  Result := BuildRequestBody(AHistory, ASystem, AQuestionContext, AAttachments, AMaxTokens,
+    ATools, ARounds, '');
+end;
+
+class function TKXGeminiProvider.BuildRequestBody(const AHistory: TArray<TKXChatMessage>;
+  const ASystem, AQuestionContext: string;
+  const AAttachments: TArray<TKXChatAttachment>; const AMaxTokens: Integer;
+  const ATools: TArray<TKXChatToolDef>; const ARounds: TArray<TKXChatToolRound>;
+  const AForcedTool: string): string;
 
   function TextPart(const AText: string): TJSONObject;
   begin
@@ -501,7 +521,9 @@ var
   LContents, LParts, LDecls, LTools: TJSONArray;
   LValue, LProps: TJSONValue;
   I, J, LLastUser: Integer;
+  LStrict: Boolean;
 begin
+  LStrict := False;
   LRoot := TJSONObject.Create;
   try
     if ASystem <> '' then
@@ -641,11 +663,18 @@ begin
         if Assigned(LSchema) then
         begin
           LProps := LSchema.GetValue('properties');
-          if (LProps is TJSONObject) and (TJSONObject(LProps).Count > 0) then
+          // A strict schema is plain JSON Schema (additionalProperties, anyOf
+          // with null), which the OpenAPI subset of "parameters" does not
+          // take: it goes in parametersJsonSchema.
+          if (LProps is TJSONObject) and (TJSONObject(LProps).Count > 0) and ATools[I].StrictArguments then
+            LInner.AddPair('parametersJsonSchema', LSchema)
+          else if (LProps is TJSONObject) and (TJSONObject(LProps).Count > 0) then
             LInner.AddPair('parameters', LSchema)
           else
             LSchema.Free;
         end;
+        if ATools[I].StrictArguments then
+          LStrict := True;
         LDecls.AddElement(LInner);
       end;
       LInner := TJSONObject.Create;
@@ -653,6 +682,27 @@ begin
       LTools := TJSONArray.Create;
       LTools.AddElement(LInner);
       LRoot.AddPair('tools', LTools);
+      // The function the application requires: ANY, limited to it, which
+      // also decodes the call against its schema.
+      if AForcedTool <> '' then
+      begin
+        LInner := TJSONObject.Create;
+        LInner.AddPair('mode', 'ANY');
+        LInner.AddPair('allowedFunctionNames', TJSONArray.Create(TJSONString.Create(AForcedTool)));
+        LSchema := TJSONObject.Create;
+        LSchema.AddPair('functionCallingConfig', LInner);
+        LRoot.AddPair('toolConfig', LSchema);
+      end
+      // Calls decoded against their schema: Gemini's mode applies to every
+      // function of the request, which costs the others nothing.
+      else if LStrict then
+      begin
+        LInner := TJSONObject.Create;
+        LInner.AddPair('mode', 'VALIDATED');
+        LSchema := TJSONObject.Create;
+        LSchema.AddPair('functionCallingConfig', LInner);
+        LRoot.AddPair('toolConfig', LSchema);
+      end;
     end;
 
     LConfig := TJSONObject.Create;
@@ -668,29 +718,22 @@ function TKXGeminiProvider.PostRequest(const ABody: string;
   const AStream: TKXChatSSEStream; const ACancel: IKXChatCancelToken): Integer;
 var
   LClient: THTTPClient;
-  LSource: TStringStream;
   LResponse: IHTTPResponse;
 begin
   LClient := THTTPClient.Create;
-  LSource := TStringStream.Create(ABody, TEncoding.UTF8);
   try
     LClient.ConnectionTimeout := FConfig.ConnectTimeoutMs;
     LClient.ResponseTimeout := FConfig.ResponseTimeoutMs;
     // No redirect is followed: the client would repeat the headers - the key
     // among them - at whatever address the answer names.
     LClient.HandleRedirects := False;
-    try
-      // The key in a header and never as ?key=, which ends up in every log
-      // that records a URL.
-      LResponse := LClient.Post(EndpointUrl, LSource, AStream, [
-        TNetHeader.Create('content-type', 'application/json'),
-        TNetHeader.Create('accept', 'text/event-stream'),
-        TNetHeader.Create('x-goog-api-key', FConfig.ApiKey)]);
-    except
-      if Assigned(ACancel) and ACancel.IsCancelled then
-        raise EKXChatCancelled.Create('cancelled');
-      raise;
-    end;
+    // The key in a header and never as ?key=, which ends up in every log that
+    // records a URL. Sent again when the service is busy (429, 5xx) or the
+    // connection fails before anything arrives.
+    LResponse := KXChatPostWithRetries(LClient, EndpointUrl, ABody, [
+      TNetHeader.Create('content-type', 'application/json'),
+      TNetHeader.Create('accept', 'text/event-stream'),
+      TNetHeader.Create('x-goog-api-key', FConfig.ApiKey)], AStream, ACancel, 'gemini');
     AStream.Finish;
     if LResponse.StatusCode >= 300 then
       raise Exception.Create(ExtractApiError(AStream.Raw, LResponse.StatusCode,
@@ -699,7 +742,6 @@ begin
       raise Exception.Create(AStream.Error);
     Result := LResponse.StatusCode;
   finally
-    LSource.Free;
     LClient.Free;
   end;
 end;
@@ -761,7 +803,7 @@ function TKXGeminiProvider.DoGenerate(const AHistory: TArray<TKXChatMessage>;
   const ACancel: IKXChatCancelToken; const AWithTools: Boolean;
   out ACalls: TArray<TKXChatToolCall>): string;
 var
-  LSystem, LQuestionContext, LTerms: string;
+  LSystem, LQuestionContext, LTerms, LForced: string;
   LGrounded: TArray<TKXHelpPage>;
   LStream: TKXGeminiStream;
   LCtx: TKXChatContext;
@@ -784,18 +826,32 @@ begin
 
   LStream := TKXGeminiStream.Create(AOnToken, ACancel);
   try
+    // The action the application requires, forced at the first round only.
+    if (LCtx.RequiredAction <> '') and (Length(LCtx.Tools) > 0) and (Length(LCtx.Rounds) = 0) then
+      LForced := LCtx.RequiredAction
+    else
+      LForced := '';
     PostRequest(BuildRequestBody(AHistory, LSystem, LQuestionContext,
-      AContext.Attachments, FConfig.MaxTokens, LCtx.Tools, LCtx.Rounds), LStream, ACancel);
+      AContext.Attachments, FConfig.MaxTokens, LCtx.Tools, LCtx.Rounds, LForced), LStream, ACancel);
+    // Counted first: a round of tool calls costs as much as an answer.
+    TEFLogger.Instance.Log(Format('Help Chat: gemini tokens (%s): input %d, cache read %d, ' +
+      'output %d', [FConfig.Model, LStream.InputTokens, LStream.CachedTokens,
+       LStream.OutputTokens]), TEFLogger.LOG_DETAILED);
+    KXChatReportUsage(LStream.InputTokens, LStream.OutputTokens, LStream.CachedTokens, 0);
+    if LStream.FinishReason = 'MAX_TOKENS' then
+      KXChatReportStop(cstCut)
+    else if MatchText(LStream.FinishReason, ['SAFETY', 'RECITATION', 'BLOCKLIST',
+      'PROHIBITED_CONTENT', 'SPII', 'IMAGE_SAFETY']) then
+      KXChatReportStop(cstRefused);
     if AWithTools and (Length(LStream.Calls) > 0) then
     begin
       ACalls := LStream.Calls;
       Exit(LStream.Text);
     end;
-
-    TEFLogger.Instance.Log(Format('Help Chat: gemini tokens (%s): input %d, cache read %d, ' +
-      'output %d', [FConfig.Model, LStream.InputTokens, LStream.CachedTokens,
-       LStream.OutputTokens]), TEFLogger.LOG_DETAILED);
     Result := LStream.Text;
+    // An answer in a given form is data: nothing is added to it.
+    if AContext.ResponseSchema <> '' then
+      Exit;
     if LStream.FinishReason = 'MAX_TOKENS' then
       Result := KXChatAppendReplyCut(Result);
     if Trim(Result) <> '' then

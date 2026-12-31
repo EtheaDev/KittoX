@@ -1,0 +1,28 @@
+﻿Type: Data
+DisplayLabel: _(Users)
+ImageName: group
+
+Controller: List
+
+MainTable:
+  Model: KittoUsers
+  Fields:
+    UserName:
+    EmailAddress:
+    IsActive:
+  Controller:
+    PreventAdding: True
+    PreventDeleting: True
+    PreventEditing: True
+    ToolViews:
+      ShowPassword:
+        DisplayLabel: _(Provisional password)
+        Controller: TemporaryPassword
+          RequireSelection: True
+          ConfirmationMessage: _(Give the user a new provisional password?)
+      MailPassword:
+        DisplayLabel: _(Send provisional password)
+        Controller: TemporaryPassword
+          RequireSelection: True
+          ConfirmationMessage: _(Send the user a new provisional password by e-mail?)
+          DeliveryMode: Email

@@ -138,7 +138,6 @@ type
     /// the application, so there is nowhere to store a new password.</summary>
     procedure ResetPassword(const AParams: TEFNode); override;
     /// <summary>Raises: the file format carries no per-user TOTP secret.</summary>
-    procedure QRGenerate(const AParams: TEFNode); override;
     /// <summary>Always False, and never reached: InternalAuthenticate compares
     /// against the user list inline, and the password-change flow is refused by
     /// SupportsPasswordChange before it gets here.</summary>
@@ -348,11 +347,6 @@ end;
 procedure TKTextFileAuthenticator.ResetPassword(const AParams: TEFNode);
 begin
   raise EKError.Create(_('Password reset is not supported by the TextFile authenticator: edit the user list file instead.'));
-end;
-
-procedure TKTextFileAuthenticator.QRGenerate(const AParams: TEFNode);
-begin
-  raise EKError.Create(_('PIN/QR authentication is not supported by the TextFile authenticator.'));
 end;
 
 function TKTextFileAuthenticator.IsPasswordMatching(const ASuppliedPasswordHash,

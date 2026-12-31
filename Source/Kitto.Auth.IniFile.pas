@@ -81,7 +81,6 @@ type
     /// application, so there is nowhere to store a new password.</summary>
     procedure ResetPassword(const AParams: TEFNode); override;
     /// <summary>Raises: the file format carries no per-user TOTP secret.</summary>
-    procedure QRGenerate(const AParams: TEFNode); override;
   end;
 
 implementation
@@ -156,11 +155,6 @@ end;
 procedure TKIniFileAuthenticator.ResetPassword(const AParams: TEFNode);
 begin
   raise EKError.Create(_('Password reset is not supported by the Ini authenticator: edit the user list file instead.'));
-end;
-
-procedure TKIniFileAuthenticator.QRGenerate(const AParams: TEFNode);
-begin
-  raise EKError.Create(_('PIN/QR authentication is not supported by the Ini authenticator.'));
 end;
 
 initialization

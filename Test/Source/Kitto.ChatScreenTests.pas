@@ -56,6 +56,10 @@ type
     [Test]
     procedure Runner_ConfirmedServerAction_RunsOnlyIfAgreed;
     [Test]
+    procedure Runner_StrictArgumentsThatDoNotMatch_BackToTheModel;
+    [Test]
+    procedure Runner_StrictWriteThatDoesNotMatch_NoCard;
+    [Test]
     procedure RegisterAction_WriteAsks_ProfilesFilter;
     [Test]
     procedure ReadData_OnlyReadableColumns;
@@ -535,6 +539,60 @@ begin
   Assert.IsTrue(TKXChatRunner.Instance.Resume('t-refuse', LId, ['The user refused this action.']));
   LReply := WaitDone('t-refuse', LId);
   Assert.AreEqual('The user refused this action.', LReply.Content, 'refused: nothing ran');
+end;
+
+procedure TKXChatScreenTests.Runner_StrictArgumentsThatDoNotMatch_BackToTheModel;
+var
+  LId: string;
+  LReply: TKXChatMessage;
+  LDef: TKXChatToolDef;
+  LRan: Boolean;
+begin
+  // The fake provider passes {"x":"1"}: a string where an integer is asked.
+  LRan := False;
+  LDef := SkillDef(SRV_SKILL, True);
+  LDef.StrictArguments := True;
+  LDef.ParametersSchema := '{"type":"object","additionalProperties":false,"required":["x"],' +
+    '"properties":{"x":{"type":"integer"}}}';
+  LDef.Handler :=
+    function(const ARequest: TKXChatSkillRequest): string
+    begin
+      LRan := True;
+      Result := 'ran';
+    end;
+  LReply := Ask('t-strict', SRV_SKILL, [LDef], False, LId);
+  Assert.IsFalse(LRan, 'the handler never sees arguments that do not match');
+  Assert.Contains(LReply.Content, 'x: expected integer, got string', 'the model reads what is wrong');
+  // The same schema with a string: it runs.
+  LDef.ParametersSchema := '{"type":"object","additionalProperties":false,"required":["x"],' +
+    '"properties":{"x":{"type":"string"}}}';
+  LReply := Ask('t-strict', SRV_SKILL, [LDef], False, LId);
+  Assert.IsTrue(LRan, 'matching arguments reach the handler');
+  Assert.AreEqual('ran', LReply.Content);
+end;
+
+procedure TKXChatScreenTests.Runner_StrictWriteThatDoesNotMatch_NoCard;
+var
+  LId: string;
+  LReply: TKXChatMessage;
+  LDef: TKXChatToolDef;
+begin
+  // An action that asks first, with arguments that do not match, next to a
+  // skill of the browser: only the browser's call is handed out, and the
+  // results stay each in the place of its call when the reply resumes.
+  LDef := SkillDef(SRV_SKILL, True);
+  LDef.Confirm := True;
+  LDef.StrictArguments := True;
+  LDef.ParametersSchema := '{"type":"object","additionalProperties":false,"required":["y"],' +
+    '"properties":{"y":{"type":"string"}}}';
+  LReply := Ask('t-strict-write', SRV_SKILL + ',' + BROWSER_SKILL,
+    [LDef, SkillDef(BROWSER_SKILL, False)], True, LId);
+  Assert.IsTrue(TKXChatRunner.Instance.IsPaused('t-strict-write', LId), 'paused for the browser');
+  Assert.DoesNotContain(LReply.Action, SRV_SKILL, 'no card for arguments that do not match');
+  Assert.IsTrue(TKXChatRunner.Instance.Resume('t-strict-write', LId, ['browser ok']));
+  LReply := WaitDone('t-strict-write', LId);
+  Assert.StartsWith('Not done: the arguments do not match', LReply.Content, 'first call: refused');
+  Assert.EndsWith('|browser ok', LReply.Content, 'second call: the browser''s result');
 end;
 
 procedure TKXChatScreenTests.RegisterAction_WriteAsks_ProfilesFilter;

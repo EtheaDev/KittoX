@@ -134,6 +134,27 @@ function CommandSkillAttr(const ACommand, AHelpChatAction: string): string;
 /// </summary>
 function ExpandHtmlMacros(const AText: string): string;
 
+/// <summary>
+///  The HTML of a message box in the style of the theme (kx-msgbox-*): an
+///  overlay, a header with the icon of AKind (info, error, warning) and
+///  ATitle (empty: the AppTitle of the Config), the body, and a footer with AExtraButtonsHTML followed by the OK
+///  button. ABodyHTML is HTML: encode the text that goes in it. AOkScript is
+///  the script of the OK button; empty, it closes the box. AWide makes a box
+///  for a document (up to 64em wide, as tall as the window allows).
+///  The tools send it with TKXToolController.ShowMessage and the like;
+///  anything else sends it as a fragment, the client adds it to the page.
+/// </summary>
+function KXMessageBoxHTML(const ATitle, ABodyHTML: string; const AKind: string = 'info';
+  const AOkScript: string = ''; const AExtraButtonsHTML: string = '';
+  const AWide: Boolean = False; const AOkLabel: string = ''): string;
+
+/// <summary>
+///  A wide message box holding the document ADocumentHTML, with the buttons
+///  Print (the document alone, in a new window: print it or save it as PDF)
+///  and Close. ATitle is the title of the box and of the printed page.
+/// </summary>
+function KXPrintableDocumentHTML(const ADocumentHTML, ATitle: string): string;
+
 implementation
 
 uses
@@ -149,8 +170,57 @@ uses
   {$ENDIF}
   EF.Localization,
   EF.Macros,
+  Kitto.Config,
   Kitto.Html.Controller,
   Kitto.Web.Application;
+
+function KXMessageBoxHTML(const ATitle, ABodyHTML, AKind, AOkScript,
+  AExtraButtonsHTML: string; const AWide: Boolean; const AOkLabel: string): string;
+var
+  LTitle, LKind, LOkScript, LOkLabel, LWide: string;
+begin
+  LTitle := ATitle;
+  if LTitle = '' then
+    LTitle := _(TKConfig.Instance.AppTitle);
+  LKind := AKind;
+  if not MatchText(LKind, ['info', 'error', 'warning']) then
+    LKind := 'info';
+  LOkScript := AOkScript;
+  if LOkScript = '' then
+    LOkScript := 'this.closest(''.kx-msgbox-overlay'').remove()';
+  LOkLabel := AOkLabel;
+  if LOkLabel = '' then
+    LOkLabel := 'OK';
+  if AWide then
+    LWide := ' kx-msgbox-wide'
+  else
+    LWide := '';
+  Result :=
+    '<div class="kx-msgbox-overlay">' +
+      '<div class="kx-msgbox-dialog kx-msgbox-' + LKind + LWide + '" role="dialog" onclick="event.stopPropagation()">' +
+        '<div class="kx-msgbox-header kx-msgbox-' + LKind + '">' +
+          '<div class="kx-msgbox-icon kx-msgbox-icon-' + LKind + '"></div>' +
+          '<span>' + TNetEncoding.HTML.Encode(LTitle) + '</span>' +
+        '</div>' +
+        '<div class="kx-msgbox-body">' + ABodyHTML + '</div>' +
+        '<div class="kx-msgbox-footer">' + AExtraButtonsHTML +
+          '<button type="button" class="kx-msgbox-btn-yes" onclick="' + LOkScript + '">' +
+            TNetEncoding.HTML.Encode(LOkLabel) + '</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+end;
+
+function KXPrintableDocumentHTML(const ADocumentHTML, ATitle: string): string;
+begin
+  // kxPrintDocument (kxgrid.js) copies the document into a new window.
+  Result := KXMessageBoxHTML(ATitle,
+    '<div class="kx-printable-document">' + ADocumentHTML + '</div>', 'info', '',
+    '<button type="button" class="kx-msgbox-btn-print" data-title="' +
+      TNetEncoding.HTML.Encode(ATitle) + '" onclick="kxPrintDocument(this)">' +
+      TNetEncoding.HTML.Encode(_('Print')) + '</button>',
+    True, _('Close'));
+end;
 
 // The '_(...)' of a text translated, as the macro engine does, with the
 // macros still in it: the catalogue holds 'User: %Auth:UserName%'.

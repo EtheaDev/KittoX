@@ -373,7 +373,7 @@ var
     // across media types — each AddPair takes ownership).
     function TokenBodySchema: TJSONObject;
     var
-      LProps, LDb: TJSONObject;
+      LProps, LDb, LOtp: TJSONObject;
       LReq: TJSONArray;
     begin
       LProps := TJSONObject.Create;
@@ -383,6 +383,10 @@ var
       LDb.AddPair('type', 'string');
       LDb.AddPair('description', 'Optional target database name (multi-DB apps); embedded in the token''s db claim');
       LProps.AddPair('database', LDb);
+      LOtp := TJSONObject.Create;
+      LOtp.AddPair('type', 'string');
+      LOtp.AddPair('description', 'Second-factor code (TOTP or recovery code), for users who have one (Auth/TwoFactor)');
+      LProps.AddPair('otp', LOtp);
       LReq := TJSONArray.Create;
       LReq.Add('username');
       LReq.Add('password');

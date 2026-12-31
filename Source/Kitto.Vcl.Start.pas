@@ -35,6 +35,7 @@ uses
   EF.Logger,
   EF.Macros,
   Kitto.Config,
+  Kitto.DB.Migrations,
   EF.Sys,
   {$IFDEF MSWINDOWS}
   Vcl.Forms,
@@ -51,6 +52,8 @@ uses
 { TKStart }
 
 class procedure TKStart.Start;
+var
+  LExitCode: Integer;
 
   procedure Configure;
   var
@@ -80,14 +83,33 @@ begin
   Exit;
   {$ENDIF}
   Configure;
+  // -migrate, -migrate-status, -migrate-baseline N: the command is run and
+  // the program ends, with its outcome in the exit code.
+  if KXRunMigrationCommandLine(LExitCode) then
+  begin
+    ExitCode := LExitCode;
+    Exit;
+  end;
   {$IFDEF MSWINDOWS}
   if IsRunningAsService or IsInstallingService then
   begin
     TEFLogger.Instance.Log('Starting as service.');
     if not Vcl.SvcMgr.Application.DelayInitialize or Vcl.SvcMgr.Application.Installing then
       Vcl.SvcMgr.Application.Initialize;
-    Vcl.SvcMgr.Application.CreateForm(TKService, KService);
-    Vcl.SvcMgr.Application.Run;
+    // A service has no desktop: an error at start must not end in a message
+    // box nobody can close. It is logged and the process ends with -1,
+    // unless an exit code was already set.
+    try
+      Vcl.SvcMgr.Application.CreateForm(TKService, KService);
+      Vcl.SvcMgr.Application.Run;
+    except
+      on E: Exception do
+      begin
+        TEFLogger.Instance.Log('Service start failed: ' + E.Message, TEFLogger.LOG_ALWAYS);
+        if ExitCode = 0 then
+          ExitCode := -1;
+      end;
+    end;
   end
   else
   begin

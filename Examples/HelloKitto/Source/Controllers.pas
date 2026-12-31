@@ -32,12 +32,22 @@ type
     procedure ExecuteTool; override;
   end;
 
+  /// <summary>The card of the selected doll, in a box with Print and Close
+  /// (ShowPrintableDocument). Without a birth date it answers with a message
+  /// (ShowMessage).</summary>
+  TDollCardToolController = class(TKXDataToolController)
+  protected
+    procedure ExecuteTool; override;
+  end;
+
 implementation
 
 uses
   System.SysUtils
   , System.IOUtils
   , System.Classes
+  , System.NetEncoding
+  , EF.Localization
   , Kitto.Config
   , Kitto.Web.Application
   , Kitto.Web.Request
@@ -76,12 +86,41 @@ begin
     TKWebApplication.Current.Navigate('https://htmx.org');
 end;
 
+{ TDollCardToolController }
+
+procedure TDollCardToolController.ExecuteTool;
+
+  function Row(const ALabel, AValue: string): string;
+  begin
+    Result := '<tr><th style="text-align:left;padding:4px 16px 4px 0">' + TNetEncoding.HTML.Encode(ALabel) +
+      '</th><td style="padding:4px 0">' + TNetEncoding.HTML.Encode(AValue) + '</td></tr>';
+  end;
+
+begin
+  inherited;
+  if ServerRecord.FieldByName('Date_Bought').IsNull then
+  begin
+    ShowMessage(Format(_('%s has no birth date yet: there is no card to print.'),
+      [ServerRecord.FieldByName('Doll_Name').AsString]));
+    Exit;
+  end;
+  ShowPrintableDocument(
+    '<h2 style="margin:0 0 12px">' + TNetEncoding.HTML.Encode(ServerRecord.FieldByName('Doll_Name').AsString) + '</h2>' +
+    '<table>' +
+      Row(_('Birth Date'), DateToStr(ServerRecord.FieldByName('Date_Bought').AsDateTime)) +
+      Row(_('Dress Size'), ServerRecord.FieldByName('Dress_Size').AsString) +
+    '</table>',
+    _('Doll Card'));
+end;
+
 initialization
   TKXControllerRegistry.Instance.RegisterClass('TestTool', TTestToolController);
   TKXControllerRegistry.Instance.RegisterClass('URLTool', TURLToolController);
+  TKXControllerRegistry.Instance.RegisterClass('DollCard', TDollCardToolController);
 
 finalization
   TKXControllerRegistry.Instance.UnregisterClass('TestTool');
   TKXControllerRegistry.Instance.UnregisterClass('URLTool');
+  TKXControllerRegistry.Instance.UnregisterClass('DollCard');
 
 end.

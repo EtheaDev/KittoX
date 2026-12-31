@@ -331,13 +331,14 @@ const
   PFX = 'OpenAI/';
 begin
   inherited Create;
-  FSectionKey := Trim(KXChatSetting(AProfile, PFX + 'ApiKey'));
+  FSectionKey := KXChatSettingResolved(AProfile, PFX + 'ApiKey');
   FModel := KXChatSettingRaw(AProfile, PFX + 'Model', KX_OPENAI_DEF_MODEL);
   FMaxTokens := KXChatSettingInteger(AProfile, PFX + 'MaxTokens', KX_OPENAI_DEF_MAXTOKENS);
   FGroundingMaxPages := KXChatSettingInteger(AProfile, PFX + 'GroundingMaxPages',
     KX_OPENAI_DEF_GROUNDING);
   FSystemPrompt := KXChatSetting(AProfile, PFX + 'SystemPrompt');
-  FBaseUrl := KXChatSettingRaw(AProfile, PFX + 'BaseUrl', KX_OPENAI_DEF_BASEURL);
+  // Expanded, so an address can come from the environment (%NAME%).
+  FBaseUrl := KXChatSettingResolved(AProfile, PFX + 'BaseUrl', KX_OPENAI_DEF_BASEURL);
   if FBaseUrl.EndsWith('/') then
     FBaseUrl := FBaseUrl.Substring(0, FBaseUrl.Length - 1);
   FSectionBaseUrl := FBaseUrl;
@@ -635,7 +636,6 @@ var
   LContent: TJSONArray;
   LPart: TJSONObject;
   LClient: THTTPClient;
-  LSource: TStringStream;
   LStream: TKXOpenAIStream;
   LHeaders: TNetHeaders;
   LResponse: IHTTPResponse;
@@ -794,10 +794,23 @@ begin
           LFunction.AddPair('parameters', ParseObjectOrEmpty(LCtx.Tools[I].ParametersSchema))
         else
           LFunction.AddPair('parameters', TJSONObject.ParseJSONValue('{"type":"object","properties":{}}'));
+        // Structured Outputs on the function: the arguments follow the schema.
+        if LCtx.Tools[I].StrictArguments then
+          LFunction.AddPair('strict', TJSONBool.Create(True));
         LTool.AddPair('function', LFunction);
         LTools.AddElement(LTool);
       end;
       LRoot.AddPair('tools', LTools);
+      // The action the application requires, forced at the first round only.
+      if (LCtx.RequiredAction <> '') and (Length(LCtx.Rounds) = 0) then
+      begin
+        LFunction := TJSONObject.Create;
+        LFunction.AddPair('name', LCtx.RequiredAction);
+        LTool := TJSONObject.Create;
+        LTool.AddPair('type', 'function');
+        LTool.AddPair('function', LFunction);
+        LRoot.AddPair('tool_choice', LTool);
+      end;
     end;
 
     LBody := LRoot.ToJSON;
@@ -806,7 +819,6 @@ begin
   end;
 
   LClient := THTTPClient.Create;
-  LSource := TStringStream.Create(LBody, TEncoding.UTF8);
   LStream := TKXOpenAIStream.Create(AOnToken, ACancel);
   try
     LClient.ConnectionTimeout := FConfig.ConnectTimeoutMs;
@@ -822,15 +834,10 @@ begin
     if FConfig.ApiKey <> '' then
       LHeaders := LHeaders + [TNetHeader.Create('authorization', 'Bearer ' + FConfig.ApiKey)];
 
-    try
-      LResponse := LClient.Post(FConfig.BaseUrl + '/chat/completions', LSource, LStream, LHeaders);
-    except
-      // The HTTP layer may wrap what the destination stream raised: when the
-      // token is the reason, say so plainly, whatever came out of it.
-      if Assigned(ACancel) and ACancel.IsCancelled then
-        raise EKXChatCancelled.Create('cancelled');
-      raise;
-    end;
+    // Sent again when the service is busy (429, 5xx) or the connection fails
+    // before anything arrives.
+    LResponse := KXChatPostWithRetries(LClient, FConfig.BaseUrl + '/chat/completions', LBody,
+      LHeaders, LStream, ACancel, 'openai');
     LStream.Finish;
 
     // A redirect is an error too: it was not followed.
@@ -843,6 +850,16 @@ begin
     TEFLogger.Instance.Log(Format('Help Chat: openai tokens (%s): input %d, cache read %d, ' +
       'output %d', [FConfig.Model, LStream.InputTokens, LStream.CachedTokens,
        LStream.OutputTokens]), TEFLogger.LOG_DETAILED);
+    // prompt_tokens counts the cached part too: it is reported apart.
+    if LStream.InputTokens > LStream.CachedTokens then
+      KXChatReportUsage(LStream.InputTokens - LStream.CachedTokens, LStream.OutputTokens,
+        LStream.CachedTokens, 0)
+    else
+      KXChatReportUsage(0, LStream.OutputTokens, LStream.CachedTokens, 0);
+    if LStream.FinishReason = 'length' then
+      KXChatReportStop(cstCut)
+    else if LStream.FinishReason = 'content_filter' then
+      KXChatReportStop(cstRefused);
     Result := LStream.Text;
     // The model asked for skills: what it wrote before is the round's text.
     // A call with no id cannot be answered: one is made up for it.
@@ -854,6 +871,9 @@ begin
           ACalls[J].Id := 'call_' + IntToStr(J);
       Exit;
     end;
+    // An answer in a given form is data: nothing is added to it.
+    if AContext.ResponseSchema <> '' then
+      Exit;
     // Cut at the limit of tokens: say so, or the answer just stops.
     if LStream.FinishReason = 'length' then
       Result := KXChatAppendReplyCut(Result);
@@ -865,7 +885,6 @@ begin
       Result := _('The assistant did not return any content.');
   finally
     LStream.Free;
-    LSource.Free;
     LClient.Free;
   end;
 end;

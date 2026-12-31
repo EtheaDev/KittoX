@@ -122,8 +122,6 @@ type
     function SupportsPasswordChange: Boolean; override;
     /// <summary>Not supported: passwords are managed in the directory.</summary>
     procedure ResetPassword(const AParams: TEFNode); override;
-    /// <summary>Not supported: PIN/QR authentication is not available for LDAP.</summary>
-    procedure QRGenerate(const AParams: TEFNode); override;
   end;
 
 implementation
@@ -604,11 +602,6 @@ end;
 procedure TKLDAPAuthenticator.ResetPassword(const AParams: TEFNode);
 begin
   raise EKError.Create(_('Password reset is not supported by the LDAP authenticator. Manage passwords in the directory (Active Directory).'));
-end;
-
-procedure TKLDAPAuthenticator.QRGenerate(const AParams: TEFNode);
-begin
-  raise EKError.Create(_('PIN/QR authentication is not supported by the LDAP authenticator.'));
 end;
 
 initialization

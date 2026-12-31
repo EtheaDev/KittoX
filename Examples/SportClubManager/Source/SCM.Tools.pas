@@ -156,7 +156,7 @@ var
   LMembershipFeeId : string;
   LSQLStatement : string;
   LYear, LMonth, LDay : word;
-  LFrom, LSubject, LHTMLBody, LCc: string;
+  LSubject, LHTMLBody: string;
   LSubscriptionInstructions: string;
   LInstalments: TKViewTableStore;
   LInstalment: TKViewTableRecord;
@@ -252,7 +252,7 @@ begin
       LMailMessageId := 'ApprovaIscrizioneMailMessage';
 
       //Send the confirmation mail
-      GetEmailMsg(LMailMessageId, LFrom, LSubject, LHTMLBody, LCc);
+      GetEmailMsg(LMailMessageId, LSubject, LHTMLBody);
       ServerRecord.ExpandExpression(LHTMLBody);
       LSQLStatement := GetSQLFieldValue('CAMPAGNE_ISCRIZIONI','NOTE_ISCRIZIONE','ID',
         ServerRecord.FieldByName('CampaignId').AsString);
@@ -277,7 +277,7 @@ begin
       end;
 
       //Queue the mail
-      InsertMailQueue(LMailMessageId, LEmailAddress, LFrom, LSubject, LHTMLBody, LCc);
+      InsertMailQueue(LMailMessageId, LEmailAddress, LSubject, LHTMLBody);
 
       TKConfig.Database.CommitTransaction;
     except
@@ -294,7 +294,7 @@ end;
 
 procedure TRejectSubscription.ExecuteTool;
 var
-  LFrom, LSubject, LHTMLBody, LCc: string;
+  LSubject, LHTMLBody: string;
   LEmailAddress, LMailMessageId: string;
 begin
   inherited;
@@ -320,11 +320,11 @@ begin
         LEmailAddress := ServerRecord.FieldByName('Email').AsString;
 
       LMailMessageId := 'RifiutaIscrizioneMailMessage';
-      GetEmailMsg(LMailMessageId, LFrom, LSubject, LHTMLBody, LCc);
+      GetEmailMsg(LMailMessageId, LSubject, LHTMLBody);
       ServerRecord.ExpandExpression(LHTMLBody);
 
       //Queue the mail
-      InsertMailQueue(LMailMessageId, LEmailAddress, LFrom, LSubject, LHTMLBody, LCc);
+      InsertMailQueue(LMailMessageId, LEmailAddress, LSubject, LHTMLBody);
 
       //Save the record through the Model
       ViewTable.Model.SaveRecord(ServerRecord, True, nil, False);
@@ -342,7 +342,7 @@ end;
 
 procedure TNotifyMedicalVisit.ExecuteTool;
 var
-  LFrom, LSubject, LHTMLBody, LCc: string;
+  LSubject, LHTMLBody: string;
   LEmailAddress, LMailMessageId: string;
 begin
   inherited;
@@ -365,11 +365,11 @@ begin
   try
     LEmailAddress := ServerRecord.FieldByName('Person_Email').AsString;
     LMailMessageId := 'NotificaVisitaMedicaMailMessage';
-    GetEmailMsg(LMailMessageId, LFrom, LSubject, LHTMLBody, LCc);
+    GetEmailMsg(LMailMessageId, LSubject, LHTMLBody);
     ServerRecord.ExpandExpression(LHTMLBody);
 
       //Queue the mail
-    InsertMailQueue(LMailMessageId, LEmailAddress, LFrom, LSubject, LHTMLBody, LCc);
+    InsertMailQueue(LMailMessageId, LEmailAddress, LSubject, LHTMLBody);
 
     //Save the record through the Model
     ViewTable.Model.SaveRecord(ServerRecord, True, nil, False);
@@ -651,7 +651,7 @@ var
   LReceiptRecord: TKViewTableRecord;
   I, J: Integer;
   LEmailAddress, LMailMessageId: string;
-  LFrom, LSubject, LHTMLBody, LCc: string;
+  LSubject, LHTMLBody: string;
 
 begin
   inherited;
@@ -703,11 +703,11 @@ begin
             LMailMessageId := 'RicevutaDisponibileMailMessage';
 
             //Send the confirmation mail
-            GetEmailMsg(LMailMessageId, LFrom, LSubject, LHTMLBody, LCc);
+            GetEmailMsg(LMailMessageId, LSubject, LHTMLBody);
             LReceiptRecord.ExpandExpression(LHTMLBody);
 
             //Queue the mail
-            InsertMailQueue(LMailMessageId, LEmailAddress, LFrom, LSubject, LHTMLBody, LCc);
+            InsertMailQueue(LMailMessageId, LEmailAddress, LSubject, LHTMLBody);
           end;
 
         end;
@@ -931,10 +931,8 @@ var
   LPaymentDetail: TKRecord;
   LEmailAddress,
   LMailMessageId,
-  LFrom,
   LSubject,
-  LHTMLBody,
-  LCc: string;
+  LHTMLBody: string;
   i: integer;
 begin
   inherited;
@@ -975,11 +973,11 @@ begin
         //Insert the accounting entry
         InsertCollectionEntryFromPayments(LPaymentDetail);
 
-        GetEmailMsg(LMailMessageId, LFrom, LSubject, LHTMLBody, LCc);
+        GetEmailMsg(LMailMessageId, LSubject, LHTMLBody);
         LPaymentDetail.ExpandExpression(LHTMLBody);
 
         //Queue the mail
-        InsertMailQueue(LMailMessageId, LEmailAddress, LFrom, LSubject, LHTMLBody, LCc);
+        InsertMailQueue(LMailMessageId, LEmailAddress, LSubject, LHTMLBody);
       end;
 
       TKConfig.Database.CommitTransaction;
@@ -1004,10 +1002,8 @@ var
   LPaymentDetail: TKRecord;
   LEmailAddress,
   LMailMessageId,
-  LFrom,
   LSubject,
-  LHTMLBody,
-  LCc: string;
+  LHTMLBody: string;
   i: integer;
 begin
   inherited;
@@ -1044,11 +1040,11 @@ begin
       for i := 0 To LPaymentDetails.RecordCount -1 do
       begin
         LPaymentDetail := LPaymentDetails.Records[i];
-        GetEmailMsg(LMailMessageId, LFrom, LSubject, LHTMLBody, LCc);
+        GetEmailMsg(LMailMessageId, LSubject, LHTMLBody);
         LPaymentDetail.ExpandExpression(LHTMLBody);
 
         //Queue the mail
-        InsertMailQueue(LMailMessageId, LEmailAddress, LFrom, LSubject, LHTMLBody, LCc);
+        InsertMailQueue(LMailMessageId, LEmailAddress, LSubject, LHTMLBody);
       end;
       TKConfig.Database.CommitTransaction;
     except

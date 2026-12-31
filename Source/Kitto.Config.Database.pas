@@ -31,6 +31,33 @@ uses
 
 type
   /// <summary>
+  ///  The numbered SQL migrations of a database (see Kitto.DB.Migrations).
+  ///  YAML path: Databases/&lt;Name&gt;/Migrations
+  /// </summary>
+  /// <example>
+  ///  Migrations:
+  ///    Folder: %HOME_PATH%DB/Migrations
+  ///    AutoApply: True
+  /// </example>
+  TKDatabaseMigrationsConfig = class(TKConfigReader)
+  private
+    FFolder: string;
+    FTableName: string;
+    FAutoApply: Boolean;
+  protected
+    procedure ReadConfig; override;
+  public
+    [YamlNode('Folder', 'Migrations', 'Folder of the NNN_name.sql files, applied in the order of their number; relative to the Home')]
+    property Folder: string read FFolder;
+
+    [YamlNode('TableName', 'KITTO_SCHEMA_VERSION', 'Table of the register of the migrations applied (created if missing)')]
+    property TableName: string read FTableName;
+
+    [YamlNode('AutoApply', 'False', 'Apply the pending migrations when the application starts; if they fail it does not start')]
+    property AutoApply: Boolean read FAutoApply;
+  end;
+
+  /// <summary>
   ///  A single named database connection: one child of the Databases container.
   ///  YAML path: Databases/&lt;Name&gt;
   ///
@@ -53,9 +80,12 @@ type
     FConnection: string;
     FExtraConfig: string;
     FDisplayLabel: string;
+    FMigrations: TKDatabaseMigrationsConfig;
   protected
     procedure ReadConfig; override;
   public
+    destructor Destroy; override;
+
     [YamlNode('DisplayLabel', 'Human-readable label for this connection (shown e.g. in the login database chooser)')]
     property DisplayLabel: string read FDisplayLabel;
 
@@ -67,11 +97,29 @@ type
 
     [YamlNode('Config', 'Optional adapter-specific extra configuration (free-form)')]
     property ExtraConfig: string read FExtraConfig;
+
+    [YamlSubNode('Migrations', TKDatabaseMigrationsConfig, 'Numbered SQL migrations of this database (FireDAC only)')]
+    property Migrations: TKDatabaseMigrationsConfig read FMigrations;
   end;
 
 implementation
 
+{ TKDatabaseMigrationsConfig }
+
+procedure TKDatabaseMigrationsConfig.ReadConfig;
+begin
+  FFolder := GetExpandedString('Folder', 'Migrations');
+  FTableName := GetString('TableName', 'KITTO_SCHEMA_VERSION');
+  FAutoApply := GetBoolean('AutoApply', False);
+end;
+
 { TKDatabaseConfig }
+
+destructor TKDatabaseConfig.Destroy;
+begin
+  FMigrations.Free;
+  inherited;
+end;
 
 procedure TKDatabaseConfig.ReadConfig;
 begin
@@ -82,6 +130,10 @@ begin
   // left un-flagged by the tree validator).
   FConnection := GetString('Connection');
   FExtraConfig := GetString('Config');
+  if FMigrations = nil then
+    FMigrations := TKDatabaseMigrationsConfig.Create(SubNode('Migrations'))
+  else
+    FMigrations.Refresh(SubNode('Migrations'));
 end;
 
 end.

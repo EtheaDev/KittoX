@@ -140,6 +140,8 @@ type
     function GetReferenceName: string;
     function GetDisplayTemplate: string;
     function GetFileNameField: string;
+    function GetHelpChatExclude: Boolean;
+    function GetHelpChatInclude: Boolean;
     function GetDefaultFilter: string;
     function GetDefaultFilterConnector: string;
     function GetIsPassword: Boolean;
@@ -460,6 +462,12 @@ type
     /// </summary>
     [YamlNode('FileNameField', 'Name of companion field storing the uploaded file name')]
     property FileNameField: string read GetFileNameField;
+
+    [YamlNode('HelpChatExclude', 'False', 'Keep the field out of everything the Help Chat assistant reads (screen, read_data, error texts); also on the model field')]
+    property HelpChatExclude: Boolean read GetHelpChatExclude;
+
+    [YamlNode('HelpChatInclude', 'False', 'Let the Help Chat assistant read a memo field, or the field when ReadDataFields is Marked; also on the model field')]
+    property HelpChatInclude: Boolean read GetHelpChatInclude;
 
     /// <summary>
     ///  Returns True if any view fields exist in the view table that
@@ -1213,6 +1221,66 @@ type
   end;
 
   /// <summary>
+  ///  Search on a number.
+  ///  YAML path: Filters/Items/NumericSearch
+  /// </summary>
+  TKFilterItemNumericSearch = class(TEFNode)
+  private
+    function GetDefaultValue: string;
+    function GetExpressionTemplate: string;
+    function GetFields: string;
+    function GetAbsoluteValue: Boolean;
+    function GetWidth: Integer;
+    function GetLabelWidth: Integer;
+  public
+    [YamlNode('DefaultValue', 'Initial value')]
+    property DefaultValue: string read GetDefaultValue;
+
+    [YamlNode('ExpressionTemplate', 'SQL WHERE template with {value} placeholder (not needed with Fields)')]
+    property ExpressionTemplate: string read GetExpressionTemplate;
+
+    [YamlNode('Fields', 'Fields (or column expressions) separated by commas: a record matches if any of them equals the value')]
+    property Fields: string read GetFields;
+
+    [YamlNode('AbsoluteValue', 'False', 'With Fields, the value and the columns are compared without their sign')]
+    property AbsoluteValue: Boolean read GetAbsoluteValue;
+
+    [YamlNode('Width', '10', 'Input width in characters')]
+    property Width: Integer read GetWidth;
+
+    [YamlNode('LabelWidth', 'Label width in pixels for this filter')]
+    property LabelWidth: Integer read GetLabelWidth;
+  end;
+
+  /// <summary>
+  ///  Search between two dates.
+  ///  YAML path: Filters/Items/DateRangeSearch
+  /// </summary>
+  TKFilterItemDateRangeSearch = class(TEFNode)
+  private
+    function GetFieldName: string;
+    function GetDefaultValue: string;
+    function GetDefaultToValue: string;
+    function GetWidth: Integer;
+    function GetLabelWidth: Integer;
+  public
+    [YamlRequiredNode('FieldName', 'Date or date-time field (or column expression) searched; the last day is included whole')]
+    property FieldName: string read GetFieldName;
+
+    [YamlNode('DefaultValue', 'Initial first date (YYYY-MM-DD)')]
+    property DefaultValue: string read GetDefaultValue;
+
+    [YamlNode('DefaultToValue', 'Initial last date (YYYY-MM-DD)')]
+    property DefaultToValue: string read GetDefaultToValue;
+
+    [YamlNode('Width', '10', 'Width of each date input in characters')]
+    property Width: Integer read GetWidth;
+
+    [YamlNode('LabelWidth', 'Label width in pixels for this filter')]
+    property LabelWidth: Integer read GetLabelWidth;
+  end;
+
+  /// <summary>
   ///  Static list filter with predefined items.
   ///  YAML path: Filters/Items/List
   /// </summary>
@@ -1222,7 +1290,25 @@ type
     function GetListWidth: Integer;
     function GetAutoCompleteMinChars: Integer;
     function GetItems: string;
+    function GetFieldName: string;
+    function GetAllLabel: string;
+    function GetDefaultValue: string;
+    function GetExpressionTemplate: string;
   public
+    /// <summary>A field with AllowedValues: its values become the options,
+    /// before the Items, if any.</summary>
+    [YamlNode('FieldName', 'Field (of the view or of its model) whose AllowedValues are the options, before the Items')]
+    property FieldName: string read GetFieldName;
+
+    [YamlNode('AllLabel', 'All', 'With FieldName, the first option of a List, which filters nothing')]
+    property AllLabel: string read GetAllLabel;
+
+    [YamlNode('DefaultValue', 'With FieldName, the value selected at first (ButtonList: values separated by commas)')]
+    property DefaultValue: string read GetDefaultValue;
+
+    [YamlNode('ExpressionTemplate', 'With FieldName, the SQL of an option with {value} placeholder (default: the column = the value)')]
+    property ExpressionTemplate: string read GetExpressionTemplate;
+
     [YamlNode('Width', '20', 'Input width in characters')]
     property Width: Integer read GetWidth;
 
@@ -1287,7 +1373,8 @@ type
   [YamlChildType('FreeSearch', TKFilterItemFreeSearch, '', 'Free-text search field')]
   [YamlChildType('DynaList', TKFilterItemDynaList, '', 'Dynamic (SQL-backed) dropdown filter')]
   [YamlChildType('DateSearch', TKFilterItemDateSearch, '', 'Date search field')]
-  [YamlChildType('NumericSearch', TKFilterItemFreeSearch, '', 'Numeric search field')]
+  [YamlChildType('NumericSearch', TKFilterItemNumericSearch, '', 'Numeric search field')]
+  [YamlChildType('DateRangeSearch', TKFilterItemDateRangeSearch, '', 'Search between two dates')]
   [YamlChildType('BooleanSearch', '', 'Boolean (yes/no) search field')]
   [YamlChildType('List', TKFilterItemList, '', 'Static/lookup list filter')]
   [YamlChildType('ButtonList', TKFilterItemList, '', 'Static list filter rendered as buttons')]
@@ -3572,6 +3659,16 @@ begin
     Result := FieldName;
 end;
 
+function TKViewField.GetHelpChatExclude: Boolean;
+begin
+  Result := GetBoolean('HelpChatExclude');
+end;
+
+function TKViewField.GetHelpChatInclude: Boolean;
+begin
+  Result := GetBoolean('HelpChatInclude');
+end;
+
 function TKViewField.GetFileNameField: string;
 begin
   Result := GetString('FileNameField');
@@ -5606,6 +5703,85 @@ begin
   // RTTI carrier only: the option entries are read node by node at filter-build
   // time (each entry's label is its value, with an Expression child).
   Result := '';
+end;
+
+function TKFilterItemList.GetFieldName: string;
+begin
+  Result := GetString('FieldName');
+end;
+
+function TKFilterItemList.GetAllLabel: string;
+begin
+  Result := GetString('AllLabel', 'All');
+end;
+
+function TKFilterItemList.GetDefaultValue: string;
+begin
+  Result := GetString('DefaultValue');
+end;
+
+function TKFilterItemList.GetExpressionTemplate: string;
+begin
+  Result := GetString('ExpressionTemplate');
+end;
+
+{ TKFilterItemNumericSearch }
+
+function TKFilterItemNumericSearch.GetDefaultValue: string;
+begin
+  Result := GetString('DefaultValue');
+end;
+
+function TKFilterItemNumericSearch.GetExpressionTemplate: string;
+begin
+  Result := GetString('ExpressionTemplate');
+end;
+
+function TKFilterItemNumericSearch.GetFields: string;
+begin
+  Result := GetString('Fields');
+end;
+
+function TKFilterItemNumericSearch.GetAbsoluteValue: Boolean;
+begin
+  Result := GetBoolean('AbsoluteValue');
+end;
+
+function TKFilterItemNumericSearch.GetWidth: Integer;
+begin
+  Result := GetInteger('Width', 10);
+end;
+
+function TKFilterItemNumericSearch.GetLabelWidth: Integer;
+begin
+  Result := GetInteger('LabelWidth', 0);
+end;
+
+{ TKFilterItemDateRangeSearch }
+
+function TKFilterItemDateRangeSearch.GetFieldName: string;
+begin
+  Result := GetString('FieldName');
+end;
+
+function TKFilterItemDateRangeSearch.GetDefaultValue: string;
+begin
+  Result := GetString('DefaultValue');
+end;
+
+function TKFilterItemDateRangeSearch.GetDefaultToValue: string;
+begin
+  Result := GetString('DefaultToValue');
+end;
+
+function TKFilterItemDateRangeSearch.GetWidth: Integer;
+begin
+  Result := GetInteger('Width', 10);
+end;
+
+function TKFilterItemDateRangeSearch.GetLabelWidth: Integer;
+begin
+  Result := GetInteger('LabelWidth', 0);
 end;
 
 { TKFilterItemApplyButton }

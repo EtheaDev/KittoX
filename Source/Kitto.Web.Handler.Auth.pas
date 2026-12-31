@@ -61,17 +61,31 @@ type
     /// <summary>Runs after a failed Authenticate: emits the "invalid login"
     /// fragment.</summary>
     procedure AfterAuthenticateFail; virtual;
+    /// <summary>Runs when the password matched and the user has a second
+    /// factor but posted no code: emits the marker that turns the login form
+    /// to its second step. Not counted as a failure.</summary>
+    procedure AfterSecondFactorRequired; virtual;
     /// <summary>Performs the actual password reset (default: delegates to the
     /// authenticator). Override to plug a custom reset/e-mail flow.</summary>
     procedure ResetPasswordEmail(const AParams: TEFNode); virtual;
+    /// <summary>Performs the registration (default: delegates to the
+    /// authenticator).</summary>
+    procedure RegisterNewUser(const AParams: TEFNode); virtual;
   public
-    /// POST form fields: UserName, Password, Language, DatabaseName.
+    /// POST form fields: UserName, Password, Language, DatabaseName, and
+    /// OtpCode in the second step of a login with a second factor.
     [TKXPath('/login')] [TKXPOST] [TKXAnonymous]
     procedure HandleLogin; virtual;
     /// <summary>POST form fields: UserName, EmailAddress. Triggers a password
     /// reset for the matching user and shows a confirmation (or error) dialog.</summary>
     [TKXPath('/resetpassword')] [TKXPOST] [TKXAnonymous]
     procedure HandleResetPassword; virtual;
+    /// <summary>POST form fields: UserName, EmailAddress and the ExtraFields
+    /// of the view RegisterNewUser (no other field is read). Registers the
+    /// user and answers the same way whatever happened, except for a refusal
+    /// of the application (EKRegistrationRefused), which is shown.</summary>
+    [TKXPath('/registernewuser')] [TKXPOST] [TKXAnonymous]
+    procedure HandleRegisterNewUser; virtual;
     /// <summary>POST form fields: OldPassword, NewPassword, ConfirmNewPassword.
     /// Validates and applies the new password, then logs out and redirects to
     /// the login page.</summary>
@@ -116,9 +130,12 @@ uses
   System.Generics.Collections,
   EF.Localization,
   EF.Logger,
+  System.StrUtils,
   EF.StrUtils,
+  Kitto.Types,
   Kitto.Auth,
   Kitto.Config,
+  Kitto.Metadata.Views,
   Kitto.Web.Application,
   Kitto.Web.Session,
   Kitto.Web.Request,
@@ -228,7 +245,7 @@ const
 
 procedure TKXAuthHandlerBase.BuildAuthData(const AAuthData: TEFNode);
 var
-  LUserName, LPassword: string;
+  LUserName, LPassword, LOtpCode: string;
 begin
   // Credentials are read from the POST body only (GetFormField), never from the
   // query string. GetField would fall back to the query, so
@@ -240,6 +257,10 @@ begin
     AAuthData.SetString('UserName', LUserName);
   if LPassword <> '' then
     AAuthData.SetString('Password', LPassword);
+  // The second-factor code, posted with the credentials in the second step.
+  LOtpCode := TKWebRequest.Current.GetFormField('OtpCode');
+  if LOtpCode <> '' then
+    AAuthData.SetString('OtpCode', LOtpCode);
 end;
 
 procedure TKXAuthHandlerBase.AfterAuthenticateOK(const ADatabaseName: string);
@@ -282,6 +303,25 @@ begin
   TKWebResponse.Current.Items.Clear;
   TKWebResponse.Current.Items.AddHTML(
     '<div id="kx-login-success" data-redirect="' + LApp.Path + '/" style="display:none"></div>');
+end;
+
+procedure TKXAuthHandlerBase.AfterSecondFactorRequired;
+begin
+  TKWebResponse.Current.Items.Clear;
+  // A native submission cannot show the second step: back to the login.
+  if not IsSPARequest then
+  begin
+    TKWebResponse.Current.StatusCode := 303;
+    TKWebResponse.Current.SetCustomHeader('Location',
+      TKWebApplication.Current.Path + '/');
+    Exit;
+  end;
+  // The marker the login script reacts to (hides the credential rows, shows
+  // the code); the user is not authenticated yet.
+  TKWebResponse.Current.Items.AddHTML(
+    '<div id="kx-login-otp-required" class="kx-login-info">' +
+      TNetEncoding.HTML.Encode(_('Enter the authentication code.')) +
+    '</div>');
 end;
 
 procedure TKXAuthHandlerBase.AfterAuthenticateFail;
@@ -368,6 +408,8 @@ begin
       ForgetAttempts(LUserKey);
       AfterAuthenticateOK(LDatabaseName);
     end
+    else if LAuthData.GetBoolean('SecondFactorRequired') then
+      AfterSecondFactorRequired
     else
     begin
       CountAttempt(LUserKey, LWindow);
@@ -454,6 +496,108 @@ begin
         '</div>' +
       '</div>' +
     '</div>');
+end;
+
+procedure TKXAuthHandlerBase.RegisterNewUser(const AParams: TEFNode);
+begin
+  TKWebApplication.Current.Authenticator.RegisterNewUser(AParams);
+end;
+
+procedure TKXAuthHandlerBase.HandleRegisterNewUser;
+
+  procedure SendBox(const AText, AKind: string; const ACloseDialog: Boolean);
+  var
+    LCloseDialog: string;
+  begin
+    if ACloseDialog then
+      LCloseDialog := 'var dlg=document.querySelector(''.kx-dialog-overlay'');if(dlg)dlg.remove();'
+    else
+      LCloseDialog := '';
+    TKWebResponse.Current.Items.Clear;
+    TKWebResponse.Current.SetCustomHeader('HX-Retarget', 'body');
+    TKWebResponse.Current.SetCustomHeader('HX-Reswap', 'beforeend');
+    TKWebResponse.Current.Items.AddHTML(
+      '<div class="kx-msgbox-overlay" onclick="this.remove()">' +
+        '<div class="kx-msgbox-dialog" onclick="event.stopPropagation()">' +
+          '<div class="kx-msgbox-header kx-msgbox-' + AKind + '">' +
+            '<div class="kx-msgbox-icon kx-msgbox-icon-' + AKind + '"></div>' +
+            '<span>' + TNetEncoding.HTML.Encode(_('Registration')) + '</span>' +
+          '</div>' +
+          '<div class="kx-msgbox-body" id="kx-register-result">' + TNetEncoding.HTML.Encode(AText) + '</div>' +
+          '<div class="kx-msgbox-footer">' +
+            '<button onclick="' + LCloseDialog + 'this.closest(''.kx-msgbox-overlay'').remove();">OK</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>');
+  end;
+
+var
+  LParams: TEFNode;
+  LUserName, LValue: string;
+  LView: TKView;
+  LExtraFields: TEFNode;
+  I, LUserCooldown: Integer;
+begin
+  LUserName := Trim(TKWebRequest.Current.GetField('UserName'));
+  LParams := TEFNode.Create;
+  try
+    LParams.SetString('UserName', LUserName);
+    LParams.SetString('EmailAddress', Trim(TKWebRequest.Current.GetField('EmailAddress')));
+    // Only the fields the view declares reach the authenticator, and so the
+    // parameters of RegisterNewUserCommandText.
+    LView := TKConfig.Instance.Views.FindView('RegisterNewUser');
+    if Assigned(LView) then
+      LExtraFields := LView.FindNode('Controller/ExtraFields')
+    else
+      LExtraFields := nil;
+    if Assigned(LExtraFields) then
+      for I := 0 to LExtraFields.ChildCount - 1 do
+      begin
+        LValue := Trim(TKWebRequest.Current.GetField(LExtraFields.Children[I].Name));
+        if SameText(LExtraFields.Children[I].GetString('Type'), 'Checkbox') then
+          LValue := IfThen(LValue <> '', 'True', 'False');
+        if LExtraFields.Children[I].GetBoolean('Required') and ((LValue = '') or (LValue = 'False')) then
+        begin
+          SendBox(_('Fill in all the required fields.'), 'error', False);
+          Exit;
+        end;
+        LParams.SetString(LExtraFields.Children[I].Name, LValue);
+      end;
+
+    // A few per address in the window, every request counted; one per user
+    // name in the cooldown, counted only when the request went through (a
+    // refusal of the application wrote nothing, and the person corrects and
+    // tries again). Said as such: it tells nothing about who exists.
+    LUserCooldown := TKConfig.Instance.Config.GetInteger('Auth/RegistrationUserCooldownSeconds', RESET_COOLDOWN_SECONDS);
+    if ((LUserCooldown > 0) and AttemptsExceeded('gu:' + LowerCase(LUserName), 1)) or
+       AttemptsExceeded('gi:' + ClientAddressKey,
+         TKConfig.Instance.Config.GetInteger('Auth/MaxRegistrationsPerAddress', RESET_IP_MAX)) then
+    begin
+      TEFLogger.Instance.LogFmt('Registration throttled for user %s.', [LUserName], TEFLogger.LOG_MEDIUM);
+      SendBox(_('Too many attempts: try again in a few minutes.'), 'error', False);
+      Exit;
+    end;
+    CountAttempt('gi:' + ClientAddressKey,
+      60 * TKConfig.Instance.Config.GetInteger('Auth/RegistrationWindowMinutes', RESET_IP_WINDOW_SECONDS div 60));
+    try
+      RegisterNewUser(LParams);
+    except
+      on E: EKRegistrationRefused do
+      begin
+        SendBox(E.Message, 'error', False);
+        Exit;
+      end;
+      on E: Exception do
+        // A user name already taken among them: logged, never said.
+        TEFLogger.Instance.LogFmt('Registration of user %s did not complete: %s',
+          [LUserName, E.Message], TEFLogger.LOG_MEDIUM);
+    end;
+    if LUserCooldown > 0 then
+      CountAttempt('gu:' + LowerCase(LUserName), LUserCooldown);
+  finally
+    LParams.Free;
+  end;
+  SendBox(_('If the data can be accepted, you will receive an e-mail with your user name and a provisional password.'), 'info', True);
 end;
 
 procedure TKXAuthHandlerBase.HandleChangePassword;

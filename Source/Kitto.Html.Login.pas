@@ -51,6 +51,7 @@ type
     function RenderWestContent: string;
     function RenderEastContent: string;
     function RenderFields: string;
+    function RenderOtpCodeField(const ALabelStyleAttr, AStyleAttr: string): string;
     function RenderLinks: string;
     function RenderLocalStorageCheckbox: string;
     function RenderScript: string;
@@ -63,7 +64,6 @@ type
     function GetLocalStorage: string;
     function GetTitle: string;
     function GetStyle: string;
-    function GetSendQR: Boolean;
     function GetResetPassword: Boolean;
     function GetRegisterNewUser: Boolean;
     function GetPrivacyPolicy: Boolean;
@@ -90,15 +90,13 @@ type
     property Title: string read GetTitle;
     [YamlNode('Style', 'Extra inline CSS applied to the login dialog')]
     property Style: string read GetStyle;
-    [YamlNode('SendQR', 'False', 'Show the "send QR" action for two-factor enrolment')]
-    property SendQR: Boolean read GetSendQR;
     [YamlNode('ResetPassword', 'False', 'Show the "password forgotten?" link (sub-node HrefStyle styles it)')]
     property ResetPassword: Boolean read GetResetPassword;
     [YamlNode('RegisterNewUser', 'False', 'Show the "register new user" link (sub-node HrefStyle styles it)')]
     property RegisterNewUser: Boolean read GetRegisterNewUser;
     [YamlNode('PrivacyPolicy', 'False', 'Show the "privacy policy" link (sub-node HrefStyle styles it)')]
     property PrivacyPolicy: Boolean read GetPrivacyPolicy;
-    [YamlNode('FormPanel', 'Login form panel options (UserName label, LabelWidth)')]
+    [YamlNode('FormPanel', 'Login form panel options (UserName, Password, OtpCode, OtpCodePlaceholder, OtpCodeHint labels, LabelWidth)')]
     property FormPanel: string read GetFormPanel;
     [YamlNode('BorderPanel', 'Optional regions around the login form (WestView/SouthView/NorthView/EastView, each hosting a controller)')]
     property BorderPanel: string read GetBorderPanel;
@@ -131,6 +129,7 @@ uses
   Kitto.TemplatePro,
   EF.Localization,
   EF.Macros,
+  Kitto.Auth,
   Kitto.Config,
   Kitto.Web.Application,
   Kitto.Web.Request,
@@ -180,11 +179,6 @@ end;
 function TKXLoginPanelController.GetStyle: string;
 begin
   Result := Config.GetString('Style');
-end;
-
-function TKXLoginPanelController.GetSendQR: Boolean;
-begin
-  Result := Config.GetBoolean('SendQR');
 end;
 
 function TKXLoginPanelController.GetResetPassword: Boolean;
@@ -293,15 +287,18 @@ begin
   // Auth/DatabaseChoices is configured in Config.yaml.
   Result := RenderDatabaseChoice(LLabelStyleAttr, LStyleAttr);
 
+  // Every row of the first step carries kx-login-credential-row: when the
+  // password is right and a second factor is due, the script hides them (they
+  // stay in the form, and are posted again with the code) and shows the code.
   Result := Result +
-    '<div class="kx-login-field-row">' +
+    '<div class="kx-login-field-row kx-login-credential-row">' +
       '<label class="kx-login-field-label" for="kx-login-username"' + LLabelStyleAttr + '>' +
         TNetEncoding.HTML.Encode(LUserNameLabel) + '</label>' +
       '<input type="text" id="kx-login-username" name="UserName" ' +
         'class="kx-login-field-input" autocomplete="username" required' +
         LStyleAttr + '>' +
     '</div>' +
-    '<div class="kx-login-field-row">' +
+    '<div class="kx-login-field-row kx-login-credential-row">' +
       '<label class="kx-login-field-label" for="kx-login-password"' + LLabelStyleAttr + '>' +
         TNetEncoding.HTML.Encode(LPasswordLabel) + '</label>' +
       '<input type="password" id="kx-login-password" name="Password" ' +
@@ -317,7 +314,7 @@ begin
   LLangHtml := TKXLanguageCatalog.RenderSwitcherHtml('kx-login-language');
   if LLangHtml <> '' then
     Result := Result +
-      '<div class="kx-login-field-row">' +
+      '<div class="kx-login-field-row kx-login-credential-row">' +
         '<label class="kx-login-field-label"' + LLabelStyleAttr + '>' +
           TNetEncoding.HTML.Encode(_('Language')) + '</label>' +
         '<div class="kx-login-lang-cell">' + LLangHtml + '</div>' +
@@ -325,6 +322,39 @@ begin
 
   // LocalStorage checkbox
   Result := Result + RenderLocalStorageCheckbox;
+
+  Result := Result + RenderOtpCodeField(LLabelStyleAttr, LStyleAttr);
+end;
+
+function TKXLoginPanelController.RenderOtpCodeField(const ALabelStyleAttr,
+  AStyleAttr: string): string;
+var
+  LLabel, LPlaceholder, LHint: string;
+begin
+  // The second step of the login, rendered hidden inside the same form: the
+  // server answers the first post with a marker (kx-login-otp-required) only
+  // when the password matched and the user has a second factor, and the
+  // script then swaps the rows. Being part of fieldsContent, it reaches an
+  // application's own Login.html too.
+  Result := '';
+  if TKWebApplication.Current.Authenticator.TwoFactorMode = tfmNone then
+    Exit;
+  LLabel := Config.GetString('FormPanel/OtpCode', _('Code'));
+  LPlaceholder := Config.GetString('FormPanel/OtpCodePlaceholder', '123456');
+  LHint := Config.GetString('FormPanel/OtpCodeHint',
+    _('Enter the code shown by your authenticator app, or one of your recovery codes.'));
+  Result :=
+    '<div class="kx-login-field-row kx-login-otp-row" style="display:none">' +
+      '<div class="kx-login-otp-hint">' + TNetEncoding.HTML.Encode(LHint) + '</div>' +
+    '</div>' +
+    '<div class="kx-login-field-row kx-login-otp-row" style="display:none">' +
+      '<label class="kx-login-field-label" for="kx-login-otpcode"' + ALabelStyleAttr + '>' +
+        TNetEncoding.HTML.Encode(LLabel) + '</label>' +
+      '<input type="text" id="kx-login-otpcode" name="OtpCode" ' +
+        'class="kx-login-field-input" autocomplete="one-time-code" maxlength="20" ' +
+        'spellcheck="false" placeholder="' + TNetEncoding.HTML.Encode(LPlaceholder) + '"' +
+        AStyleAttr + '>' +
+    '</div>';
 end;
 
 function TKXLoginPanelController.RenderDatabaseChoice(const ALabelStyleAttr, AStyleAttr: string): string;
@@ -403,7 +433,7 @@ begin
     Exit;
 
   Result :=
-    '<div class="kx-login-field-row">' +
+    '<div class="kx-login-field-row kx-login-credential-row">' +
       '<label class="kx-login-field-label" for="kx-login-database"' + ALabelStyleAttr + '>' +
         TNetEncoding.HTML.Encode(LLabelText) + '</label>' +
       '<select id="kx-login-database" name="DatabaseName" class="kx-login-field-input"' + AStyleAttr + '>' +
@@ -445,7 +475,7 @@ begin
     LCheckedAttr := '';
 
   Result :=
-    '<div class="kx-login-field-row kx-login-checkbox-row">' +
+    '<div class="kx-login-field-row kx-login-checkbox-row kx-login-credential-row">' +
       '<label class="kx-login-field-label" for="kx-login-localstorage">&nbsp;</label>' +
       '<label class="kx-login-checkbox-label">' +
         '<input type="checkbox" id="kx-login-localstorage" name="LocalStorageEnabled" value="true"' +
@@ -554,6 +584,15 @@ begin
 
     // Detect successful login
     SB.Append('  formEl.addEventListener("htmx:afterSettle", function(evt) {').Append(sLineBreak);
+    // Second step: the password matched and a code is due. The credential
+    // rows are hidden, not removed: they are posted again with the code.
+    SB.Append('    if (document.getElementById("kx-login-otp-required")) {').Append(sLineBreak);
+    SB.Append('      formEl.querySelectorAll(".kx-login-credential-row").forEach(function(r) { r.style.display = "none"; });').Append(sLineBreak);
+    SB.Append('      formEl.querySelectorAll(".kx-login-otp-row").forEach(function(r) { r.style.display = ""; });').Append(sLineBreak);
+    SB.Append('      var otpEl = document.getElementById("kx-login-otpcode");').Append(sLineBreak);
+    SB.Append('      if (otpEl) { otpEl.required = true; otpEl.value = ""; otpEl.focus(); }').Append(sLineBreak);
+    SB.Append('      return;').Append(sLineBreak);
+    SB.Append('    }').Append(sLineBreak);
     SB.Append('    var successEl = document.getElementById("kx-login-success");').Append(sLineBreak);
     SB.Append('    if (successEl) {').Append(sLineBreak);
     if FLocalStorageMode <> '' then

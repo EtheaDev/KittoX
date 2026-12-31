@@ -84,6 +84,15 @@ type
     procedure Case_ForceCamelCaps_FirstLetterOfEachWord;
     [Test]
     procedure Case_NoRules_LeavesValueAlone;
+
+    [Test]
+    procedure Identifier_RefusesAnInvalidValue;
+    [Test]
+    procedure Identifier_AcceptsAValidOneAndEmpty;
+    [Test]
+    procedure Identifier_ErrorMessageReplacesTheMessage;
+    [Test]
+    procedure Identifier_NormalizesTheValue;
   end;
 
 implementation
@@ -243,6 +252,32 @@ begin
   Assert.AreEqual('aBc', ApplyFieldCaseRules('aBc', FRules));
   Assert.AreEqual('aBc', ApplyFieldCaseRules('aBc', nil));
   Assert.AreEqual('', ApplyFieldCaseRules('', FRules));
+end;
+
+procedure TKFieldRulesTests.Identifier_RefusesAnInvalidValue;
+begin
+  FRules.AddChild('ItalianVATNumber');
+  Assert.AreEqual('Discount: "01234567890" is not a valid VAT number.', Check('01234567890'));
+end;
+
+procedure TKFieldRulesTests.Identifier_AcceptsAValidOneAndEmpty;
+begin
+  FRules.AddChild('IBAN');
+  Assert.AreEqual('', Check('IT60X0542811101000000123456'), 'valid');
+  Assert.AreEqual('', Check(''), 'empty: only IsRequired applies');
+  Assert.AreEqual('', Check(Null), 'null');
+end;
+
+procedure TKFieldRulesTests.Identifier_ErrorMessageReplacesTheMessage;
+begin
+  FRules.AddChild('SdICode').SetString('ErrorMessage', 'Seven characters, please.');
+  Assert.AreEqual('Seven characters, please.', Check('ABC'));
+end;
+
+procedure TKFieldRulesTests.Identifier_NormalizesTheValue;
+begin
+  FRules.AddChild('ItalianTaxCode');
+  Assert.AreEqual('RSSMRA85T10A562S', ApplyFieldCaseRules(' rss mra 85t10 a562s', FRules));
 end;
 
 initialization

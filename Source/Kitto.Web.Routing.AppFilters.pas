@@ -193,6 +193,7 @@ const
   // TKWebApplication.DisplayHomeView looks up when it renders the dialog.
   VIEW_CHANGE_PASSWORD = 'ChangePassword';
   VIEW_CONFIRM_ACCESS = 'ConfirmAccess';
+  VIEW_TWO_FACTOR_SETUP = 'TwoFactorSetup';
 
 /// <summary>
 ///  True when the request comes from the application's own page (every HTMX
@@ -300,6 +301,8 @@ begin
     LRequiredView := '';
     if TKAuthenticator.Current.MustChangePassword then
       LRequiredView := VIEW_CHANGE_PASSWORD
+    else if TKAuthenticator.Current.MustSetupTwoFactor then
+      LRequiredView := VIEW_TWO_FACTOR_SETUP
     else if TKAuthenticator.Current.MustConfirmAccess then
       LRequiredView := VIEW_CONFIRM_ACCESS;
 

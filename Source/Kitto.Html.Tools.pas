@@ -57,6 +57,21 @@ type
     procedure DoAfterExecuteTool; virtual;
     procedure AfterExecuteTool; virtual;
   public
+    /// <summary>
+    ///  Answers the request of the tool with a message box: AText (plain
+    ///  text, encoded here) and, below it, AExtraHTML (HTML, as it is). The
+    ///  title is ATitle, or the DisplayLabel of the tool. The last Show* of a
+    ///  run is what the user sees.
+    /// </summary>
+    procedure ShowMessage(const AText: string; const ATitle: string = '';
+      const AExtraHTML: string = '');
+    /// <summary>As ShowMessage, with the look of an error. For an error that
+    /// stops the tool, raising an exception gives the same box.</summary>
+    procedure ShowError(const AText: string; const ATitle: string = '');
+    /// <summary>Answers with a wide box holding the document ADocumentHTML
+    /// and the buttons Print (the document alone, in a new window) and
+    /// Close.</summary>
+    procedure ShowPrintableDocument(const ADocumentHTML: string; const ATitle: string = '');
     /// <summary>The default icon name for the tool button.</summary>
     class function GetDefaultImageName: string; virtual;
     /// <summary>Tools run synchronously (execute server-side, no async round-trip).</summary>
@@ -133,13 +148,26 @@ implementation
 
 uses
   System.StrUtils,
+  System.NetEncoding,
   EF.DB,
   EF.Sys,
   EF.Localization,
   Kitto.Config,
   Kitto.Web.Application,
   Kitto.Web.Request,
+  Kitto.Web.Response,
+  Kitto.Html.Response,
+  Kitto.Html.Utils,
   Kitto.Html.Controller;
+
+// Sends AHTML as the answer of the tool. The tool button (kxgrid.js) adds it
+// to the page; the headers do the same for an htmx request.
+procedure SendToolDialog(const AHTML: string);
+begin
+  TKWebResponse.Current.SetCustomHeader('HX-Retarget', 'body');
+  TKWebResponse.Current.SetCustomHeader('HX-Reswap', 'beforeend');
+  TKXWebResponse.Current.SendFragment(AHTML);
+end;
 
 { TKXToolController }
 
@@ -199,6 +227,38 @@ end;
 function TKXToolController.Render: string;
 begin
   Result := '';
+end;
+
+procedure TKXToolController.ShowMessage(const AText, ATitle, AExtraHTML: string);
+var
+  LTitle: string;
+begin
+  LTitle := ATitle;
+  if LTitle = '' then
+    LTitle := _(DisplayLabel);
+  SendToolDialog(KXMessageBoxHTML(LTitle,
+    '<p class="kx-msgbox-text">' + TNetEncoding.HTML.Encode(AText).Replace(sLineBreak, '<br/>') + '</p>' + AExtraHTML));
+end;
+
+procedure TKXToolController.ShowError(const AText, ATitle: string);
+var
+  LTitle: string;
+begin
+  LTitle := ATitle;
+  if LTitle = '' then
+    LTitle := _('Error');
+  SendToolDialog(KXMessageBoxHTML(LTitle,
+    '<p class="kx-msgbox-text">' + TNetEncoding.HTML.Encode(AText).Replace(sLineBreak, '<br/>') + '</p>', 'error'));
+end;
+
+procedure TKXToolController.ShowPrintableDocument(const ADocumentHTML, ATitle: string);
+var
+  LTitle: string;
+begin
+  LTitle := ATitle;
+  if LTitle = '' then
+    LTitle := _(DisplayLabel);
+  SendToolDialog(KXPrintableDocumentHTML(ADocumentHTML, LTitle));
 end;
 
 { TKXDataToolController }
@@ -294,7 +354,8 @@ procedure TKXDataToolController.RefreshData(const AAllRecords: Boolean);
 begin
   if AAllRecords then
     NotifyObservers('RefreshAllRecords')
-  else
+  // No record when the tool ran without one (or on a record deleted meanwhile).
+  else if Assigned(ServerRecord) then
     ServerRecord.Refresh;
 end;
 

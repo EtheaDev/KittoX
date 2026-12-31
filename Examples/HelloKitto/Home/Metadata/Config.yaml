@@ -277,6 +277,13 @@ Log:
   Console:
     IsEnabled: True
 
+# Queue of the outbound e-mail and SMS (table KITTO_OUTBOUND_MESSAGES), sent in
+# the background. The demo writes them to Home\Outbox instead of sending them:
+# with DeliveryMode: Send they go through Email/SMTP and SMS/Accounts.
+OutboundMessages:
+  DeliveryMode: Folder
+  PollInterval: 10
+
 Server:
   # Which HTTP stack serves this application when it runs on its own:
   #   indy    - the one KittoX has always had; works everywhere, no privileges

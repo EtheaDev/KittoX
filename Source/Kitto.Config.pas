@@ -45,6 +45,7 @@ uses
   Kitto.Config.Auth,
   Kitto.Config.Email,
   Kitto.Config.SMS,
+  Kitto.Config.Secrets,
   Kitto.Config.Notifications,
   Kitto.Config.UserFormats,
   Kitto.Config.AccessControl,
@@ -115,6 +116,8 @@ type
     FAuth: TKAuthConfig;
     FEmail: TKEmailConfig;
     FSMS: TKSMSConfig;
+    FOutboundMessages: TKOutboundMessagesConfig;
+    FSecrets: TKSecretsConfig;
     FNotifications: TKNotificationsConfig;
     FUserFormats: TKUserFormatsConfig;
     FAccessControl: TKAccessControlConfig;
@@ -130,6 +133,8 @@ type
     // to non-default databases, lazily created on first DatabaseFor() call.
     class threadvar FDatabase: TEFDBConnection;
     class threadvar FDatabases: TObjectDictionary<string, TEFDBConnection>;
+    // Set by RunInDatabase for the length of the call.
+    class threadvar FRunDatabaseName: string;
     class function GetInstance: TKConfig; static;
     class procedure EnterCreation; static;
     class procedure LeaveCreation; static;
@@ -174,6 +179,9 @@ type
     function GetAuth: TKAuthConfig;
     function GetEmail: TKEmailConfig;
     function GetSMS: TKSMSConfig;
+    function GetOutboundMessages: TKOutboundMessagesConfig;
+    function GetSecrets: TKSecretsConfig;
+    function GetSecretKeysStorage: string;
     function GetAccessControl: TKAccessControlConfig;
     function GetUserFormats: TKUserFormatsConfig;
     function GetLog: TKLogConfig;
@@ -208,6 +216,17 @@ type
     /// <summary>(Re)builds UserFormatSettings and the global FormatSettings from the
     /// UserFormats config node; called at construction and on every config reload.</summary>
     procedure ApplyUserFormats;
+    /// <summary>
+    ///  Acts on SecretKeysStorage; without it, does nothing. If the file
+    ///  exists, decrypts it with KITTOX_SECRETS_KEY and puts each secret in the
+    ///  environment of the process, where the %NAME% macros find it. If it
+    ///  does not exist and the configuration file can be written (development),
+    ///  moves the secrets written in clear there into a new storage and
+    ///  replaces them with macros, generating the key if it is not set. The web
+    ///  engine calls it once, at start, before anything expands a macro.
+    ///  Returns the number of secrets put in the environment.
+    /// </summary>
+    function ApplySecrets: Integer;
     /// <summary>Frees the view and model catalogs and the macro-expansion engine.</summary>
     destructor Destroy; override;
     /// <summary>Reloads the config from disk and refreshes the cached typed config
@@ -355,6 +374,18 @@ type
     class procedure ClearDatabase;
 
     /// <summary>
+    ///   Runs AProc with ADatabaseName as the database of the current thread:
+    ///   inside it TKConfig.DatabaseName, Database and DatabaseFor('') give
+    ///   that database, ahead of the session's and of the DatabaseRouter.
+    ///   For work that is not tied to a request: a background thread serving
+    ///   one database per tenant, or a tool that goes through all of them.
+    ///   The connections cached by the thread before the call are set aside
+    ///   and given back afterwards (a transaction open on them is not
+    ///   touched); those opened inside are released at the end. Calls nest.
+    /// </summary>
+    class procedure RunInDatabase(const ADatabaseName: string; const AProc: TProc); static;
+
+    /// <summary>
     ///   Creates a NEW, isolated DB connection for the specified database.
     ///   The caller OWNS the result and is responsible for FreeAndNil'ing it.
     ///   Use ONLY when the cached-per-request contract of Database / DatabaseFor
@@ -443,7 +474,7 @@ type
     ///  Returns the application title, to be used for captions, about
     ///  boxes, etc.
     /// </summary>
-    [YamlNode('AppTitle', 'Kitto', 'Application title for captions and about boxes')]
+    [YamlNode('AppTitle', 'KittoX', 'Application title for captions and about boxes')]
     property AppTitle: string read GetAppTitle;
 
     /// <summary>
@@ -570,7 +601,16 @@ type
     [YamlSubNode('Server', TKServerConfig, 'HTTP server settings (Port, SessionTimeOut, ThreadPoolSize)')]
     property Server: TKServerConfig read GetServer;
 
-    [YamlSubNode('Auth', TKAuthConfig, 'Authentication settings')]
+    [YamlSubNode('Auth', TKAuthConfig, 'Authentication settings. The value names the authenticator')]
+    [YamlEnumValue('Null', 'No login')]
+    [YamlEnumValue('DB', 'Users in a table of the database (KITTO_USERS)')]
+    [YamlEnumValue('DBCrypt', 'As DB, with passwords hashed by bcrypt')]
+    [YamlEnumValue('DBServer', 'The login of the database server')]
+    [YamlEnumValue('OSDB', 'The user of the operating system, looked up in the database')]
+    [YamlEnumValue('LDAP', 'An LDAP directory or Active Directory')]
+    [YamlEnumValue('TextFile', 'Users in a text file')]
+    [YamlEnumValue('Ini', 'Users in an INI file')]
+    [YamlEnumOpen]
     property Auth: TKAuthConfig read GetAuth;
 
     [YamlSubNode('Email', TKEmailConfig, 'E-mail settings: the SMTP servers the application sends through')]
@@ -579,7 +619,20 @@ type
     [YamlSubNode('SMS', TKSMSConfig, 'SMS settings: the accounts the application sends text messages through')]
     property SMS: TKSMSConfig read GetSMS;
 
-    [YamlSubNode('AccessControl', TKAccessControlConfig, 'Access control settings (SQL commands)')]
+    [YamlSubNode('OutboundMessages', TKOutboundMessagesConfig, 'Queue of the outbound e-mail and SMS, sent in the background through Email/SMTP and SMS/Accounts')]
+    property OutboundMessages: TKOutboundMessagesConfig read GetOutboundMessages;
+
+    [YamlNode('SecretKeysStorage', 'File of the secrets, encrypted with the key in the environment variable KITTOX_SECRETS_KEY. Set, it turns the storage on: at the first start, if the file is missing, the secrets of this file are moved there')]
+    property SecretKeysStorage: string read GetSecretKeysStorage;
+
+    [YamlSubNode('Secrets', TKSecretsConfig, 'Secrets of the installation: the secrets file, the refusal of passwords written in clear, the key of the data encrypted in the database')]
+    property Secrets: TKSecretsConfig read GetSecrets;
+
+    [YamlSubNode('AccessControl', TKAccessControlConfig, 'Access control settings (SQL commands). The value names the access controller')]
+    [YamlEnumValue('Null', 'Everything allowed')]
+    [YamlEnumValue('DB', 'Permissions in tables of the database')]
+    [YamlEnumValue('JWT', 'Permissions carried by the JWT token')]
+    [YamlEnumOpen]
     property AccessControl: TKAccessControlConfig read GetAccessControl;
 
     [YamlSubNode('UserFormats', TKUserFormatsConfig, 'User date/time format overrides')]
@@ -643,6 +696,7 @@ type
 implementation
 
 uses
+  System.Classes,
   System.StrUtils,
   System.Variants,
   System.IOUtils,
@@ -650,6 +704,9 @@ uses
   EF.StrUtils,
   EF.YAML,
   EF.Localization,
+  EF.Logger,
+  EF.Crypto,
+  EF.Secrets,
   Kitto.Web.Application,
   Kitto.Web.Session,
   Kitto.Types,
@@ -715,6 +772,8 @@ begin
   FreeAndNil(FAuth);
   FreeAndNil(FEmail);
   FreeAndNil(FSMS);
+  FreeAndNil(FOutboundMessages);
+  FreeAndNil(FSecrets);
   FreeAndNil(FNotifications);
   FreeAndNil(FUserFormats);
   FreeAndNil(FAccessControl);
@@ -740,6 +799,10 @@ begin
     FEmail.Refresh(Config.FindNode('Email'));
   if FSMS <> nil then
     FSMS.Refresh(Config.FindNode('SMS'));
+  if FOutboundMessages <> nil then
+    FOutboundMessages.Refresh(Config.FindNode('OutboundMessages'));
+  if FSecrets <> nil then
+    FSecrets.Refresh(Config.FindNode('Secrets'));
   if FNotifications <> nil then
     FNotifications.Refresh(Config.FindNode('Notifications'));
   if FUserFormats <> nil then
@@ -860,6 +923,10 @@ function TKConfig.GetDatabaseName: string;
 var
   LDatabaseRouterNode: TEFNode;
 begin
+  // Inside RunInDatabase: ahead of everything else.
+  if FRunDatabaseName <> '' then
+    Exit(FRunDatabaseName);
+
   // Per-session override (login "environment" combo): if the current session
   // has picked a specific database, that takes precedence over both the
   // DatabaseRouter and the configured DefaultDatabaseName.
@@ -1098,7 +1165,7 @@ end;
 
 function TKConfig.GetAppTitle: string;
 begin
-  Result := Config.GetString('AppTitle', 'Kitto');
+  Result := Config.GetString('AppTitle', 'KittoX');
 end;
 
 function TKConfig.GetAppPath: string;
@@ -1283,6 +1350,33 @@ begin
   FreeAndNil(FDatabase);
   // doOwnsValues releases all cached non-default connections.
   FreeAndNil(FDatabases);
+end;
+
+class procedure TKConfig.RunInDatabase(const ADatabaseName: string; const AProc: TProc);
+var
+  LSavedName: string;
+  LSavedDatabase: TEFDBConnection;
+  LSavedDatabases: TObjectDictionary<string, TEFDBConnection>;
+begin
+  Assert(Trim(ADatabaseName) <> '', 'RunInDatabase needs a database name');
+  Assert(Assigned(AProc), 'RunInDatabase needs AProc');
+  LSavedName := FRunDatabaseName;
+  LSavedDatabase := FDatabase;
+  LSavedDatabases := FDatabases;
+  FDatabase := nil;
+  FDatabases := nil;
+  FRunDatabaseName := ADatabaseName;
+  try
+    AProc();
+  finally
+    try
+      ClearDatabase;
+    finally
+      FRunDatabaseName := LSavedName;
+      FDatabase := LSavedDatabase;
+      FDatabases := LSavedDatabases;
+    end;
+  end;
 end;
 
 class function TKConfig.CreateStandaloneDBConnection(const ADatabaseName: string): TEFDBConnection;
@@ -1479,6 +1573,127 @@ begin
   if FSMS = nil then
     FSMS := TKSMSConfig.Create(Config.FindNode('SMS'));
   Result := FSMS;
+end;
+
+function TKConfig.GetOutboundMessages: TKOutboundMessagesConfig;
+begin
+  if FOutboundMessages = nil then
+    FOutboundMessages := TKOutboundMessagesConfig.Create(Config.FindNode('OutboundMessages'));
+  Result := FOutboundMessages;
+end;
+
+function TKConfig.GetSecrets: TKSecretsConfig;
+begin
+  if FSecrets = nil then
+    FSecrets := TKSecretsConfig.Create(Config.FindNode('Secrets'));
+  Result := FSecrets;
+end;
+
+function TKConfig.GetSecretKeysStorage: string;
+begin
+  // The engine of this config: the global one does not know %HOME_PATH%.
+  Result := Config.GetString('SecretKeysStorage');
+  MacroExpansionEngine.Expand(Result);
+  Result := Trim(Result);
+  if (Result <> '') and not TPath.IsPathRooted(Result) then
+    Result := TPath.Combine(AppHomePath, Result);
+end;
+
+// True if AFileName can be written: tried, not guessed from the attributes.
+function CanWriteFile(const AFileName: string): Boolean;
+var
+  LStream: TFileStream;
+begin
+  try
+    if FileExists(AFileName) then
+      LStream := TFileStream.Create(AFileName, fmOpenReadWrite or fmShareDenyNone)
+    else
+    begin
+      LStream := TFileStream.Create(AFileName, fmCreate);
+      LStream.Free;
+      System.SysUtils.DeleteFile(AFileName);
+      Exit(True);
+    end;
+    LStream.Free;
+    Result := True;
+  except
+    Result := False;
+  end;
+end;
+
+function TKConfig.ApplySecrets: Integer;
+var
+  LStorage, LConfigFileName, LKeyText, LText, LNewText: string;
+  LBytes: TBytes;
+  LEncoding: TEncoding;
+  LBOMLength, LLine: Integer;
+  LSecrets: TEFSecrets;
+  LNode: string;
+begin
+  Result := 0;
+  LStorage := SecretKeysStorage;
+  if LStorage = '' then
+    Exit;
+  try
+    LConfigFileName := GetConfigFileName;
+    LBytes := TFile.ReadAllBytes(LConfigFileName);
+    LEncoding := nil;
+    LBOMLength := TEncoding.GetBufferEncoding(LBytes, LEncoding, TEncoding.UTF8);
+    LText := LEncoding.GetString(LBytes, LBOMLength, Length(LBytes) - LBOMLength);
+    LKeyText := ReadSecretsKey;
+    if FileExists(LStorage) then
+    begin
+      if LKeyText = '' then
+        raise EEFSecretsError.CreateFmt(_('%s needs the key it was written with, in the environment variable %s.'),
+          [ExtractFileName(LStorage), EF_SECRETS_KEY_VARIABLE]);
+      LSecrets := ReadSecretsFile(LStorage, DecodeDataKey(LKeyText));
+      Result := PutSecretsInEnvironment(LSecrets);
+      TEFLogger.Instance.Log(Format(_('Secrets: %d read from %s.'), [Length(LSecrets), LStorage]), TEFLogger.LOG_ALWAYS);
+      if FindPlainSecret(LText, Secrets.PlainSecretNodes, LLine, LNode) then
+        TEFLogger.Instance.Log(Format(_('Secrets: %s, line %d: %s is still written in clear.'),
+          [ExtractFileName(LConfigFileName), LLine, LNode]), TEFLogger.LOG_ALWAYS);
+      Exit;
+    end;
+    LSecrets := ExtractPlainSecrets(LText, Secrets.PlainSecretNodes, AppName, LNewText);
+    if Length(LSecrets) = 0 then
+    begin
+      TEFLogger.Instance.Log(Format(_('Secrets: %s does not exist and there is nothing written in clear to store there.'),
+        [LStorage]), TEFLogger.LOG_ALWAYS);
+      Exit;
+    end;
+    if not CanWriteFile(LConfigFileName) or not CanWriteFile(LStorage) then
+    begin
+      TEFLogger.Instance.Log(Format(_('Secrets: %s does not exist and %s cannot be written: the secrets written in clear are used as they are.'),
+        [LStorage, ExtractFileName(LConfigFileName)]), TEFLogger.LOG_ALWAYS);
+      Exit;
+    end;
+    if LKeyText = '' then
+    begin
+      LKeyText := GenerateDataKey;
+      StoreSecretsKeyForUser(LKeyText);
+      {$IFDEF MSWINDOWS}
+      TEFLogger.Instance.Log(Format(_('Secrets: new key generated, in the environment variable %s of this Windows user. Set the same variable on the server.'),
+        [EF_SECRETS_KEY_VARIABLE]), TEFLogger.LOG_ALWAYS);
+      {$ELSE}
+      TEFLogger.Instance.Log(Format(_('Secrets: new key generated. Set it in the environment variable %s, here and on the server: %s'),
+        [EF_SECRETS_KEY_VARIABLE, LKeyText]), TEFLogger.LOG_ALWAYS);
+      {$ENDIF}
+    end;
+    // The storage first: if the configuration cannot be rewritten after, it
+    // still holds the values, and the next start reads the storage.
+    WriteSecretsFile(LStorage, LSecrets, DecodeDataKey(LKeyText));
+    TFile.WriteAllBytes(LConfigFileName, Copy(LBytes, 0, LBOMLength) + LEncoding.GetBytes(LNewText));
+    Result := PutSecretsInEnvironment(LSecrets);
+    TEFLogger.Instance.Log(Format(_('Secrets: %d moved from %s to %s.'),
+      [Length(LSecrets), ExtractFileName(LConfigFileName), LStorage]), TEFLogger.LOG_ALWAYS);
+    InvalidateConfig;
+  except
+    on E: Exception do
+    begin
+      TEFLogger.Instance.Log(Format(_('Secrets: %s'), [E.Message]), TEFLogger.LOG_ALWAYS);
+      raise;
+    end;
+  end;
 end;
 
 function TKConfig.GetAccessControl: TKAccessControlConfig;

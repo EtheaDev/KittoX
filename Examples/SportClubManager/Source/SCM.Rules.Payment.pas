@@ -108,15 +108,15 @@ procedure SendPaymentMail(const ADetailRecord: TKRecord;
  const AMailAddress: string;
  const AMailMessageId: string);
 var
-  LFrom, LSubject, LHTMLBody, LCc: string;
+  LSubject, LHTMLBody: string;
 
 begin
   //Read the message from the yaml file
-  GetEmailMsg(AMailMessageId, LFrom, LSubject, LHTMLBody, LCc);
+  GetEmailMsg(AMailMessageId, LSubject, LHTMLBody);
   //Expand the {fieldname} placeholders against the current record
   ADetailRecord.ExpandExpression(LHTMLBody);
   //Send the mail with the complete message
-  InsertMailQueue(AMailMessageId, AMailAddress, LFrom, LSubject, LHTMLBody, LCc);
+  InsertMailQueue(AMailMessageId, AMailAddress, LSubject, LHTMLBody);
 end;
 
 { TPaymentCheck }

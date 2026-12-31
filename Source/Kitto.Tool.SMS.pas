@@ -38,16 +38,31 @@ unit Kitto.Tool.SMS;
 interface
 
 uses
+  EF.YAML.Attributes,
+  Kitto.Config.SMS,
   Kitto.Html.Tools;
 
 type
   /// <summary>Data tool controller that sends an SMS for the selected record,
   /// or for every record of the grid.</summary>
   TSendSMSToolController = class(TKXDataToolController)
+  private
+    function GetAccount: string;
+    function GetTo: string;
+    function GetMessage: string;
   strict protected
     procedure ExecuteTool; override;
   public
     class function GetDefaultImageName: string; override;
+
+    [YamlNode('Account', KX_SMS_DEF_ACCOUNT, 'SMS account to send with, by name (SMS/Accounts)')]
+    property Account: string read GetAccount;
+
+    [YamlRequiredNode('To', 'Phone number of the recipient: a field of the record ({MOBILE}) or a fixed number')]
+    property &To: string read GetTo;
+
+    [YamlRequiredNode('Message', 'Text of the SMS; {FieldName} placeholders take the values of the record', True)]
+    property Message: string read GetMessage;
   end;
 
 implementation
@@ -56,12 +71,26 @@ uses
   System.SysUtils,
   EF.Localization,
   Kitto.Metadata.DataView,
-  Kitto.Config.SMS,
   Kitto.SMS,
   Kitto.Web.Application,
   Kitto.Html.Controller;
 
 { TSendSMSToolController }
+
+function TSendSMSToolController.GetAccount: string;
+begin
+  Result := Config.GetString('Account', KX_SMS_DEF_ACCOUNT);
+end;
+
+function TSendSMSToolController.GetTo: string;
+begin
+  Result := Config.GetExpandedString('To');
+end;
+
+function TSendSMSToolController.GetMessage: string;
+begin
+  Result := Config.GetExpandedString('Message');
+end;
 
 procedure TSendSMSToolController.ExecuteTool;
 var
@@ -128,9 +157,9 @@ var
 
 begin
   inherited;
-  LAccountName := Config.GetString('Account', KX_SMS_DEF_ACCOUNT);
-  LToTemplate := Config.GetExpandedString('To');
-  LMessageTemplate := Config.GetExpandedString('Message');
+  LAccountName := Account;
+  LToTemplate := &To;
+  LMessageTemplate := Message;
   if LToTemplate = '' then
     raise EKXSMSError.Create(_('SendSMS: the tool does not say where the number is (To).'),
       KX_SMS_ERR_LOCAL, True);

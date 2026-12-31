@@ -26,10 +26,6 @@ interface
 
 uses
   System.RegularExpressions,
-  {$IFDEF MSWINDOWS}
-  // Only for the QR bitmap handed to AfterQRGeneration; see QRGenerate.
-  Vcl.Graphics,
-  {$ENDIF}
   EF.DB,
   EF.Tree,
   Kitto.Auth;
@@ -45,14 +41,33 @@ const
     'update KITTO_USERS set PASSWORD_HASH = :PASSWORD_HASH, MUST_CHANGE_PASSWORD = %DB.FALSE% where IS_ACTIVE = %DB.TRUE% and USER_NAME = :USER_NAME';
   DEFAULT_RESETPASSWORDCOMMANDTEXT =
     'update KITTO_USERS set PASSWORD_HASH = :PASSWORD_HASH, MUST_CHANGE_PASSWORD = %DB.TRUE% where IS_ACTIVE = %DB.TRUE% and EMAIL_ADDRESS = :EMAIL_ADDRESS AND USER_NAME = :USER_NAME';
+  DEFAULT_SETTEMPORARYPASSWORDCOMMANDTEXT =
+    'update KITTO_USERS set PASSWORD_HASH = :PASSWORD_HASH, MUST_CHANGE_PASSWORD = %DB.TRUE% where IS_ACTIVE = %DB.TRUE% and USER_NAME = :USER_NAME';
   DEFAULT_REGISTERNEWUSERCOMMANDTEXT =
     'insert into KITTO_USERS (USER_NAME, PASSWORD_HASH, IS_ACTIVE, MUST_CHANGE_PASSWORD, EMAIL_ADDRESS) VALUES (:USER_NAME, :PASSWORD_HASH, %DB.TRUE%, %DB.TRUE%, :EMAIL_ADDRESS)';
   DEFAULT_BCRYPT_READUSERCOMMANDTEXT =
     'select USER_NAME, PASSWORD_HASH, PASSWORD_B_HASH, EMAIL_ADDRESS, MUST_CHANGE_PASSWORD from KITTO_USERS where IS_ACTIVE = %DB.TRUE% and USER_NAME = :USER_NAME';
   DEFAULT_BCRYPT_SETPASSWORDCOMMANDTEXT =
     'update KITTO_USERS set PASSWORD_B_HASH = :PASSWORD_HASH, PASSWORD_HASH = null, MUST_CHANGE_PASSWORD = %DB.FALSE% where IS_ACTIVE = %DB.TRUE% and USER_NAME = :USER_NAME';
+  DEFAULT_BCRYPT_REGISTERNEWUSERCOMMANDTEXT =
+    'insert into KITTO_USERS (USER_NAME, PASSWORD_B_HASH, IS_ACTIVE, MUST_CHANGE_PASSWORD, EMAIL_ADDRESS) VALUES (:USER_NAME, :PASSWORD_HASH, %DB.TRUE%, %DB.TRUE%, :EMAIL_ADDRESS)';
+  DEFAULT_BCRYPT_SETTEMPORARYPASSWORDCOMMANDTEXT =
+    'update KITTO_USERS set PASSWORD_B_HASH = :PASSWORD_HASH, PASSWORD_HASH = null, MUST_CHANGE_PASSWORD = %DB.TRUE% where IS_ACTIVE = %DB.TRUE% and USER_NAME = :USER_NAME';
   DEFAULT_BCRYPT_RESETPASSWORDCOMMANDTEXT =
     'update KITTO_USERS set PASSWORD_B_HASH = :PASSWORD_HASH, PASSWORD_HASH = null, MUST_CHANGE_PASSWORD = %DB.TRUE% where IS_ACTIVE = %DB.TRUE% and EMAIL_ADDRESS = :EMAIL_ADDRESS AND USER_NAME = :USER_NAME';
+  // Second factor (Auth/TwoFactor). Read apart from the user record on purpose:
+  // the columns of ReadUserCommandText end up in the auth data, which the
+  // %Auth:...% macros expose, and the secret must not.
+  DEFAULT_TWOFACTOR_READCOMMANDTEXT =
+    'select OTP_SECRET, OTP_LAST_STEP, OTP_RECOVERY_CODES from KITTO_USERS where USER_NAME = :USER_NAME';
+  DEFAULT_TWOFACTOR_SETCOMMANDTEXT =
+    'update KITTO_USERS set OTP_SECRET = :OTP_SECRET, OTP_LAST_STEP = :OTP_LAST_STEP, OTP_RECOVERY_CODES = :OTP_RECOVERY_CODES where USER_NAME = :USER_NAME';
+  // Conditional: it updates the row only if the step is after the stored one,
+  // so of two requests bringing the same code only one succeeds.
+  DEFAULT_TWOFACTOR_SETLASTSTEPCOMMANDTEXT =
+    'update KITTO_USERS set OTP_LAST_STEP = :OTP_LAST_STEP where USER_NAME = :USER_NAME and (OTP_LAST_STEP is null or OTP_LAST_STEP < :OTP_LAST_STEP)';
+  DEFAULT_TWOFACTOR_SETRECOVERYCODESCOMMANDTEXT =
+    'update KITTO_USERS set OTP_RECOVERY_CODES = :OTP_RECOVERY_CODES where USER_NAME = :USER_NAME';
 
 type
   /// <summary>User data read from the database. Used internally as a helper
@@ -162,6 +177,14 @@ type
   ///       ones.</description>
   ///     </item>
   ///     <item>
+  ///       <term>TwoFactor</term>
+  ///       <description>None (default), Optional or Required: the second
+  ///       authentication factor (TOTP). Sub-nodes: Issuer, ReadCommandText,
+  ///       SetCommandText, SetLastStepCommandText, SetRecoveryCodesCommandText
+  ///       (defaults: the OTP_SECRET, OTP_LAST_STEP and OTP_RECOVERY_CODES
+  ///       columns of KITTO_USERS).</description>
+  ///     </item>
+  ///     <item>
   ///       <term>SetPasswordCommandText</term>
   ///       <description>A SQL update statement that updates the password field
   ///       of a given user's record. The statement must have two params named
@@ -179,9 +202,38 @@ type
     function GetIsClearPassword: Boolean; override;
     procedure SetPassword(const AValue: string); override;
 
-    /// <summary>Generates and returns a random password. Apply application-defined
-    /// rules by overriding this method.</summary>
+    /// <summary>Generates and returns a provisional password with
+    /// GenerateReadablePassword: Auth/TemporaryPassword/Length characters (12 by
+    /// default) and, with TemporaryPassword/SpecialChars, a special one.
+    /// Apply application-defined rules by overriding this method.</summary>
     function GenerateRandomPassword: string; virtual;
+
+    /// <summary>The default of TemporaryPassword/SpecialChars: False here,
+    /// True for the BCrypt authenticator, whose provisional passwords always
+    /// carried a special character.</summary>
+    function GetTemporaryPasswordSpecialCharsDefault: Boolean; virtual;
+
+    /// <summary>The value stored for a new password: the password itself
+    /// with IsClearPassword, its hash otherwise.</summary>
+    function HashNewPassword(const APassword: string): string; virtual;
+
+    /// <summary>Auth/SetTemporaryPasswordCommandText: writes PASSWORD_HASH
+    /// and raises MUST_CHANGE_PASSWORD on the active user USER_NAME.</summary>
+    function GetSetTemporaryPasswordCommandText: string; virtual;
+
+    /// <summary>Reads OTP_SECRET, OTP_LAST_STEP and OTP_RECOVERY_CODES with
+    /// TwoFactor/ReadCommandText.</summary>
+    function ReadTwoFactorData(const AUserName: string;
+      out AData: TKTwoFactorData): Boolean; override;
+    /// <summary>Writes them with TwoFactor/SetCommandText.</summary>
+    procedure WriteTwoFactorData(const AUserName: string;
+      const AData: TKTwoFactorData); override;
+    /// <summary>One conditional update (TwoFactor/SetLastStepCommandText):
+    /// True when it changed the row.</summary>
+    function WriteTwoFactorLastStep(const AUserName: string;
+      const AStep: Int64): Boolean; override;
+    /// <summary>TwoFactor/SetRecoveryCodesCommandText.</summary>
+    procedure WriteTwoFactorRecoveryCodes(const AUserName, AHashes: string); override;
 
     /// <summary>
     ///  True when the credential this authenticator verifies IS the password
@@ -213,6 +265,12 @@ type
 
     function GetDatabaseName: string;
 
+
+    /// <summary>True if AAuthData, as the read of the user filled it, says
+    /// that the password must be changed (MUST_CHANGE_PASSWORD, integer or
+    /// boolean column).</summary>
+    class function MustChangePasswordIn(const AAuthData: TEFNode): Boolean; static;
+
     /// <summary>Returns the SQL statement to be used to update the password
     /// (or password hash) in a user's record in the database. Override this
     /// method to change the name or the structure of the predefined table of
@@ -235,10 +293,11 @@ type
     /// (with temporary password hash) in a user's record in the database.
     /// Override this method to change the name or the structure of the predefined
     /// table of users.</summary>
-    /// <remarks>The statement should have three params named USER_NAME, PASSWORD_HASH
-    /// and EMAIL_ADDRESS that will be filled in with the data used to locate the
-    /// record and update the password.</remarks>
-    function GetRegisterNewUserCommandText: string;
+    /// <remarks>USER_NAME, PASSWORD_HASH and EMAIL_ADDRESS are filled by
+    /// RegisterNewUser; any other parameter with the value of the param of
+    /// the same name, that is an extra field of the view RegisterNewUser.
+    /// </remarks>
+    function GetRegisterNewUserCommandText: string; virtual;
 
     /// <summary>Creates and returns an object with the user data read from the
     /// database. It is actually a template method that calls a set of virtual
@@ -291,8 +350,7 @@ type
     ///   <para>Reads data from the current record of the specified DB query
     ///   and stores it into AUser.</para>
     ///   <para>Override this method if your table of users has a non-default
-    ///   structure or if you want to customize secret code generation
-    ///   (for PIN-OTP authentication).</para>
+    ///   structure.</para>
     ///   <para>This method is usually overridden together with GetReadUserSQL,
     ///   and possibly also CreateUser.</para>
     /// </summary>
@@ -328,21 +386,29 @@ type
     /// </param>
     procedure AfterResetPassword(const ADBConnection: TEFDBConnection; const AParams: TEFNode); virtual;
 
-    {$IFDEF MSWINDOWS}
-    /// <summary>
-    ///  Called by QRGenerate after generating QR code for OTP authentication.
-    ///  Override this method if you need to use this QR for any purpose, such
-    ///  as sending it via email to a user. The default implementation does nothing.
-    /// </summary>
-    /// <param name="AParams">
-    ///  Contains all the params passed to QRGenerate. This method is not supposed
-    ///  to modify the params but can add custom ones if needed. They will be passed
-    ///  back to the initiator of the QR generation flow.
-    /// </param>
-    procedure AfterQRGeneration(const AQRCode: TBitmap; const AParams: TEFNode); virtual;
-    {$ENDIF}
+    /// <summary>Called by RegisterNewUser before writing: checks AParams
+    /// (UserName, EmailAddress, the extra fields, and Password, the generated
+    /// one) and completes them. Raise EKRegistrationRefused to refuse with a
+    /// message the person reads. Does nothing by default.</summary>
+    procedure BeforeRegisterNewUser(const AParams: TEFNode); virtual;
+
+    /// <summary>Called by RegisterNewUser after writing the user, in the same
+    /// transaction: an error here writes nothing. By default it queues to
+    /// EmailAddress a confidential e-mail with the user name and the password
+    /// (Kitto.OutboundMessages, which needs the table of the queue).</summary>
+    procedure AfterRegisterNewUser(const ADBConnection: TEFDBConnection; const AParams: TEFNode); virtual;
+
+    /// <summary>Subject and HTML body of the e-mail of AfterRegisterNewUser.</summary>
+    function GetRegisterNewUserEmailSubject(const AParams: TEFNode): string; virtual;
+    function GetRegisterNewUserEmailBody(const AParams: TEFNode): string; virtual;
 
   public
+    /// <summary>The connection of the table of users: the database named by
+    /// DatabaseName, or the default one. A test passes its own.</summary>
+    function GetDatabase: TEFDBConnection; virtual;
+    /// <summary>True: the second factor is kept in the user table.</summary>
+    function SupportsTwoFactor: Boolean; override;
+
     /// <summary>Refills AAuthData from the KITTO_USERS record (no password
     /// check), for an identity a validated JWT already proved but whose session
     /// was lost. Returns False when the user is unknown or no longer active —
@@ -371,9 +437,28 @@ type
     /// the database and returns it via the AParams "Password" node.</summary>
     procedure ResetPassword(const AParams: TEFNode); override;
 
-    /// <summary>Generates a QR code encoding the OTP shared secret for the user
-    /// identified in AParams, for use in PIN (TOTP) authentication.</summary>
-    procedure QRGenerate(const AParams: TEFNode); override;
+    /// <summary>
+    ///  Writes a new user with RegisterNewUserCommandText: the person chooses
+    ///  the user name, the password is a provisional one and goes only to
+    ///  the e-mail address (AfterRegisterNewUser), so that registering proves
+    ///  the address is theirs. UserName and EmailAddress are required. A user
+    ///  name already taken fails on the key of the table: logged, never said.
+    /// </summary>
+    procedure RegisterNewUser(const AParams: TEFNode); override;
+
+    /// <summary>
+    ///  Gives the active user AUserName a new provisional password, to be
+    ///  changed at the next login, and returns it: the only time it is seen
+    ///  in clear, and it is written to no log. For an administrator who
+    ///  assigns it (the TemporaryPassword tool); a user who forgot it uses
+    ///  ResetPassword. Runs in the transaction of ADatabase when there is one,
+    ///  so that the message carrying the password is queued in the same
+    ///  transaction: if it cannot be, the password does not change. ADatabase
+    ///  nil is the database of the users. Raises if no active user has the
+    ///  name.
+    /// </summary>
+    function SetTemporaryPassword(const AUserName: string;
+      const ADatabase: TEFDBConnection = nil): string; virtual;
   end;
 
   /// <summary>Same Authenticator as TKDBAuthenticator, it only manages hashed passwords
@@ -386,7 +471,6 @@ type
   TKDBCryptAuthenticator = class(TKDBAuthenticator)
 
   strict private
-    function GetRandomSpecialChar: char;
     /// <summary>BCrypt-hashes AValue. AForcedCost, when &gt; 0, sets the work
     /// factor for this one hash (the rehash path passes the stored cost + 1);
     /// otherwise it comes from BCryptCostValue in config, or 13. Passing the
@@ -404,14 +488,28 @@ type
     /// the user already authenticated with — re-validating it there would refuse
     /// a legitimate legacy password (e.g. shorter than the current rule) and
     /// lock the user out of the very login that would upgrade it.</summary>
-    procedure StorePassword(const AValue: string; const AValidatePolicy: Boolean;
+    procedure StorePassword(const AUserName, AValue: string; const AValidatePolicy: Boolean;
       const AForcedCost: Integer = 0);
+    /// <summary>The BCrypt check; with AUpgradeHash a matching hash weaker
+    /// than the configured cost is stored again. A user who must change the
+    /// password gets no upgrade: SetPasswordCommandText, which stores it, also
+    /// clears MUST_CHANGE_PASSWORD, and a provisional password would stop
+    /// being provisional at its first use.</summary>
+    function MatchBCrypt(const AUserName, ASuppliedPasswordHash, AStoredPasswordHash: string;
+      const AUpgradeHash: Boolean): Boolean;
   protected
-    /// <summary>Returns the provisional password of a reset: 10 characters,
-    /// the last one special. It does not follow ValidatePassword: an
-    /// application with a stricter rule overrides it in its own
-    /// authenticator.</summary>
+    /// <summary>Returns the provisional password of a reset, as the
+    /// inherited method makes it, and checks it against ValidatePassword: a
+    /// rule that the generated passwords do not satisfy (longer, or asking
+    /// for a special character) is a configuration error, said as such,
+    /// instead of a password the user could not keep.</summary>
     function GenerateRandomPassword: string; override;
+    function GetTemporaryPasswordSpecialCharsDefault: Boolean; override;
+    /// <summary>The BCrypt hash, with the cost of the configuration: a hash
+    /// of a lower cost would be stored again at the first login.</summary>
+    function HashNewPassword(const APassword: string): string; override;
+    function GetSetTemporaryPasswordCommandText: string; override;
+    function GetRegisterNewUserCommandText: string; override;
 
     /// <summary>
     ///   <para>Reads data from the current record of the specified DB query
@@ -475,6 +573,7 @@ uses
   System.SysUtils,
   System.Classes,
   System.Variants,
+  System.NetEncoding,
   Data.DB,
   EF.Localization,
   EF.Logger,
@@ -484,19 +583,167 @@ uses
   Kitto.Config,
   Kitto.DatabaseRouter,
   Kitto.Web.Session,
-  Kitto.BCrypt,
-  Kitto.Base32U,
-  Kitto.GoogleOTP,
-  Kitto.DelphiZXingQRCode;
+  Kitto.OutboundMessages,
+  Kitto.BCrypt;
+
+// Sets every parameter called AName (a statement may use one twice, as the
+// conditional update of the last step does). An empty string is stored as NULL.
+procedure SetCommandParam(const AParams: TParams; const AName: string;
+  const AValue: Variant; const ADataType: TFieldType);
+var
+  I: Integer;
+  LFound: Boolean;
+begin
+  LFound := False;
+  for I := 0 to AParams.Count - 1 do
+    if SameText(AParams[I].Name, AName) then
+    begin
+      LFound := True;
+      AParams[I].DataType := ADataType;
+      if VarIsNull(AValue) or (VarIsStr(AValue) and (AValue = '')) then
+        AParams[I].Clear
+      else
+        AParams[I].Value := AValue;
+    end;
+  if not LFound then
+    raise EKError.CreateFmt(_('Auth/TwoFactor: the statement has no :%s parameter.'), [AName]);
+end;
 
 { TKDBAuthenticator }
 
-{$IFDEF MSWINDOWS}
-procedure TKDBAuthenticator.AfterQRGeneration(const AQRCode: TBitmap;
-  const AParams: TEFNode);
+function TKDBAuthenticator.SupportsTwoFactor: Boolean;
 begin
+  Result := True;
 end;
-{$ENDIF}
+
+function TKDBAuthenticator.ReadTwoFactorData(const AUserName: string;
+  out AData: TKTwoFactorData): Boolean;
+var
+  LQuery: TEFDBQuery;
+  LField: TField;
+begin
+  AData := Default(TKTwoFactorData);
+  LQuery := GetDatabase.CreateDBQuery;
+  try
+    LQuery.CommandText := Config.GetString('TwoFactor/ReadCommandText',
+      DEFAULT_TWOFACTOR_READCOMMANDTEXT);
+    SetCommandParam(LQuery.Params, 'USER_NAME', AUserName, ftString);
+    try
+      LQuery.Open;
+    except
+      on E: Exception do
+        raise EKError.CreateFmt(_('Auth/TwoFactor is set but the second factor of the users cannot be read (add the OTP_SECRET, OTP_LAST_STEP and OTP_RECOVERY_CODES columns, or set TwoFactor/ReadCommandText): %s'), [E.Message]);
+    end;
+    try
+      Result := not LQuery.DataSet.IsEmpty;
+      if Result then
+      begin
+        LField := LQuery.DataSet.FindField('OTP_SECRET');
+        if Assigned(LField) and (LField.AsString <> '') then
+          AData.Secret := DecryptTwoFactorSecret(LField.AsString);
+        LField := LQuery.DataSet.FindField('OTP_LAST_STEP');
+        if Assigned(LField) and not LField.IsNull then
+          AData.LastStep := LField.AsLargeInt;
+        LField := LQuery.DataSet.FindField('OTP_RECOVERY_CODES');
+        if Assigned(LField) then
+          AData.RecoveryCodes := LField.AsString;
+      end;
+    finally
+      LQuery.Close;
+    end;
+  finally
+    FreeAndNil(LQuery);
+  end;
+end;
+
+procedure TKDBAuthenticator.WriteTwoFactorData(const AUserName: string;
+  const AData: TKTwoFactorData);
+var
+  LCommand: TEFDBCommand;
+  LSecret: Variant;
+  LLastStep: Variant;
+begin
+  if AData.IsEnabled then
+  begin
+    LSecret := EncryptTwoFactorSecret(AData.Secret);
+    LLastStep := AData.LastStep;
+  end
+  else
+  begin
+    LSecret := Null;
+    LLastStep := Null;
+  end;
+  LCommand := GetDatabase.CreateDBCommand;
+  try
+    LCommand.CommandText := Config.GetString('TwoFactor/SetCommandText',
+      DEFAULT_TWOFACTOR_SETCOMMANDTEXT);
+    SetCommandParam(LCommand.Params, 'USER_NAME', AUserName, ftString);
+    SetCommandParam(LCommand.Params, 'OTP_SECRET', LSecret, ftString);
+    SetCommandParam(LCommand.Params, 'OTP_LAST_STEP', LLastStep, ftLargeint);
+    if AData.IsEnabled then
+      SetCommandParam(LCommand.Params, 'OTP_RECOVERY_CODES', AData.RecoveryCodes, ftString)
+    else
+      SetCommandParam(LCommand.Params, 'OTP_RECOVERY_CODES', '', ftString);
+    LCommand.Connection.StartTransaction;
+    try
+      if LCommand.Execute <> 1 then
+        raise EKError.Create(_('Error saving the second authentication factor.'));
+      LCommand.Connection.CommitTransaction;
+    except
+      LCommand.Connection.RollbackTransaction;
+      raise;
+    end;
+  finally
+    FreeAndNil(LCommand);
+  end;
+end;
+
+function TKDBAuthenticator.WriteTwoFactorLastStep(const AUserName: string;
+  const AStep: Int64): Boolean;
+var
+  LCommand: TEFDBCommand;
+begin
+  LCommand := GetDatabase.CreateDBCommand;
+  try
+    LCommand.CommandText := Config.GetString('TwoFactor/SetLastStepCommandText',
+      DEFAULT_TWOFACTOR_SETLASTSTEPCOMMANDTEXT);
+    SetCommandParam(LCommand.Params, 'USER_NAME', AUserName, ftString);
+    SetCommandParam(LCommand.Params, 'OTP_LAST_STEP', AStep, ftLargeint);
+    LCommand.Connection.StartTransaction;
+    try
+      Result := LCommand.Execute = 1;
+      LCommand.Connection.CommitTransaction;
+    except
+      LCommand.Connection.RollbackTransaction;
+      raise;
+    end;
+  finally
+    FreeAndNil(LCommand);
+  end;
+end;
+
+procedure TKDBAuthenticator.WriteTwoFactorRecoveryCodes(const AUserName, AHashes: string);
+var
+  LCommand: TEFDBCommand;
+begin
+  LCommand := GetDatabase.CreateDBCommand;
+  try
+    LCommand.CommandText := Config.GetString('TwoFactor/SetRecoveryCodesCommandText',
+      DEFAULT_TWOFACTOR_SETRECOVERYCODESCOMMANDTEXT);
+    SetCommandParam(LCommand.Params, 'USER_NAME', AUserName, ftString);
+    SetCommandParam(LCommand.Params, 'OTP_RECOVERY_CODES', AHashes, ftString);
+    LCommand.Connection.StartTransaction;
+    try
+      LCommand.Execute;
+      LCommand.Connection.CommitTransaction;
+    except
+      LCommand.Connection.RollbackTransaction;
+      raise;
+    end;
+  finally
+    FreeAndNil(LCommand);
+  end;
+end;
 
 procedure TKDBAuthenticator.AfterResetPassword(const ADBConnection: TEFDBConnection; const AParams: TEFNode);
 begin
@@ -532,7 +779,7 @@ var
   LQuery: TEFDBQuery;
 begin
   Result := nil;
-  LDBConnection := TKConfig.DatabaseFor(GetDatabaseName);
+  LDBConnection := GetDatabase;
   LQuery := LDBConnection.CreateDBQuery;
   try
     LQuery.CommandText := GetReadUserCommandText(AUserName);
@@ -572,7 +819,61 @@ end;
 
 function TKDBAuthenticator.GenerateRandomPassword: string;
 begin
-  Result := GetRandomString(8, '01');
+  Result := GenerateReadablePassword(Config.GetInteger('TemporaryPassword/Length', 12),
+    Config.GetBoolean('TemporaryPassword/SpecialChars', GetTemporaryPasswordSpecialCharsDefault));
+end;
+
+function TKDBAuthenticator.GetTemporaryPasswordSpecialCharsDefault: Boolean;
+begin
+  Result := False;
+end;
+
+function TKDBAuthenticator.HashNewPassword(const APassword: string): string;
+begin
+  if IsClearPassword then
+    Result := APassword
+  else
+    Result := GetStringHash(APassword);
+end;
+
+function TKDBAuthenticator.GetSetTemporaryPasswordCommandText: string;
+begin
+  Result := Config.GetString('SetTemporaryPasswordCommandText', DEFAULT_SETTEMPORARYPASSWORDCOMMANDTEXT);
+end;
+
+function TKDBAuthenticator.SetTemporaryPassword(const AUserName: string;
+  const ADatabase: TEFDBConnection): string;
+var
+  LDatabase: TEFDBConnection;
+  LCommand: TEFDBCommand;
+  LPassword: string;
+begin
+  if Trim(AUserName) = '' then
+    raise EKError.Create(_('UserName not specified.'));
+  LDatabase := ADatabase;
+  if not Assigned(LDatabase) then
+    LDatabase := GetDatabase;
+  LPassword := GenerateRandomPassword;
+  LCommand := LDatabase.CreateDBCommand;
+  try
+    LCommand.CommandText := GetSetTemporaryPasswordCommandText;
+    LCommand.Params.ParamByName('USER_NAME').AsString := AUserName;
+    LCommand.Params.ParamByName('PASSWORD_HASH').AsString := HashNewPassword(LPassword);
+    // Nested in the caller's transaction, if it has one.
+    LDatabase.StartTransaction;
+    try
+      if LCommand.Execute <> 1 then
+        raise EKError.CreateFmt(_('No active user %s.'), [AUserName]);
+      LDatabase.CommitTransaction;
+    except
+      LDatabase.RollbackTransaction;
+      raise;
+    end;
+  finally
+    FreeAndNil(LCommand);
+  end;
+  TEFLogger.Instance.LogFmt('Provisional password assigned to user %s.', [AUserName], TEFLogger.LOG_MEDIUM);
+  Result := LPassword;
 end;
 
 function TKDBAuthenticator.GetAfterAuthenticateCommandText: string;
@@ -603,9 +904,114 @@ begin
     DEFAULT_READUSERCOMMANDTEXT);
 end;
 
+function TKDBAuthenticator.GetDatabase: TEFDBConnection;
+begin
+  Result := TKConfig.DatabaseFor(GetDatabaseName);
+end;
+
+class function TKDBAuthenticator.MustChangePasswordIn(const AAuthData: TEFNode): Boolean;
+var
+  LNode: TEFNode;
+  LValue: Variant;
+begin
+  Result := False;
+  if not Assigned(AAuthData) then
+    Exit;
+  LNode := AAuthData.FindNode('MUST_CHANGE_PASSWORD');
+  if not Assigned(LNode) then
+    Exit;
+  LValue := LNode.Value;
+  if VarIsNull(LValue) or VarIsEmpty(LValue) then
+    Exit;
+  if VarIsType(LValue, varBoolean) then
+    Result := Boolean(LValue)
+  else
+    Result := SameText(VarToStr(LValue), 'True') or (StrToIntDef(VarToStr(LValue), 0) <> 0);
+end;
+
 function TKDBAuthenticator.GetRegisterNewUserCommandText: string;
 begin
   Result := Config.GetString('RegisterNewUserCommandText', DEFAULT_REGISTERNEWUSERCOMMANDTEXT);
+end;
+
+procedure TKDBAuthenticator.BeforeRegisterNewUser(const AParams: TEFNode);
+begin
+end;
+
+function TKDBAuthenticator.GetRegisterNewUserEmailSubject(const AParams: TEFNode): string;
+begin
+  Result := Format(_('Your access to %s'), [_(TKConfig.Instance.AppTitle)]);
+end;
+
+function TKDBAuthenticator.GetRegisterNewUserEmailBody(const AParams: TEFNode): string;
+begin
+  Result :=
+    '<p>' + TNetEncoding.HTML.Encode(Format(_('Your user name is %s and your provisional password is:'), [AParams.GetString('UserName')])) + '</p>' +
+    '<p><b>' + TNetEncoding.HTML.Encode(AParams.GetString('Password')) + '</b></p>' +
+    '<p>' + TNetEncoding.HTML.Encode(_('You will be asked to change it at your first login.')) + '</p>';
+end;
+
+procedure TKDBAuthenticator.AfterRegisterNewUser(const ADBConnection: TEFDBConnection;
+  const AParams: TEFNode);
+var
+  LMessage: TKXOutboundMessage;
+  LOutbox: TKXOutbox;
+begin
+  LMessage := TKXOutboundMessage.Email(AParams.GetString('EmailAddress'),
+    GetRegisterNewUserEmailSubject(AParams), GetRegisterNewUserEmailBody(AParams));
+  LMessage.MessageType := 'RegisterNewUser';
+  LMessage.ReferenceId := AParams.GetString('UserName');
+  LMessage.IsConfidential := True;
+  LOutbox := TKXOutbox.Create(ADBConnection, TKXOutboxSettings.FromConfig);
+  try
+    LOutbox.Enqueue(LMessage);
+  finally
+    FreeAndNil(LOutbox);
+  end;
+end;
+
+procedure TKDBAuthenticator.RegisterNewUser(const AParams: TEFNode);
+var
+  LDatabase: TEFDBConnection;
+  LCommand: TEFDBCommand;
+  LUserName, LEmailAddress: string;
+  I: Integer;
+begin
+  Assert(Assigned(AParams), 'Assigned(AParams)');
+  LUserName := Trim(AParams.GetString('UserName'));
+  LEmailAddress := Trim(AParams.GetString('EmailAddress'));
+  if (LUserName = '') or (LEmailAddress = '') then
+    raise EKRegistrationRefused.Create(_('User name and e-mail address are required.'));
+  AParams.SetString('UserName', LUserName);
+  AParams.SetString('EmailAddress', LEmailAddress);
+  AParams.SetString('Password', GenerateRandomPassword);
+
+  BeforeRegisterNewUser(AParams);
+
+  LDatabase := GetDatabase;
+  LCommand := LDatabase.CreateDBCommand;
+  try
+    LCommand.CommandText := GetRegisterNewUserCommandText;
+    for I := 0 to LCommand.Params.Count - 1 do
+      LCommand.Params[I].AsString := AParams.GetString(LCommand.Params[I].Name);
+    // Never from AParams: the hash of the generated password.
+    LCommand.Params.ParamByName('USER_NAME').AsString := AParams.GetString('UserName');
+    LCommand.Params.ParamByName('EMAIL_ADDRESS').AsString := AParams.GetString('EmailAddress');
+    LCommand.Params.ParamByName('PASSWORD_HASH').AsString := HashNewPassword(AParams.GetString('Password'));
+    LDatabase.StartTransaction;
+    try
+      if LCommand.Execute <> 1 then
+        raise EKError.CreateFmt(_('User %s not registered.'), [LUserName]);
+      AfterRegisterNewUser(LDatabase, AParams);
+      LDatabase.CommitTransaction;
+    except
+      LDatabase.RollbackTransaction;
+      raise;
+    end;
+  finally
+    FreeAndNil(LCommand);
+  end;
+  TEFLogger.Instance.LogFmt('New user %s registered.', [LUserName], TEFLogger.LOG_MEDIUM);
 end;
 
 function TKDBAuthenticator.GetResetPasswordCommandText: string;
@@ -667,14 +1073,9 @@ procedure TKDBAuthenticator.GetSuppliedAuthData(
   out AIsPassepartoutAuthentication: Boolean);
 var
   LSuppliedPassword: string;
-  LLoginTypeNode: TEFNode;
 begin
-  LLoginTypeNode := Config.FindNode('LoginType');
   ASuppliedUserName := GetSuppliedUserName(AAuthData);
-  if (Assigned(LLoginTypeNode)) and (AnsiUpperCase(LLoginTypeNode.AsString) = 'PIN') then
-    ASuppliedPasswordHash := GetSuppliedPasswordHash(AAuthData, False)
-  else
-    ASuppliedPasswordHash := GetSuppliedPasswordHash(AAuthData, AHashNeeded);
+  ASuppliedPasswordHash := GetSuppliedPasswordHash(AAuthData, AHashNeeded);
   LSuppliedPassword := GetSuppliedPasswordHash(AAuthData, False);
   AIsPassepartoutAuthentication := IsPassepartoutAuthentication(LSuppliedPassword);
 end;
@@ -686,8 +1087,6 @@ var
   LSuppliedPassword: string;
   LIsPassepartoutAuthentication: Boolean;
   LUser: TKAuthUser;
-  LLoginTypeNode: TEFNode;
-  LTokenValue: integer;
 begin
   GetSuppliedAuthData(AAuthData, not IsClearPassword,
     LSuppliedUserName, LSuppliedPasswordHash, LIsPassepartoutAuthentication);
@@ -703,29 +1102,10 @@ begin
     try
       if Assigned(LUser) then
       begin
-        LLoginTypeNode := Config.FindNode('LoginType');
         if LIsPassepartoutAuthentication then
         begin
           AAuthData.SetBoolean('IsPassepartoutAuthentication', True);
           Result := True;
-        end
-        else if (Assigned(LLoginTypeNode)) and (AnsiUpperCase(LLoginTypeNode.AsString) = 'PIN') then
-        begin
-          // No per-user secret, no PIN login. See ReadUserFromRecord: falling
-          // back to a secret derived from the user name would let anyone who
-          // knows a user name compute the code, and this branch REPLACES the
-          // password check, so that would be a login with no credential at all.
-          if AAuthData.GetString('SecretCode') = '' then
-          begin
-            TEFLogger.Instance.Log('PIN login refused: the user record carries no '+
-              'SECRET_CODE. Add the column to ReadUserCommandText and store a random '+
-              'per-user secret in it.', TEFLogger.LOG_ALWAYS);
-            Result := False;
-          end
-          else if not TryStrToInt(LSuppliedPasswordHash,LTokenValue) then
-            Result := False
-          else
-            Result := ValidateTOPT(AAuthData.GetString('SecretCode'),LTokenValue);
         end
         else if RefuseEmptyPasswordLogin(LSuppliedUserName, LSuppliedPassword,
             LUser.PasswordHash) then
@@ -804,7 +1184,7 @@ var
   LDBConnection: TEFDBConnection;
   LQuery: TEFDBQuery;
 begin
-  LDBConnection := TKConfig.DatabaseFor(GetDatabaseName);
+  LDBConnection := GetDatabase;
   LQuery := LDBConnection.CreateDBQuery;
   try
     LQuery.CommandText := GetReadUserCommandText(AUserName);
@@ -824,8 +1204,6 @@ end;
 
 procedure TKDBAuthenticator.ReadUserFromRecord(const AUser: TKAuthUser;
   const ADBQuery: TEFDBQuery; const AAuthData: TEFNode);
-var
-  LSecretCodeField: TField;
 begin
   Assert(Assigned(AUser), 'Assigned(AUser)');
   Assert(Assigned(ADBQuery), 'Assigned(ADBQuery)');
@@ -838,26 +1216,6 @@ begin
   // Plus, known fields go under known names (see InternalDefineAuthData).
   AAuthData.SetString('UserName', AUser.Name);
   AAuthData.SetString('Password', AUser.PasswordHash);
-
-  // SecretCode is the TOTP shared secret used by LoginType: PIN. It MUST come
-  // from the user record — a per-user value that only the server and the user's
-  // authenticator app know.
-  //
-  // It used to be Base32(UpperCase(UserName)), i.e. derived from the user name,
-  // which is public information: since the PIN branch of InternalAuthenticate
-  // REPLACES the password check rather than adding to it, anyone who knew a user
-  // name could compute the current six-digit code and log in as that user. The
-  // "second factor" protected nothing at all.
-  //
-  // Left empty when the query does not select SECRET_CODE: the PIN branch then
-  // refuses the login (and says why in the log) instead of falling back to a
-  // guessable secret. An application that wants PIN login adds the column to its
-  // ReadUserCommandText and fills it with a random per-user secret.
-  LSecretCodeField := ADBQuery.DataSet.FindField('SECRET_CODE');
-  if Assigned(LSecretCodeField) then
-    AAuthData.SetString('SecretCode', LSecretCodeField.AsString)
-  else
-    AAuthData.SetString('SecretCode', '');
 end;
 
 procedure TKDBAuthenticator.ResetPassword(const AParams: TEFNode);
@@ -891,7 +1249,7 @@ begin
 
   LCommandText := GetResetPasswordCommandText;
 
-  LDBConnection := TKConfig.DatabaseFor(GetDatabaseName);
+  LDBConnection := GetDatabase;
   LCommand := LDBConnection.CreateDBCommand;
   try
     LCommand.Connection.StartTransaction;
@@ -914,100 +1272,6 @@ begin
   end;
 end;
 
-procedure TKDBAuthenticator.QRGenerate(const AParams: TEFNode);
-var
-  LDBConnection: TEFDBConnection;
-  LUserName: string;
-  LEmailAddress: string;
-  LQuery: TEFDBQuery;
-  LSecretCode, LQRString: string;
-  LSecretCodeField: TField;
-  {$IFDEF MSWINDOWS}
-  LQRCode: TDelphiZXingQRCode;
-  LQRCodeBitmap: TBitmap;
-  LRow, LColumn: Integer;
-  LSCaleFactor, LRowScale, LColumnScale: Integer;
-  {$ENDIF}
-begin
-  Assert(Assigned(AParams), 'Assigned(AParams)');
-
-  LUserName := AParams.GetString('UserName');
-  if LUserName = '' then
-    raise Exception.Create(_('UserName not specified.'));
-
-  LEmailAddress := AParams.GetString('EmailAddress');
-  if LEmailAddress = '' then
-    raise Exception.Create(_('E-mail address not specified.'));
-
-  LDBConnection := TKConfig.DatabaseFor(GetDatabaseName);
-  LQuery := LDBConnection.CreateDBQuery;
-  try
-    LQuery.CommandText := GetReadUserCommandText(LUserName);
-    if LQuery.Params.Count <> 1 then
-      raise EKError.CreateFmt(_('Wrong authentication query text: %s'), [LQuery.CommandText]);
-    LQuery.Params[0].AsString := LUserName;
-    LQuery.Open;
-    try
-      if LQuery.DataSet.IsEmpty then
-        raise EKError.Create(_('Error: user name and email address not found.'));
-      // The shared secret is read from the user record, not derived from the
-      // user name: encoding the user name would put in the QR code a secret
-      // that anybody can recompute, which is the defect described in
-      // ReadUserFromRecord. Refuse rather than enrol a user into a factor that
-      // protects nothing.
-      LSecretCodeField := LQuery.DataSet.FindField('SECRET_CODE');
-      if Assigned(LSecretCodeField) then
-        LSecretCode := LSecretCodeField.AsString
-      else
-        LSecretCode := '';
-    finally
-      LQuery.Close;
-    end;
-  finally
-    FreeAndNil(LQuery);
-  end;
-  if LSecretCode = '' then
-    raise EKError.Create(_('Cannot generate the QR code: the user record carries no SECRET_CODE. Add the column to ReadUserCommandText and store a random per-user secret in it.'));
-  LQRString := 'otpauth://totp/'+TKConfig.Instance.Config.GetString('AppTitle')+'?secret='+LSecretCode;
-  // The bitmap is a VCL one, so the hook that receives it exists only on
-  // Windows. Elsewhere the checks above still run and the QR is not drawn.
-  // TODO Linux: hand the hook a portable image (PNG stream or SVG) instead.
-  {$IFDEF MSWINDOWS}
-  LQRCode := TDelphiZXingQRCode.Create;
-  LQRCodeBitmap := TBitmap.Create;
-  try
-    LQRCode.Data := LQRString;
-    LQRCode.Encoding := TQRCodeEncoding(3);
-    LQRCode.QuietZone := StrToIntDef('4', 4);
-    LScaleFactor := 10;
-    LQRCodeBitmap.SetSize(LQRCode.Rows*LScaleFactor, LQRCode.Columns*LScaleFactor);
-    for LRow := 0 to LQRCode.Rows - 1 do
-    begin
-      for LColumn := 0 to LQRCode.Columns - 1 do
-      begin
-        if (LQRCode.IsBlack[LRow, LColumn]) then
-        begin
-          for LColumnScale := 0 to LScaleFactor do
-            for LRowScale := 0 to LScaleFactor do
-              LQRCodeBitmap.Canvas.Pixels[LColumn*LScaleFactor-LColumnScale, LRow*LScaleFactor-LRowScale] := clBlack;
-        end
-        else
-        begin
-          for LColumnScale := 0 to LScaleFactor do
-            for LRowScale := 0 to LScaleFactor do
-              LQRCodeBitmap.Canvas.Pixels[LColumn*LScaleFactor-LColumnScale, LRow*LScaleFactor-LRowScale] := clWhite;
-        end;
-      end;
-    end;
-    AfterQRGeneration(LQRCodeBitmap,AParams);
-  finally
-    LQRCode.Free;
-    // Free, not FreeImage: FreeImage releases the pixels and leaks the object.
-    LQRCodeBitmap.Free;
-  end;
-  {$ENDIF}
-end;
-
 procedure TKDBAuthenticator.SetPassword(const AValue: string);
 var
   LDBConnection: TEFDBConnection;
@@ -1023,7 +1287,7 @@ begin
 
   LCommandText := GetSetPasswordCommandText;
 
-  LDBConnection := TKConfig.DatabaseFor(GetDatabaseName);
+  LDBConnection := GetDatabase;
   LCommand := LDBConnection.CreateDBCommand;
   try
     LCommand.CommandText := LCommandText;
@@ -1050,16 +1314,6 @@ begin
 end;
 
 { TKDBCryptAuthenticator }
-
-function TKDBCryptAuthenticator.GetRandomSpecialChar: char;
-const
-  SPECIAL_CHARS = '\<>!£$%&/()=?^*°[]{}-+@#€';
-begin
-  // Through GetRandomChar, not the RTL's Random: this character is appended to
-  // the password GenerateRandomPassword builds, and a predictable character in
-  // a password is a predictable character whatever the rest is made of.
-  Result := GetRandomChar(SPECIAL_CHARS);
-end;
 
 function TKDBCryptAuthenticator.GetBCryptedString(const AValue: string;
   const AForcedCost: Integer): string;
@@ -1089,15 +1343,47 @@ begin
 end;
 
 function TKDBCryptAuthenticator.GenerateRandomPassword: string;
+var
+  LRegEx, LErrorMsg: string;
+  I: Integer;
 begin
-  // The provisional password of a reset, to be changed at the next login:
-  // 9 random characters and a special one, without looking at the
-  // ValidatePassword rule. It used to be built again until the rule matched,
-  // always 9 characters long: a rule asking for 10 or more never matched, and
-  // every "forgot password" request kept a server thread spinning for ever.
-  // An application with a stricter rule redefines this method in its own
-  // authenticator (see TasKitto and SportClubManager).
-  Result := GetRandomStringEx(9) + GetRandomSpecialChar;
+  // The provisional password of a reset, to be changed at the next login.
+  // A few tries at most: a rule may refuse some passwords by chance (a rule
+  // asking for two digits, say), but one that refuses them all does not match
+  // what TemporaryPassword makes. It used to be retried for ever, and every
+  // "forgot password" request kept a server thread spinning.
+  GetPasswordPolicy(LRegEx, LErrorMsg);
+  for I := 1 to 20 do
+  begin
+    Result := inherited GenerateRandomPassword;
+    if TRegEx.IsMatch(Result, LRegEx) then
+      Exit;
+  end;
+  raise EKError.Create(
+    _('The provisional passwords do not satisfy Auth/ValidatePassword: set Auth/TemporaryPassword/Length and SpecialChars to match it.'));
+end;
+
+function TKDBCryptAuthenticator.GetTemporaryPasswordSpecialCharsDefault: Boolean;
+begin
+  Result := True;
+end;
+
+function TKDBCryptAuthenticator.HashNewPassword(const APassword: string): string;
+begin
+  if IsClearPassword then
+    Result := APassword
+  else
+    Result := GetBCryptedString(APassword);
+end;
+
+function TKDBCryptAuthenticator.GetRegisterNewUserCommandText: string;
+begin
+  Result := Config.GetString('RegisterNewUserCommandText', DEFAULT_BCRYPT_REGISTERNEWUSERCOMMANDTEXT);
+end;
+
+function TKDBCryptAuthenticator.GetSetTemporaryPasswordCommandText: string;
+begin
+  Result := Config.GetString('SetTemporaryPasswordCommandText', DEFAULT_BCRYPT_SETTEMPORARYPASSWORDCOMMANDTEXT);
 end;
 
 function TKDBCryptAuthenticator.GetSuppliedPasswordHash(const AAuthData: TEFNode; const AHashNeeded: Boolean): string;
@@ -1134,10 +1420,10 @@ end;
 procedure TKDBCryptAuthenticator.SetPassword(const AValue: string);
 begin
   // Change/reset password: enforce the policy on the new value.
-  StorePassword(AValue, True);
+  StorePassword(UserName, AValue, True);
 end;
 
-procedure TKDBCryptAuthenticator.StorePassword(const AValue: string;
+procedure TKDBCryptAuthenticator.StorePassword(const AUserName, AValue: string;
   const AValidatePolicy: Boolean; const AForcedCost: Integer);
 var
   LDBConnection: TEFDBConnection;
@@ -1166,18 +1452,19 @@ begin
     LPasswordHash := GetBCryptedString(AValue, AForcedCost);
 
   LCommandText := GetSetPasswordCommandText;
-  LDBConnection := TKConfig.DatabaseFor(GetDatabaseName);
+  LDBConnection := GetDatabase;
   LCommand := LDBConnection.CreateDBCommand;
   try
     LCommand.CommandText := LCommandText;
-    LCommand.Params.ParamByName('USER_NAME').AsString := UserName;
+    LCommand.Params.ParamByName('USER_NAME').AsString := AUserName;
     LCommand.Params.ParamByName('PASSWORD_HASH').AsString := LPasswordHash;
     LCommand.Connection.StartTransaction;
     try
       if LCommand.Execute <> 1 then
         raise EKError.Create(_('Error changing password.'));
       LCommand.Connection.CommitTransaction;
-      AuthData.SetString('Password', LPasswordHash);
+      if Assigned(TKWebSession.Current) then
+        AuthData.SetString('Password', LPasswordHash);
     except
       LCommand.Connection.RollbackTransaction;
       raise;
@@ -1195,8 +1482,6 @@ var
   LSuppliedPassword: string;
   LIsPassepartoutAuthentication: Boolean;
   LUser: TKAuthUser;
-  LLoginTypeNode: TEFNode;
-  LTokenValue: Integer;
 begin
   GetSuppliedAuthData(AAuthData, not IsClearPassword,
     LSuppliedUserName, LSuppliedPasswordHash, LIsPassepartoutAuthentication);
@@ -1210,29 +1495,10 @@ begin
     try
       if Assigned(LUser) then
       begin
-        LLoginTypeNode := Config.FindNode('LoginType');
         if LIsPassepartoutAuthentication then // this clause goes first not to trigger "Invalid base-64 hash string" BCrypt error
         begin
           AAuthData.SetBoolean('IsPassepartoutAuthentication', True);
           Result := True;
-        end
-        else if (Assigned(LLoginTypeNode)) and (AnsiUpperCase(LLoginTypeNode.AsString) = 'PIN') then
-        begin
-          // No per-user secret, no PIN login. See ReadUserFromRecord: falling
-          // back to a secret derived from the user name would let anyone who
-          // knows a user name compute the code, and this branch REPLACES the
-          // password check, so that would be a login with no credential at all.
-          if AAuthData.GetString('SecretCode') = '' then
-          begin
-            TEFLogger.Instance.Log('PIN login refused: the user record carries no '+
-              'SECRET_CODE. Add the column to ReadUserCommandText and store a random '+
-              'per-user secret in it.', TEFLogger.LOG_ALWAYS);
-            Result := False;
-          end
-          else if not TryStrToInt(LSuppliedPasswordHash,LTokenValue) then
-            Result := False
-          else
-            Result := ValidateTOPT(AAuthData.GetString('SecretCode'),LTokenValue);
         end
         // The stored credential is the bcrypt hash when there is one, and the
         // legacy hash otherwise (that is the migration path below). Both empty
@@ -1244,26 +1510,19 @@ begin
             FirstDifferent([AAuthData.GetString('Password'), LUser.PasswordHash], '')) then
           Result := False
         else if (AAuthData.GetString('Password') <> '') then
-          Result := IsPasswordMatching(LSuppliedPasswordHash, AAuthData.GetString('Password'))
-        else if IsClearPassword then
-        begin
-          if (inherited IsPasswordMatching(LSuppliedPasswordHash, LUser.PasswordHash)) then
-          begin
-            StorePassword(LSuppliedPasswordHash, False);
-            Result := True;
-          end
-          else
-            Result := False;
-        end
+          Result := MatchBCrypt(LSuppliedUserName, LSuppliedPasswordHash,
+            AAuthData.GetString('Password'), not MustChangePasswordIn(AAuthData))
         else
         begin
-          if (inherited IsPasswordMatching(GetStringHash(LSuppliedPasswordHash), LUser.PasswordHash)) then
-          begin
-            StorePassword(LSuppliedPasswordHash, False);
-            Result := True;
-          end
+          // The legacy hash: migrated to BCrypt at the first login, except for
+          // a provisional password (see MatchBCrypt), which stays legacy until
+          // the user changes it.
+          if IsClearPassword then
+            Result := inherited IsPasswordMatching(LSuppliedPasswordHash, LUser.PasswordHash)
           else
-            Result := False;
+            Result := inherited IsPasswordMatching(GetStringHash(LSuppliedPasswordHash), LUser.PasswordHash);
+          if Result and not MustChangePasswordIn(AAuthData) then
+            StorePassword(LSuppliedUserName, LSuppliedPasswordHash, False);
         end;
 
 
@@ -1280,6 +1539,12 @@ end;
 
 function TKDBCryptAuthenticator.IsPasswordMatching(const ASuppliedPasswordHash,
   AStoredPasswordHash: string): Boolean;
+begin
+  Result := MatchBCrypt(UserName, ASuppliedPasswordHash, AStoredPasswordHash, True);
+end;
+
+function TKDBCryptAuthenticator.MatchBCrypt(const AUserName, ASuppliedPasswordHash,
+  AStoredPasswordHash: string; const AUpgradeHash: Boolean): Boolean;
 var
   LIsRehashNeeded: Boolean;
   LBCryptCostValue: string;
@@ -1289,13 +1554,13 @@ begin
   else
   begin
     Result := TBCrypt.CheckPassword(ASuppliedPasswordHash,AStoredPasswordHash,LIsRehashNeeded);
-    if Result and LIsRehashNeeded then
+    if Result and LIsRehashNeeded and AUpgradeHash then
     begin
       // Rehash raising the work factor by one over the stored hash's cost. The
       // cost is passed to this one call only, not parked in a field that would
       // then apply to every later user's hash.
       LBCryptCostValue := StringReplace(AStoredPasswordHash.Substring(3,3), '$', '', [rfReplaceAll]);
-      StorePassword(ASuppliedPasswordHash, False, StrToInt(LBCryptCostValue) + 1);
+      StorePassword(AUserName, ASuppliedPasswordHash, False, StrToInt(LBCryptCostValue) + 1);
     end;
   end;
 end;
@@ -1391,7 +1656,7 @@ begin
     LPasswordHash := GetBCryptedString(LPassword);
 
   LCommandText := GetResetPasswordCommandText;
-  LDBConnection := TKConfig.DatabaseFor(GetDatabaseName);
+  LDBConnection := GetDatabase;
   LCommand := LDBConnection.CreateDBCommand;
   try
     LCommand.Connection.StartTransaction;

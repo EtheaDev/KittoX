@@ -87,7 +87,9 @@ type
     ///  property (a string node with a fixed value set, without a Delphi enum
     ///  type). Empty when none are declared. Independent of the enum-TYPE path
     ///  (a property typed as an enum carries its values on the type, read via
-    ///  GetYamlEnumValues).
+    ///  GetYamlEnumValues). On a SubNode or Container property they are the
+    ///  values of the node itself, which also has children (Auth: DB with the
+    ///  settings below it).
     /// </summary>
     EnumValues: TArray<TYamlEnumValueInfo>;
     /// <summary>
@@ -313,12 +315,18 @@ begin
         LInfo.NodePath := YamlContainerAttribute(LAttr).NodePath;
         LInfo.Description := YamlContainerAttribute(LAttr).Description;
         LInfo.ChildOrSubNodeClass := YamlContainerAttribute(LAttr).ChildClass;
+        // The value of the node itself, beside its children.
+        LInfo.EnumValues := GetYamlEnumValuesFromProperty(LProp);
+        LInfo.EnumIsOpen := IsYamlEnumOpen(LProp);
       end
       else if LAttr is YamlSubNodeAttribute then
       begin
         LInfo.NodePath := YamlSubNodeAttribute(LAttr).NodePath;
         LInfo.Description := YamlSubNodeAttribute(LAttr).Description;
         LInfo.ChildOrSubNodeClass := YamlSubNodeAttribute(LAttr).SubNodeClass;
+        // The value of the node itself, beside its children.
+        LInfo.EnumValues := GetYamlEnumValuesFromProperty(LProp);
+        LInfo.EnumIsOpen := IsYamlEnumOpen(LProp);
       end;
 
       LList.Add(LInfo);

@@ -152,7 +152,7 @@ procedure TSCMAuthenticator.AfterResetPassword(
   const ADBConnection: TEFDBConnection; const AParams: TEFNode);
 var
   LUserName, LEmailAddress, LPassword: string;
-  LMailMessageId, LFrom, LSubject, LHTMLBody, LCc: string;
+  LMailMessageId, LSubject, LHTMLBody: string;
 begin
   inherited;
   LUserName := AParams.GetString('UserName');
@@ -160,18 +160,18 @@ begin
   LPassword := AParams.GetString('Password');
 
   LMailMessageId := 'ResetMailMessage';
-  GetEmailMsg(LMailMessageId, LFrom, LSubject, LHTMLBody, LCc);
+  GetEmailMsg(LMailMessageId, LSubject, LHTMLBody);
   // Substitute Template UserName
   LHTMLBody := StringReplace(LHTMLBody, '{Utente}', LUserName, [rfReplaceAll]);
   // Substitute Template Password
   LHTMLBody := StringReplace(LHTMLBody, '{Password}', LPassword, [rfReplaceAll]);
-  InsertMailQueue(LMailMessageId, LEmailAddress, LFrom, LSubject, LHTMLBody, LCc, '', '', True);
+  InsertMailQueue(LMailMessageId, LEmailAddress, LSubject, LHTMLBody, '', True);
 end;
 
 procedure TSCMAuthenticator.SetPassword(const AValue: string);
 var
   LEmailAddress : string;
-  LMailMessageId, LFrom, LSubject, LHTMLBody, LCc: string;
+  LMailMessageId, LSubject, LHTMLBody: string;
 begin
   CheckPasswordStrength(AValue);
 
@@ -179,8 +179,8 @@ begin
   if LEmailAddress <> '' then
   begin
     LMailMessageId := 'SetPasswordMailMessage';
-    GetEmailMsg(LMailMessageId, LFrom, LSubject, LHTMLBody, LCc);
-    InsertMailQueue(LMailMessageId, LEmailAddress, LFrom, LSubject, LHTMLBody, LCc, '', '', True);
+    GetEmailMsg(LMailMessageId, LSubject, LHTMLBody);
+    InsertMailQueue(LMailMessageId, LEmailAddress, LSubject, LHTMLBody);
   end;
   inherited;
 end;

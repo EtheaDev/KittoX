@@ -52,7 +52,7 @@ Il menu amministratore di [Sport Club Manager](/start) compare quando si [accede
 | [Registro Iva](/admin_vatregisters) |  | x |  |
 | Gestione Email |  |  |  |
 | [Testi Email](/emailtemplates) | x | x |  |
-| [Coda Email](/emailqueue) | x | x |  |
+| [Messaggi in uscita](/emailqueue) | x | x |  |
 | Parametri geografici |  |  |  |
 | [Nazioni](/country) | x | x |  |
 | [Regioni](/region) | x | x |  |

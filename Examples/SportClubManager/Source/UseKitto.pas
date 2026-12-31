@@ -78,7 +78,6 @@ uses
   ,SCM.Rules.SubscriptionFee //Subscription fee SCM.Rules
   ,SCM.Tool.ExcelExport //The single Excel export tool: FlexCel or ADO, see SCM.Defines.inc
   ,SCM.Tools //Tool button SCM.Controllers
-  ,SCM.Mail.Consts //Constants for sending mail on localhost and in DEBUG
   ,SCM.Rules.CustomerSupplier //Customer and supplier SCM.Rules
   ,SCM.Rules.MembersRegister //Members register SCM.Rules
   ,SCM.Accounting //Accounting helpers

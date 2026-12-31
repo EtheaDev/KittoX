@@ -42,6 +42,10 @@ type
   public
     class destructor Destroy;
 
+    /// <summary>The connection block of ADatabaseName as declared in the
+    /// file, nil if missing: to copy into an application's Databases.</summary>
+    class function Node(const ADatabaseName: string): TEFNode; static;
+
     /// <summary>Names of the databases declared in the file, enabled or not.
     /// Used to parameterize the test cases.</summary>
     class function DatabaseNames: TArray<string>; static;
@@ -78,6 +82,11 @@ uses
 class destructor TKTestDB.Destroy;
 begin
   FreeAndNil(FConfig);
+end;
+
+class function TKTestDB.Node(const ADatabaseName: string): TEFNode;
+begin
+  Result := GetConfig.FindNode('Databases/' + ADatabaseName);
 end;
 
 class function TKTestDB.GetConfig: TEFTree;

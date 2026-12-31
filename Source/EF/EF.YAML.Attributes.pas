@@ -244,6 +244,9 @@ type
   ///      low/medium/high/detailed/debug). There is no positional constraint in
   ///      this form. Pair it with [YamlEnumOpen] to make the set a suggestion
   ///      (free values allowed, validator warns) rather than a closed set.
+  ///   3. On a [YamlSubNode] or [YamlContainer] property: the values of the
+  ///      node itself, which also has children (Auth: DB, TwoFactor: Required
+  ///      with its settings below). As in form 2, closed unless [YamlEnumOpen].
   ///  KIDE reads these to populate combo box drop-downs, and the validator checks
   ///  the node value against them.
   /// </summary>

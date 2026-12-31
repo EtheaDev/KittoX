@@ -204,6 +204,21 @@ type
       const ASystem, AQuestionContext: string; const AAttachments: TArray<TKXChatAttachment>;
       const AModel: string; const AMaxTokens: Integer; const ACache, AAsUserText: Boolean;
       const ATools: TArray<TKXChatToolDef>; const ARounds: TArray<TKXChatToolRound>): string; overload; static;
+    /// <summary>The same, with <c>AForcedTool</c>, when not empty, as the
+    /// tool the model must call (<c>tool_choice</c> of type <c>tool</c>).</summary>
+    class function BuildRequestBody(const AHistory: TArray<TKXChatMessage>;
+      const ASystem, AQuestionContext: string; const AAttachments: TArray<TKXChatAttachment>;
+      const AModel: string; const AMaxTokens: Integer; const ACache, AAsUserText: Boolean;
+      const ATools: TArray<TKXChatToolDef>; const ARounds: TArray<TKXChatToolRound>;
+      const AForcedTool: string): string; overload; static;
+    /// <summary>The same, with <c>AOutputSchema</c>, when not empty, as the
+    /// form of the answer (<c>output_config.format</c> of type
+    /// <c>json_schema</c>): the text of the reply is JSON matching it.</summary>
+    class function BuildRequestBody(const AHistory: TArray<TKXChatMessage>;
+      const ASystem, AQuestionContext: string; const AAttachments: TArray<TKXChatAttachment>;
+      const AModel: string; const AMaxTokens: Integer; const ACache, AAsUserText: Boolean;
+      const ATools: TArray<TKXChatToolDef>; const ARounds: TArray<TKXChatToolRound>;
+      const AForcedTool, AOutputSchema: string): string; overload; static;
   strict private
     function DoGenerate(const AHistory: TArray<TKXChatMessage>;
       const AContext: TKXChatContext; const AOnToken: TKXChatTokenProc;
@@ -222,6 +237,14 @@ const
 ///  started.
 /// </summary>
 function KXClaudeRefusesSystemMessages(const AModel: string): Boolean;
+
+/// <summary>
+///  True when AModel (or a dated snapshot of it) refuses a forced tool
+///  (<c>tool_choice</c> of type <c>tool</c> or <c>any</c>): the newer models,
+///  and those that refused it since the process started. For them the required
+///  action is asked in words, and the strict schema keeps the arguments right.
+/// </summary>
+function KXClaudeRefusesForcedTool(const AModel: string): Boolean;
 
 implementation
 
@@ -491,13 +514,14 @@ begin
   // therefore be answered by another model, with another key and another
   // endpoint, without a second copy of everything else.
   // ApiKey: macro-expanded (so %ENV(...)% works), env-var fallback when empty.
-  FSectionKey := Trim(KXChatSetting(AProfile, PFX + 'ApiKey'));
+  FSectionKey := KXChatSettingResolved(AProfile, PFX + 'ApiKey');
   FModel := KXChatSettingRaw(AProfile, PFX + 'Model', KX_CLAUDE_DEF_MODEL);
   FMaxTokens := KXChatSettingInteger(AProfile, PFX + 'MaxTokens', KX_CLAUDE_DEF_MAXTOKENS);
   FGroundingMaxPages := KXChatSettingInteger(AProfile, PFX + 'GroundingMaxPages', KX_CLAUDE_DEF_GROUNDING);
   // Raw override; '' means the provider applies its localized default prompt.
   FSystemPrompt := KXChatSetting(AProfile, PFX + 'SystemPrompt');
-  FBaseUrl := KXChatSettingRaw(AProfile, PFX + 'BaseUrl', KX_CLAUDE_DEF_BASEURL);
+  // Expanded, so an address can come from the environment (%NAME%).
+  FBaseUrl := KXChatSettingResolved(AProfile, PFX + 'BaseUrl', KX_CLAUDE_DEF_BASEURL);
   if FBaseUrl.EndsWith('/') then
     FBaseUrl := FBaseUrl.Substring(0, FBaseUrl.Length - 1);
   FSectionBaseUrl := FBaseUrl;
@@ -734,6 +758,44 @@ begin
      ContainsText(AMessage, 'not allowed') or ContainsText(AMessage, 'not permitted'));
 end;
 
+var
+  // The models that refused a forced tool: from the first refusal, for as long
+  // as the process runs, the required action is asked in words.
+  GForcedToolRefusing: TStringList;
+
+function KXClaudeRefusesForcedTool(const AModel: string): Boolean;
+var
+  I: Integer;
+begin
+  TMonitor.Enter(GRefusingLock);
+  try
+    Result := False;
+    for I := 0 to GForcedToolRefusing.Count - 1 do
+      if IsModelOrSnapshot(AModel, GForcedToolRefusing[I]) then
+        Exit(True);
+  finally
+    TMonitor.Exit(GRefusingLock);
+  end;
+end;
+
+procedure RememberForcedToolRefusing(const AModel: string);
+begin
+  TMonitor.Enter(GRefusingLock);
+  try
+    if GForcedToolRefusing.IndexOf(AModel) < 0 then
+      GForcedToolRefusing.Add(AModel);
+  finally
+    TMonitor.Exit(GRefusingLock);
+  end;
+end;
+
+// The refusal of a forced tool ("tool_choice: type "tool" and "any" are not
+// supported for this model."), told by its words.
+function IsForcedToolRefusal(const AMessage: string): Boolean;
+begin
+  Result := ContainsText(AMessage, 'tool_choice');
+end;
+
 function CacheControl: TJSONObject;
 begin
   Result := TJSONObject.Create;
@@ -770,6 +832,26 @@ class function TKXClaudeProvider.BuildRequestBody(const AHistory: TArray<TKXChat
   const ASystem, AQuestionContext: string; const AAttachments: TArray<TKXChatAttachment>;
   const AModel: string; const AMaxTokens: Integer; const ACache, AAsUserText: Boolean;
   const ATools: TArray<TKXChatToolDef>; const ARounds: TArray<TKXChatToolRound>): string;
+begin
+  Result := BuildRequestBody(AHistory, ASystem, AQuestionContext, AAttachments, AModel,
+    AMaxTokens, ACache, AAsUserText, ATools, ARounds, '');
+end;
+
+class function TKXClaudeProvider.BuildRequestBody(const AHistory: TArray<TKXChatMessage>;
+  const ASystem, AQuestionContext: string; const AAttachments: TArray<TKXChatAttachment>;
+  const AModel: string; const AMaxTokens: Integer; const ACache, AAsUserText: Boolean;
+  const ATools: TArray<TKXChatToolDef>; const ARounds: TArray<TKXChatToolRound>;
+  const AForcedTool: string): string;
+begin
+  Result := BuildRequestBody(AHistory, ASystem, AQuestionContext, AAttachments, AModel,
+    AMaxTokens, ACache, AAsUserText, ATools, ARounds, AForcedTool, '');
+end;
+
+class function TKXClaudeProvider.BuildRequestBody(const AHistory: TArray<TKXChatMessage>;
+  const ASystem, AQuestionContext: string; const AAttachments: TArray<TKXChatAttachment>;
+  const AModel: string; const AMaxTokens: Integer; const ACache, AAsUserText: Boolean;
+  const ATools: TArray<TKXChatToolDef>; const ARounds: TArray<TKXChatToolRound>;
+  const AForcedTool, AOutputSchema: string): string;
 var
   LTools, LResults: TJSONArray;
   LTool: TJSONObject;
@@ -873,8 +955,30 @@ begin
           LTool.AddPair('input_schema', ParseObjectOrEmpty(ATools[I].ParametersSchema))
         else
           LTool.AddPair('input_schema', TJSONObject.ParseJSONValue('{"type":"object","properties":{}}'));
+        // Arguments guaranteed to match the schema: the service decodes them
+        // against it.
+        if ATools[I].StrictArguments then
+          LTool.AddPair('strict', TJSONBool.Create(True));
         LTools.AddElement(LTool);
       end;
+      if AForcedTool <> '' then
+      begin
+        LBlock := TJSONObject.Create;
+        LBlock.AddPair('type', 'tool');
+        LBlock.AddPair('name', AForcedTool);
+        LRoot.AddPair('tool_choice', LBlock);
+      end;
+    end;
+
+    // The form of the answer, for a model that takes no forced tool.
+    if AOutputSchema <> '' then
+    begin
+      LBlock := TJSONObject.Create;
+      LBlock.AddPair('type', 'json_schema');
+      LBlock.AddPair('schema', ParseObjectOrEmpty(AOutputSchema));
+      LMsg := TJSONObject.Create;
+      LMsg.AddPair('format', LBlock);
+      LRoot.AddPair('output_config', LMsg);
     end;
 
     // The rounds of this reply, after the question and its context.
@@ -949,23 +1053,22 @@ var
   LTools: TArray<TKXChatToolDef>;
   LRounds: TArray<TKXChatToolRound>;
   LCtx: TKXChatContext;
-  LSystem, LQuestionContext, LTerms, LUrl: string;
+  LSystem, LQuestionContext, LTerms, LUrl, LForced, LOutput: string;
   LGrounded: TArray<TKXHelpPage>;
-  LCache, LAsUserText: Boolean;
+  LCache, LAsUserText, LDone: Boolean;
   LStream: TKXAnthropicStream;
+  LAttempt: Integer;
 
   // One request; the caller frees the stream. The response body is streamed
   // into it, which parses the SSE tokens and forwards them via AOnToken.
   function Post(const ABody: string): TKXAnthropicStream;
   var
     LClient: THTTPClient;
-    LSource: TStringStream;
     LHeaders: TNetHeaders;
     LResponse: IHTTPResponse;
   begin
     Result := TKXAnthropicStream.Create(AOnToken, ACancel);
     LClient := THTTPClient.Create;
-    LSource := TStringStream.Create(ABody, TEncoding.UTF8);
     try
       try
         LClient.ConnectionTimeout := FConfig.ConnectTimeoutMs;
@@ -979,15 +1082,9 @@ var
           TNetHeader.Create('content-type', 'application/json'),
           TNetHeader.Create('accept', 'text/event-stream')
         ];
-        try
-          LResponse := LClient.Post(LUrl, LSource, Result, LHeaders);
-        except
-          // The HTTP layer may wrap what the destination stream raised: when the
-          // token is the reason, say so plainly, whatever came out of it.
-          if Assigned(ACancel) and ACancel.IsCancelled then
-            raise EKXChatCancelled.Create('cancelled');
-          raise;
-        end;
+        // Sent again when the service is busy (429, 529, 5xx) or the connection
+        // fails before anything arrives.
+        LResponse := KXChatPostWithRetries(LClient, LUrl, ABody, LHeaders, Result, ACancel, 'claude');
         Result.Finish;
         // A refused request is a plain JSON object, not a stream: it went
         // through the same sink, so it is in Raw. A redirect is an error too:
@@ -1002,7 +1099,6 @@ var
         raise;
       end;
     finally
-      LSource.Free;
       LClient.Free;
     end;
   end;
@@ -1023,6 +1119,23 @@ begin
   begin
     LCtx.Tools := nil;
     LCtx.Rounds := nil;
+  end;
+
+  // The action the application requires, forced at the first round only: once
+  // it was called, the model reads its result and answers.
+  LForced := '';
+  if AWithTools and (AContext.RequiredAction <> '') and (Length(LRounds) = 0) and
+    not KXClaudeRefusesForcedTool(FConfig.Model) then
+    LForced := AContext.RequiredAction;
+  // An answer in a given form, from a model that takes no forced tool: asked
+  // as structured output, with no tool to call, and the prompt says so.
+  LOutput := '';
+  if AWithTools and (AContext.ResponseSchema <> '') and (LForced = '') then
+  begin
+    LTools := nil;
+    LOutput := AContext.ResponseSchema;
+    LCtx.Tools := nil;
+    LCtx.RequiredAction := '';
   end;
 
   // Asked before the prompt is built, because the prompt carries the pages the
@@ -1046,24 +1159,52 @@ begin
 
   LUrl := FConfig.BaseUrl + '/v1/messages';
   LAsUserText := KXClaudeRefusesSystemMessages(FConfig.Model);
-  try
-    LStream := Post(BuildRequestBody(AHistory, LSystem, LQuestionContext,
-      AContext.Attachments, FConfig.Model, FConfig.MaxTokens, LCache, LAsUserText, LTools, LRounds));
-  except
-    // A model that refuses a system message among the turns: once, then the
-    // context goes in the turn of the user, for this request and for the
-    // process. Only a refused request: one that failed while streaming has
-    // already written part of the reply.
-    on E: EKXClaudeRefused do
-    begin
-      if not LCache or LAsUserText or not IsSystemRoleRefusal(E.Message) then
-        raise;
-      RememberRefusingModel(FConfig.Model);
-      TEFLogger.Instance.Log(Format('Help Chat: %s takes no system message among the ' +
-        'turns, the context goes with the question as text (%s)', [FConfig.Model, E.Message]),
-        TEFLogger.LOG_MEDIUM);
+  LStream := nil;
+  LDone := False;
+  LAttempt := 0;
+  while not LDone do
+  begin
+    Inc(LAttempt);
+    try
       LStream := Post(BuildRequestBody(AHistory, LSystem, LQuestionContext,
-        AContext.Attachments, FConfig.Model, FConfig.MaxTokens, LCache, True, LTools, LRounds));
+        AContext.Attachments, FConfig.Model, FConfig.MaxTokens, LCache, LAsUserText, LTools,
+        LRounds, LForced, LOutput));
+      LDone := True;
+    except
+      // What a model refuses is learned once, then the request goes again
+      // without it, for this request and for the process. Only a refused
+      // request: one that failed while streaming has already written part of
+      // the reply.
+      on E: EKXClaudeRefused do
+      begin
+        if LAttempt > 2 then
+          raise;
+        // A model that refuses a system message among the turns: the context
+        // goes in the turn of the user.
+        if LCache and not LAsUserText and IsSystemRoleRefusal(E.Message) then
+        begin
+          RememberRefusingModel(FConfig.Model);
+          TEFLogger.Instance.Log(Format('Help Chat: %s takes no system message among the ' +
+            'turns, the context goes with the question as text (%s)', [FConfig.Model, E.Message]),
+            TEFLogger.LOG_MEDIUM);
+          LAsUserText := True;
+        end
+        // A model that refuses a forced tool: the context asks for it in words.
+        else if (LForced <> '') and IsForcedToolRefusal(E.Message) then
+        begin
+          RememberForcedToolRefusing(FConfig.Model);
+          TEFLogger.Instance.Log(Format('Help Chat: %s takes no forced tool, the required ' +
+            'action is asked in words (%s)', [FConfig.Model, E.Message]), TEFLogger.LOG_MEDIUM);
+          LForced := '';
+          if AContext.ResponseSchema <> '' then
+          begin
+            LTools := nil;
+            LOutput := AContext.ResponseSchema;
+          end;
+        end
+        else
+          raise;
+      end;
     end;
   end;
   try
@@ -1071,6 +1212,12 @@ begin
       'cache written %d, output %d', [FConfig.Model, LStream.InputTokens,
        LStream.CacheReadTokens, LStream.CacheWriteTokens, LStream.OutputTokens]),
       TEFLogger.LOG_DETAILED);
+    KXChatReportUsage(LStream.InputTokens, LStream.OutputTokens, LStream.CacheReadTokens,
+      LStream.CacheWriteTokens);
+    if LStream.StopReason = 'max_tokens' then
+      KXChatReportStop(cstCut)
+    else if LStream.StopReason = 'refusal' then
+      KXChatReportStop(cstRefused);
 
     Result := LStream.Text;
     // The model asked for skills: what it wrote before is the text of the
@@ -1080,6 +1227,9 @@ begin
       ACalls := LStream.Calls;
       Exit;
     end;
+    // An answer in a given form is data: nothing is added to it.
+    if AContext.ResponseSchema <> '' then
+      Exit;
     // Cut at the limit of tokens: say so, or the answer just stops.
     if LStream.StopReason = 'max_tokens' then
       Result := KXChatAppendReplyCut(Result);
@@ -1106,11 +1256,17 @@ initialization
   GRefusingModels.CommaText := 'claude-haiku-4-5,claude-sonnet-4-5,claude-sonnet-4-6,' +
     'claude-sonnet-5,claude-opus-4-1,claude-opus-4-5,claude-opus-4-6,claude-opus-4-7,' +
     'claude-sonnet-4-0,claude-opus-4-0,claude-3-7-sonnet,claude-3-5-haiku';
+  // The models known to refuse a forced tool; the others are learned from the
+  // refusal.
+  GForcedToolRefusing := TStringList.Create;
+  GForcedToolRefusing.CommaText := 'claude-opus-5-5,claude-sonnet-5-5,claude-fable-5-1,' +
+    'claude-fable-5-2,claude-mythos-5-1,claude-mythos-5-2';
 
 finalization
   if TKXChatProviderRegistry.IsRegistered(KX_CHAT_PROVIDER_CLAUDE) then
     TKXChatProviderRegistry.UnregisterProvider(KX_CHAT_PROVIDER_CLAUDE);
   FreeAndNil(GRefusingModels);
+  FreeAndNil(GForcedToolRefusing);
   FreeAndNil(GRefusingLock);
 
 end.

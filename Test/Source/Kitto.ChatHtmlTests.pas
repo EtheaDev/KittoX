@@ -130,11 +130,13 @@ begin
   Assert.AreEqual('<td align="center">x</td>', KXChatSanitizeHtml('<td align="center">x</td>'));
   Assert.AreEqual('<pre><code class="language-pascal">x</code></pre>',
     KXChatSanitizeHtml('<pre><code class="language-pascal">x</code></pre>'));
-  Assert.AreEqual('<a href="https://ok/a?b=1&amp;c=2" title="t">y</a>',
+  Assert.AreEqual('<a href="https://ok/a?b=1&amp;c=2" target="_blank" rel="noopener noreferrer" title="t">y</a>',
     KXChatSanitizeHtml('<a href="https://ok/a?b=1&amp;c=2" title="t" onmouseover="x()">y</a>'));
   Assert.AreEqual('<a href="#">y</a>', KXChatSanitizeHtml('<a href=javascript:alert(1)>y</a>'),
     'an unquoted value is read as a browser reads it');
   Assert.AreEqual('<a href="#">y</a>', KXChatSanitizeHtml('<a href="java&#115;cript:x">y</a>'));
+  Assert.AreEqual('<a href="mailto:a@example.com">m</a>', KXChatSanitizeHtml('<a href="mailto:a@example.com">m</a>'),
+    'an address of the system stays put');
   Assert.AreEqual('<br><hr>', KXChatSanitizeHtml('<br/><hr />'));
   Assert.AreEqual('<input type="checkbox" disabled checked>',
     KXChatSanitizeHtml('<input checked disabled type="checkbox">'));
@@ -184,7 +186,7 @@ begin
   LHtml := KXChatMarkdownToSafeHtml('![the logo](https://third.party/p.png?d=SECRET)');
   Assert.DoesNotContain(LHtml, '<img');
   Assert.DoesNotContain(LHtml, 'src=');
-  Assert.Contains(LHtml, '<a href="https://third.party/p.png?d=SECRET">the logo</a>',
+  Assert.Contains(LHtml, '<a href="https://third.party/p.png?d=SECRET" target="_blank" rel="noopener noreferrer">the logo</a>',
     'a picture is offered as a link the user may follow');
 
   LHtml := KXChatMarkdownToSafeHtml('price US$10 and CAD$12 end');

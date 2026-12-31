@@ -1,0 +1,4 @@
+# A screen to start a request from: only its label and controller matter.
+DisplayLabel: Quote
+Controller: HtmlPanel
+  Html: <p>Quote</p>

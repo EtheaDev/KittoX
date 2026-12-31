@@ -45,15 +45,10 @@ implementation
 
 uses
   IdAttachmentFile,
-  IdExplicitTLSClientServerBase,
   IdSSLOpenSSL,
-  {$IFDEF MSWINDOWS}
-  System.Classes,
-  IdSSLOpenSSLHeaders,
-  {$ENDIF}
   IdText,
   EF.Localization,
-  Kitto.Config.Email,
+  Kitto.Email,
   Kitto.Web.Application,
   Kitto.Html.Controller;
 
@@ -69,7 +64,6 @@ var
   I: Integer;
   LAttachment: TIdAttachmentFile;
   LSender: TIdEMailAddressItem;
-  LTLSMode: string;
   LAddressNode: TEFNode;
   LChildNode: TEFNode;
   LServerNode: TEFNode;
@@ -108,59 +102,19 @@ var
 
 begin
   inherited;
-  LIdSSLIOHandler := nil;
-  LSMTP := TIdSMTP.Create(nil);
-  try
-    LSMTP.AuthType := satDefault;
-    LServerNode := TKConfig.Instance.Config.FindNode('Email/SMTP/' + Config.GetString('SMTP', 'Default'));
-    if Assigned(LServerNode) then
-      LServerNode.Merge(Config.FindNode('SMTP'))
-    else
-      LServerNode := Config.GetNode('SMTP');
-    LSMTP.Host := ExpandServerRecordValues(LServerNode.GetExpandedString('HostName'));
-    LSMTP.Username := ExpandServerRecordValues(LServerNode.GetExpandedString('UserName'));
-    LSMTP.Password := ExpandServerRecordValues(LServerNode.GetExpandedString('Password'));
-    LSMTP.Port := LServerNode.GetInteger('Port');
-    if (LServerNode.GetBoolean('UseTLS', True)) then
+  LServerNode := TKConfig.Instance.Config.FindNode('Email/SMTP/' + Config.GetString('SMTP', 'Default'));
+  if Assigned(LServerNode) then
+    LServerNode.Merge(Config.FindNode('SMTP'))
+  else
+    LServerNode := Config.GetNode('SMTP');
+  // The connection is the same as the queue of outbound messages' (Kitto.Email);
+  // the values may hold field values of the record.
+  LSMTP := TKXSMTP.CreateClient(LServerNode, LIdSSLIOHandler,
+    function (const AValue: string): string
     begin
-      LIdSSLIOHandler := TIdSSLIOHandlerSocketOpenSSL.Create;
-      // TLS 1.2 only: 1.0 and 1.1 are deprecated and refused by most providers,
-      // and leaving the version list to the Indy default silently allowed them.
-      LIdSSLIOHandler.SSLOptions.SSLVersions := [sslvTLSv1_2];
-      LIdSSLIOHandler.SSLOptions.Mode := sslmClient;
-      // Check the server certificate. Without this, encryption stops anyone
-      // reading the traffic but not anyone impersonating the server, so the
-      // credentials can still be handed to the wrong party. VerifyCertificate:
-      // False is there for an internal server with a self-signed certificate -
-      // an explicit choice, not a silent default.
-      if LServerNode.GetBoolean('VerifyCertificate', True) then
-        LIdSSLIOHandler.SSLOptions.VerifyMode := [sslvrfPeer]
-      else
-        LIdSSLIOHandler.SSLOptions.VerifyMode := [];
-      LIdSSLIOHandler.SSLOptions.VerifyDepth := 9;
-      LIdSSLIOHandler.Host := LSMTP.Host;
-      LIdSSLIOHandler.Port := LSMTP.Port;
-      LSMTP.IOHandler := LIdSSLIOHandler;
-      // How TLS is established. Explicit (STARTTLS) is the common case on 587;
-      // Implicit is TLS from the first byte, on 465. It used to be hardcoded to
-      // Required, so a server on 465 could not be configured at all. A value
-      // outside the three is refused: it used to fall back to Explicit without
-      // a word. "Require", the spelling of the configurations written when the
-      // tool was fixed on Required, means Required again.
-      LTLSMode := LServerNode.GetString('TLSMode', KX_TLS_EXPLICIT);
-      if not IsValidTLSMode(LTLSMode) then
-        raise Exception.CreateFmt(_('SMTP server %s: unknown TLSMode "%s" (Explicit, Implicit or Required).'),
-          [LServerNode.Name, LTLSMode]);
-      if SameText(LTLSMode, KX_TLS_IMPLICIT) then
-        LSMTP.UseTLS := utUseImplicitTLS
-      else if IsRequiredTLSMode(LTLSMode) then
-        LSMTP.UseTLS := utUseRequireTLS
-      else
-        LSMTP.UseTLS := utUseExplicitTLS;
-    end
-    else
-      LSMTP.UseTLS := utNoTLSSupport;
-
+      Result := ExpandServerRecordValues(AValue);
+    end);
+  try
     LMessage := TIdMessage.Create;
     try
       // Try single sender first.
@@ -430,52 +384,8 @@ begin
   Result := 'email_go';
 end;
 
-{$IFDEF MSWINDOWS}
-function IsModuleOfThisPlatform(const AFileName: string): Boolean;
-const
-  MACHINE = {$IFDEF WIN64}$8664{$ELSE}$014C{$ENDIF};
-var
-  LStream: TFileStream;
-  LOffset: Integer;
-  LMachine: Word;
-begin
-  Result := False;
-  if not FileExists(AFileName) then
-    Exit;
-  LStream := TFileStream.Create(AFileName, fmOpenRead or fmShareDenyNone);
-  try
-    // PE header: its offset is at $3C, the machine follows the signature.
-    LStream.Position := $3C;
-    if LStream.Read(LOffset, SizeOf(LOffset)) <> SizeOf(LOffset) then
-      Exit;
-    LStream.Position := LOffset + 4;
-    Result := (LStream.Read(LMachine, SizeOf(LMachine)) = SizeOf(LMachine)) and
-      (LMachine = MACHINE);
-  finally
-    LStream.Free;
-  end;
-end;
-
-procedure SetOpenSSLLibPath;
-var
-  LPath: string;
-begin
-  // OpenSSL (libeay32.dll, ssleay32.dll) in the System Home: one copy for every
-  // application. Under Apache or IIS all the modules share a process, and two
-  // copies of OpenSSL in one process do not work together; a bare name would
-  // also be searched from the folder of the host process. Used only when it is
-  // of the platform of the module: otherwise Indy keeps searching as before.
-  LPath := ExcludeTrailingPathDelimiter(TKConfig.SystemHomePath);
-  if IsModuleOfThisPlatform(LPath + PathDelim + 'libeay32.dll') then
-    IdOpenSSLSetLibPath(LPath);
-end;
-{$ENDIF}
-
 initialization
   TKXControllerRegistry.Instance.RegisterClass('SendEmail', TSendEmailToolController);
-  {$IFDEF MSWINDOWS}
-  SetOpenSSLLibPath;
-  {$ENDIF}
 
 finalization
   TKXControllerRegistry.Instance.UnregisterClass('SendEmail');

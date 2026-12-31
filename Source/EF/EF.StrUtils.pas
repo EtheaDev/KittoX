@@ -78,6 +78,20 @@ function GetRandomStringEx(const ALength: Integer; const AExcludeChars: string =
 /// </summary>
 function GetRandomChar(const AChars: string): Char;
 
+const
+  /// <summary>The shortest password GenerateReadablePassword makes.</summary>
+  EF_MIN_GENERATED_PASSWORD_LENGTH = 10;
+
+/// <summary>
+///  A password to hand to a person: from the operating system's
+///  cryptographic source, with at least one capital letter, one small letter
+///  and one digit (and one special character with ASpecialChars), shuffled.
+///  No character that reads like another (0 O 1 l I), because the password
+///  is read out on the phone or copied from an e-mail. ALength is at least
+///  EF_MIN_GENERATED_PASSWORD_LENGTH.
+/// </summary>
+function GenerateReadablePassword(const ALength: Integer = 12; const ASpecialChars: Boolean = False): string;
+
 ///	<summary>
 ///	  Returns True if APattern matches AString. APattern may contain the
 ///	  following jolly characters: ? matches any one character. * matches any
@@ -511,6 +525,60 @@ begin
   if AChars = '' then
     raise EEFError.Create('GetRandomChar: no characters to choose from.');
   Result := AChars[Low(AChars) + LRandom.NextBelow(Length(AChars))];
+end;
+
+function GenerateReadablePassword(const ALength: Integer; const ASpecialChars: Boolean): string;
+const
+  UPPER = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  LOWER = 'abcdefghijkmnopqrstuvwxyz';
+  DIGITS = '23456789';
+  // Easy to tell apart and to type on any keyboard layout.
+  SPECIALS = '!#$%&*+-=?@_';
+var
+  LRandom: TEFRandomByteSource;
+  LAll: string;
+  LChars: TArray<Char>;
+  LLength, I, J: Integer;
+  LSwap: Char;
+
+  function Pick(const AFrom: string): Char;
+  begin
+    Result := AFrom[Low(AFrom) + LRandom.NextBelow(Length(AFrom))];
+  end;
+
+begin
+  LLength := ALength;
+  if LLength < EF_MIN_GENERATED_PASSWORD_LENGTH then
+    LLength := EF_MIN_GENERATED_PASSWORD_LENGTH
+  else if LLength > 128 then
+    LLength := 128;
+  LAll := UPPER + LOWER + DIGITS;
+  if ASpecialChars then
+    LAll := LAll + SPECIALS;
+  SetLength(LChars, LLength);
+  LChars[0] := Pick(UPPER);
+  LChars[1] := Pick(LOWER);
+  LChars[2] := Pick(DIGITS);
+  I := 3;
+  if ASpecialChars then
+  begin
+    LChars[3] := Pick(SPECIALS);
+    I := 4;
+  end;
+  while I < LLength do
+  begin
+    LChars[I] := Pick(LAll);
+    Inc(I);
+  end;
+  // Fisher-Yates: the required classes must not sit in the first positions.
+  for I := LLength - 1 downto 1 do
+  begin
+    J := LRandom.NextBelow(I + 1);
+    LSwap := LChars[I];
+    LChars[I] := LChars[J];
+    LChars[J] := LSwap;
+  end;
+  SetString(Result, PChar(LChars), LLength);
 end;
 
 function GetRandomStringEx(const ALength: Integer; const AExcludeChars: string = ''): string;

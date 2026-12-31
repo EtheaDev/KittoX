@@ -554,6 +554,7 @@ UPDATE DETRAZIONI_FISCALI   SET NOME_FILE_ORIGINALE = NULL;
 
 /*  The queue is a log of messages actually sent to actual people. */
 DELETE FROM CODA_EMAIL;
+DELETE FROM KITTO_OUTBOUND_MESSAGES;
 
 /*  The templates stay -- they are what makes the demo show something -- but
     every address in them becomes a demo one. */

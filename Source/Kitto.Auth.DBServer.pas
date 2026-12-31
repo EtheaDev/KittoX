@@ -76,9 +76,6 @@ type
     /// <summary>Raises: resetting one of these accounts means altering a database
     /// server user, which is a DBA operation, not an application one.</summary>
     procedure ResetPassword(const AParams: TEFNode); override;
-    /// <summary>Raises: the DBMS owns the credential, so there is no per-user
-    /// secret here to enrol a device with.</summary>
-    procedure QRGenerate(const AParams: TEFNode); override;
     /// <summary>Always False: authentication here is a connection attempt, so no
     /// hash comparison takes place and no stored hash exists to compare.</summary>
     function IsPasswordMatching(const ASuppliedPasswordHash: string;
@@ -222,11 +219,6 @@ end;
 procedure TKDBServerAuthenticator.ResetPassword(const AParams: TEFNode);
 begin
   raise EKError.Create(_('Password reset is not supported by the DBServer authenticator: credentials are database accounts, managed on the server.'));
-end;
-
-procedure TKDBServerAuthenticator.QRGenerate(const AParams: TEFNode);
-begin
-  raise EKError.Create(_('PIN/QR authentication is not supported by the DBServer authenticator.'));
 end;
 
 function TKDBServerAuthenticator.IsPasswordMatching(const ASuppliedPasswordHash,

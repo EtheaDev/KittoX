@@ -163,6 +163,10 @@ type
       MaxHistory: Integer;
       /// <summary>When the reply was paused waiting for the browser.</summary>
       PausedAt: TDateTime;
+      /// <summary>When the question was queued.</summary>
+      SubmittedAt: TDateTime;
+      /// <summary>The tokens of the rounds before a pause.</summary>
+      Usage: TKXChatUsage;
     end;
   private
     FSubmissions: TThreadedQueue<TKXChatRequest>;
@@ -174,6 +178,10 @@ type
     // minutes and the pool is small.
     FPaused: TDictionary<string, TKXChatRequest>;
     procedure RunRequest(const ARequest: TKXChatRequest);
+    /// <summary>The reply ended: counted and written in the register of
+    /// the use. AOnWorker: the tokens reported on this thread are its own.</summary>
+    procedure RecordEnd(const ARequest: TKXChatRequest; const AOutcome: TKXChatReplyOutcome;
+      const AError: string; const AOnWorker: Boolean);
     procedure Pause(const ARequest: TKXChatRequest; const ARound: TKXChatToolRound;
       const ACalls: TArray<TKXChatToolCall>);
     procedure DropExpiredPauses;
@@ -249,7 +257,10 @@ uses
   System.JSON,
   EF.Localization,
   EF.Logger,
-  Kitto.Config;
+  Kitto.Config,
+  Kitto.Web.Session,
+  Kitto.Chat.Schema,
+  Kitto.Chat.Usage;
 
 const
   KX_SKILLS_DEF_MAXROUNDS = 5;
@@ -292,6 +303,26 @@ begin
   Result := FindTool(ATools, ACall.Name, LDef) and Assigned(LDef.Handler) and not LDef.Confirm;
 end;
 
+// What is wrong with the arguments of a call to an action with strict
+// arguments, or empty: always empty for the others. Deterministic, so that the
+// resume of a paused reply finds the same calls already answered.
+function StrictArgumentsIssue(const ATools: TArray<TKXChatToolDef>; const ACall: TKXChatToolCall): string;
+var
+  LDef: TKXChatToolDef;
+begin
+  Result := '';
+  if FindTool(ATools, ACall.Name, LDef) and LDef.StrictArguments then
+    Result := KXChatValidateArguments(LDef.ParametersSchema, ACall.Arguments);
+end;
+
+// The result the model reads for a call whose arguments do not match: neither
+// the handler nor the user ever sees it, and the model calls it again.
+function StrictArgumentsResult(const AIssue: string): string;
+begin
+  Result := 'Not done: the arguments do not match the schema of the action (' + AIssue +
+    '). Call it again with all the arguments corrected.';
+end;
+
 function ServerHandler(const ATools: TArray<TKXChatToolDef>; const ACall: TKXChatToolCall): TKXChatSkillHandler;
 var
   LDef: TKXChatToolDef;
@@ -319,6 +350,9 @@ begin
   LRequest.LastError := AContext.LastError;
   LRequest.ErrorView := AContext.ErrorView;
   LRequest.ErrorField := AContext.ErrorField;
+  LRequest.RequestTag := AContext.RequestTag;
+  LRequest.ReferenceId := AContext.ReferenceId;
+  LRequest.DatabaseName := AContext.DatabaseName;
   LRequest.Arguments := ACall.Arguments;
   try
     try
@@ -1075,6 +1109,14 @@ begin
   LCancel := TakeToken(ARequest.ConversationKey, ARequest.AssistantId);
   if LCancel = nil then
     LCancel := TKXChatCancelToken.Create;
+  // The tokens of this run: whatever an earlier one left on the thread is not.
+  KXChatTakeReportedUsage;
+  LRequest := ARequest;
+  // The worker has no session: what the actions and the registers read through
+  // TKConfig.Database comes from the database of the session that asked. The
+  // worker is pooled and caches its connections: released before and after.
+  TKConfig.ClearDatabase;
+  TKWebSession.SetThreadDatabaseName(ARequest.Context.DatabaseName);
   try
     try
       // Cancelled while still queued: nothing was asked of the provider, so the
@@ -1083,6 +1125,7 @@ begin
       begin
         TKXChatStore.Instance.CompletePending(ARequest.ConversationKey, ARequest.AssistantId,
           _('Reply cancelled.'));
+        RecordEnd(LRequest, croCancelled, '', True);
         Exit;
       end;
       // Which assistant is answering: the provider reads its own settings
@@ -1107,7 +1150,6 @@ begin
       // they always did, and the panel simply has nothing to run.
       if (Length(ARequest.Context.Tools) > 0) and Supports(LProvider, IKXChatToolProvider, LToolProvider) then
       begin
-        LRequest := ARequest;
         LMaxActions := StrToIntDef(KXChatSetting(LRequest.Context.Profile, 'Skills/MaxActions'),
           KX_SKILLS_DEF_MAXACTIONS);
         LMaxRounds := StrToIntDef(KXChatSetting(LRequest.Context.Profile, 'Skills/MaxToolRounds'),
@@ -1134,7 +1176,15 @@ begin
             // pause the reply, and the worker goes back to the pool.
             LBrowserCalls := nil;
             for I := 0 to High(LCalls) do
-              if FindTool(LRequest.Context.Tools, LCalls[I].Name, LDef) and Assigned(LDef.Handler) and
+              // Arguments that do not match a strict schema go back to the
+              // model: no handler runs on them and no card asks the user.
+              if StrictArgumentsIssue(LRequest.Context.Tools, LCalls[I]) <> '' then
+              begin
+                LRound.Results[I] := StrictArgumentsResult(
+                  StrictArgumentsIssue(LRequest.Context.Tools, LCalls[I]));
+                NotifyCall(LRequest.Context, LCalls[I], LRound.Results[I]);
+              end
+              else if FindTool(LRequest.Context.Tools, LCalls[I].Name, LDef) and Assigned(LDef.Handler) and
                 not LDef.Confirm then
               begin
                 LRound.Results[I] := RunServerCall(LRequest.Context, LCalls[I], LDef.Handler);
@@ -1144,6 +1194,7 @@ begin
                 LBrowserCalls := LBrowserCalls + [LCalls[I]];
             if Length(LBrowserCalls) > 0 then
             begin
+              LRequest.Usage.Add(KXChatTakeReportedUsage);
               Pause(LRequest, LRound, LBrowserCalls);
               Exit;
             end;
@@ -1175,6 +1226,11 @@ begin
         if (Trim(LReply) = '') and (Length(LRequest.Context.Rounds) > 0) then
           LReply := _('The assistant carried out what it could, but did not write an answer. Ask again if something is missing.');
       end
+      else if ARequest.Context.RequiredAction <> '' then
+        // The application asked for an action this provider cannot call: said
+        // plainly, rather than an answer that does what was not asked.
+        raise Exception.CreateFmt(_('This assistant cannot use the actions of the application (required: %s).'),
+          [ARequest.Context.RequiredAction])
       else
       begin
         // A provider that cannot call skills hears nothing of them: a prompt
@@ -1191,12 +1247,16 @@ begin
       if (Length(ARequest.Context.Attachments) > 0) and not LProvider.SupportsDocuments then
         LReply := LReply + #10#10 + _('Note: the attached files were not read, because this assistant cannot read files.');
       TKXChatStore.Instance.CompleteAssistant(ARequest.ConversationKey, ARequest.AssistantId, LReply);
+      RecordEnd(LRequest, croCompleted, '', True);
     except
       // A cancelled reply is a short reply, not a failed one: what the provider
       // had already streamed is in the store and stays there.
       on EKXChatCancelled do
+      begin
         TKXChatStore.Instance.CompletePending(ARequest.ConversationKey, ARequest.AssistantId,
           _('Reply cancelled.'));
+        RecordEnd(LRequest, croCancelled, '', True);
+      end;
       on E: Exception do
       begin
         // In the log too: the bubble is the user's, the log is whoever runs
@@ -1204,11 +1264,61 @@ begin
         TEFLogger.Instance.Log(Format('Help Chat: reply failed (%s): %s',
           [E.ClassName, E.Message]), TEFLogger.LOG_LOW);
         TKXChatStore.Instance.FailAssistant(ARequest.ConversationKey, ARequest.AssistantId, E.Message);
+        RecordEnd(LRequest, croFailed, E.Message, True);
       end;
     end;
   finally
     ReleaseToken(ARequest.ConversationKey, ARequest.AssistantId);
+    TKWebSession.SetThreadDatabaseName('');
+    TKConfig.ClearDatabase;
   end;
+end;
+
+procedure TKXChatRunner.RecordEnd(const ARequest: TKXChatRequest;
+  const AOutcome: TKXChatReplyOutcome; const AError: string; const AOnWorker: Boolean);
+var
+  LInfo: TKXChatReplyInfo;
+  LRound: TKXChatToolRound;
+  LCall: TKXChatToolCall;
+begin
+  try
+    LInfo := Default(TKXChatReplyInfo);
+    LInfo.User := KXChatUserOfKey(ARequest.ConversationKey);
+    LInfo.UserName := ARequest.Context.UserName;
+    LInfo.Profile := ARequest.Context.Profile;
+    LInfo.Provider := ARequest.ProviderName;
+    LInfo.Model := ARequest.Context.Model.Model;
+    if LInfo.Model = '' then
+      LInfo.Model := ARequest.Context.Model.Name;
+    if LInfo.Model = '' then
+      LInfo.Model := KXChatSoleModel(ARequest.Context.Profile).Model;
+    LInfo.Usage := ARequest.Usage;
+    if AOnWorker then
+      LInfo.Usage.Add(KXChatTakeReportedUsage);
+    LInfo.StartedAt := ARequest.SubmittedAt;
+    if ARequest.SubmittedAt > 0 then
+      LInfo.DurationMs := MilliSecondsBetween(Now, ARequest.SubmittedAt);
+    LInfo.Outcome := AOutcome;
+    LInfo.Error := AError;
+    LInfo.Rounds := Length(ARequest.Context.Rounds);
+    for LRound in ARequest.Context.Rounds do
+      for LCall in LRound.Calls do
+        LInfo.Actions := LInfo.Actions + [LCall.Name];
+    LInfo.ViewName := ARequest.Context.ViewName;
+    LInfo.RequestTag := ARequest.Context.RequestTag;
+    LInfo.ReferenceId := ARequest.Context.ReferenceId;
+    LInfo.Documents := KXChatDescribeDocuments(ARequest.Context.Attachments);
+    LInfo.FromApplication := ARequest.Context.FromApplication;
+    LInfo.DatabaseName := ARequest.Context.DatabaseName;
+  except
+    on E: Exception do
+    begin
+      TEFLogger.Instance.Log('Help Chat: the use of a reply could not be described: ' + E.Message,
+        TEFLogger.LOG_LOW);
+      Exit;
+    end;
+  end;
+  KXChatRecordReply(LInfo);
 end;
 
 class function TKXChatRunner.TokenKey(const AKey, AId: string): string;
@@ -1295,8 +1405,11 @@ begin
     end;
     // Outside the lock: the store has its own.
     for LRequest in LExpired do
+    begin
       TKXChatStore.Instance.CompletePending(LRequest.ConversationKey, LRequest.AssistantId,
         _('The action was not confirmed in time.'));
+      RecordEnd(LRequest, croCancelled, '', False);
+    end;
   finally
     LExpired.Free;
   end;
@@ -1331,6 +1444,7 @@ begin
         TKXChatStore.Instance.AppendAssistantToken(LRequest.ConversationKey, LRequest.AssistantId,
           #10#10'_' + AReason + '_');
       TKXChatStore.Instance.CompletePending(LRequest.ConversationKey, LRequest.AssistantId, AReason);
+      RecordEnd(LRequest, croCancelled, '', False);
     end;
     Result := LClosed.Count;
   finally
@@ -1401,7 +1515,8 @@ begin
   J := 0;
   for I := 0 to High(LRound.Calls) do
   begin
-    if IsImmediateServerCall(LRequest.Context.Tools, LRound.Calls[I]) then
+    if IsImmediateServerCall(LRequest.Context.Tools, LRound.Calls[I]) or
+      (StrictArgumentsIssue(LRequest.Context.Tools, LRound.Calls[I]) <> '') then
       Continue;
     if J <= High(AResults) then
       LResult := AResults[J]
@@ -1450,6 +1565,7 @@ begin
   if LWasPaused then
   begin
     TKXChatStore.Instance.CompletePending(AKey, AAssistantId, _('Reply cancelled.'));
+    RecordEnd(LRequest, croCancelled, '', False);
     Exit(True);
   end;
   LToken := TakeToken(AKey, AAssistantId);
@@ -1468,7 +1584,11 @@ begin
   LRequest.AssistantId := AAssistantId;
   LRequest.ProviderName := AProviderName;
   LRequest.Context := AContext;
+  // The database of the session that asked, carried by its chat user: the
+  // worker has no session to read it from.
+  LRequest.Context.DatabaseName := KXChatDatabaseOfUser(KXChatUserOfKey(AKey));
   LRequest.MaxHistory := AMaxHistory;
+  LRequest.SubmittedAt := Now;
   DropExpiredPauses;
   // Registered before the request is queued: a cancel arriving while it is still
   // in the queue must find the token, or it would have nothing to cancel.

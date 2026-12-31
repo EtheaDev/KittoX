@@ -32,12 +32,18 @@ const
   ///  script and the README banner. Do not edit manually unless you know
   ///  what you are doing — use the release script.
   /// </summary>
-  KITTOX_VERSION = '4.6.0';
+  KITTOX_VERSION = '4.7.0';
 
 type
   TKOperation = (emViewCurrentRecord, emNewRecord, emEditCurrentRecord, emDupCurrentRecord);
 
   EKError = class(EEFError);
+
+  /// <summary>A self-registration refused by the application
+  /// (TKAuthenticator.RegisterNewUser): its message is shown to the person.
+  /// Any other error of a registration goes only to the log, and the person
+  /// gets the same answer as for one that succeeded.</summary>
+  EKRegistrationRefused = class(EKError);
 
   TKLogEvent = procedure (const AString: string) of object;
 

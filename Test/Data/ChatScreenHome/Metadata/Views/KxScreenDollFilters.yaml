@@ -1,0 +1,19 @@
+# Filters of Kitto.FiltersTests: a List and a ButtonList from the
+# AllowedValues of Status, a number searched on two columns.
+Type: Data
+DisplayLabel: Doll filters
+Controller: List
+  Filters:
+    Items:
+      List: Status
+        FieldName: Status
+        Items:
+          Cheap: Cheap ones
+            Expression: PRICE < 10
+      ButtonList: Status buttons
+        FieldName: Status
+      NumericSearch: Amount
+        Fields: Price, Pieces
+        AbsoluteValue: True
+MainTable:
+  Model: KxScreenDoll

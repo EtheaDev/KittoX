@@ -74,8 +74,38 @@ CREATE TABLE KITTO_USERS
   EMAIL_ADDRESS        varchar(100),
   MUST_CHANGE_PASSWORD boolean DEFAULT FALSE NOT NULL,
   IS_ACTIVE            boolean DEFAULT TRUE  NOT NULL,
+  -- second factor (Auth/TwoFactor): empty OTP_SECRET = not active
+  OTP_SECRET           varchar(200),
+  OTP_LAST_STEP        bigint,
+  OTP_RECOVERY_CODES   varchar(1000),
   CONSTRAINT PK_KITTO_USERS PRIMARY KEY (USER_NAME)
 );
+
+-- Queue of the outbound e-mail and SMS (Kitto.OutboundMessages, node OutboundMessages)
+CREATE TABLE KITTO_OUTBOUND_MESSAGES
+(
+  ID              varchar(32) NOT NULL,
+  CREATED_AT      timestamp NOT NULL,
+  CHANNEL         varchar(10) NOT NULL,
+  MESSAGE_TYPE    varchar(50),
+  REFERENCE_ID    varchar(100),
+  ACCOUNT_NAME    varchar(50),
+  RECIPIENT       varchar(320) NOT NULL,
+  RECIPIENT_NAME  varchar(200),
+  SUBJECT         varchar(200),
+  BODY            blob sub_type text,
+  ATTACHMENT_PATH varchar(1000),
+  ATTACHMENT_NAME varchar(200),
+  IS_CONFIDENTIAL smallint DEFAULT 0 NOT NULL,
+  STATUS          varchar(10) NOT NULL,
+  ATTEMPTS        integer DEFAULT 0 NOT NULL,
+  NEXT_ATTEMPT_AT timestamp NOT NULL,
+  LOCKED_UNTIL    timestamp,
+  SENT_AT         timestamp,
+  LAST_ERROR      varchar(1000),
+  CONSTRAINT PK_KITTO_OUTBOUND_MESSAGES PRIMARY KEY (ID)
+);
+CREATE INDEX IX_KITTO_OUTBOUND_DUE ON KITTO_OUTBOUND_MESSAGES (STATUS, NEXT_ATTEMPT_AT);
 
 CREATE TABLE PARTY
 (

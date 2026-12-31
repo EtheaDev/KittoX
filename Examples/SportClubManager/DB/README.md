@@ -33,6 +33,10 @@ A database created before 4.6.0 lacks the two tables of the received e-mail
 (`CODA_EMAIL_RICEVUTE` and its attachments): `SCM_SQLServer_ReceivedEmail.sql`
 adds them.
 
+A database created before 4.7.0 lacks the queue of the outbound messages
+(`KITTO_OUTBOUND_MESSAGES`): `SCM_SQLServer_OutboundMessages.sql` adds it and
+points the dashboard counter of the queued e-mail at it.
+
 The schema declares **two** foreign keys and two secondary indexes, both on the received e-mail: in this
 application referential integrity lives in the metadata and in the business
 rules, not in the schema. The data script switches those two constraints off

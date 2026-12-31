@@ -79,6 +79,10 @@ CREATE TABLE KITTO_USERS
   LAST_NAME varchar(50),
   EMAIL_ADDRESS varchar(100) NOT NULL,
   MUST_CHANGE_PASSWORD boolean DEFAULT FALSE NOT NULL,
+  -- second factor (Auth/TwoFactor): empty OTP_SECRET = not active
+  OTP_SECRET           varchar(200),
+  OTP_LAST_STEP        bigint,
+  OTP_RECOVERY_CODES   varchar(1000),
   CONSTRAINT PK_KITTO_USERS PRIMARY KEY (USER_NAME)
 );
 

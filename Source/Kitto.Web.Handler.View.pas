@@ -2817,6 +2817,7 @@ var
   I: Integer;
   LRunMode, LTitle, LUser: string;
   LResultPath, LResultFile, LContentType: string;
+  LStore: TKViewTableStore;
 begin
   LApp := TKWebApplication.Current;
   LView := LApp.FindViewOrSetNotFound(AViewName);
@@ -2914,52 +2915,67 @@ begin
     LLoadFilter := LFilterExpr;
   end;
 
-  // RunMode: Background -> submit a job (the tool runs on a worker and its file is
-  // downloaded later from the notification center); Foreground (default) -> run the
-  // tool now and stream its result to the client, exactly as before.
-  LRunMode := LToolNode.GetString('Controller/RunMode');
-  if SameText(LRunMode, 'Background') then
-  begin
-    // Title = "<View> - <Tool>" so the notification center shows where it started.
-    // Use the TKDataView-typed variable: TKDataView.DisplayLabel already resolves
-    // the view title, falling back to MainTable.PluralDisplayLabel (e.g.
-    // "Activities") when the view has no explicit DisplayLabel.
-    LTitle := _(LDataView.DisplayLabel) + ' - ' + _(LToolNode.GetString('DisplayLabel', AToolName));
-    LUser := TKAuthenticator.Current.UserName;
-    // Build the store here on the request thread (field ACL needs the per-request
-    // auth context); ownership is transferred to the job, which runs it on a worker.
-    TKXJobQueue.Instance.Submit(
-      TKXToolJob.Create(AViewName, AToolName,
-        TKXToolExecutor.BuildStore(AViewName, LLoadFilter)), LTitle, LUser);
-    LApp.Toast(_('Operation started in the background; you will be notified when the result is ready.'));
-    // And nothing in the body: the job runs on a worker, the user is told
-    // through the HX-Trigger toast above, and there is no fragment to attach.
-    // 204 says that explicitly. Finishing with an empty body instead makes the
-    // engine substitute its own '<HTML><BODY><B>200 OK</B></BODY></HTML>',
-    // which the client's response gate (kxAcceptResponse in kxgrid.js) rightly
-    // refuses as not ours: the user saw 'The server did not return a valid
-    // response (tool)' while the job ran perfectly well. That gate returns
-    // false SILENTLY for an empty body, so 204 is all it takes.
-    //
-    // Set HERE and not in TKWebResponse.Send: turning EVERY empty 200 into a
-    // 204 in the engine looked like the general cure and is not one -- it broke
-    // authentication outright (the application came up without the login and
-    // would not go back to it), because handlers legitimately answer with an
-    // empty 200 and the client reads 204 as 'nothing happened'. Reverted.
-    TKWebResponse.Current.StatusCode := 204;
-  end
-  else
-  begin
-    TKXToolExecutor.ExecuteToolCore(AViewName, AToolName, LLoadFilter, '',
-      LResultPath, LResultFile, LContentType);
-    // A tool that only tells something (a toast in HX-Trigger: SendSMS,
-    // ReceiveEmail, a command tool) writes nothing in the body. Sent as it is,
-    // the response would carry the host's '200 OK' page and the client would
-    // show 'The server did not return a valid response (tool)' next to the
-    // toast. 204 is the same answer the background branch gives; only here,
-    // for the tool route, and only for a 200 with nothing in it.
-    if (TKWebResponse.Current.StatusCode = 200) and TKWebResponse.Current.IsEmpty then
+  // Built here on the request thread (field ACL needs the per-request auth
+  // context), for both run modes.
+  LStore := TKXToolExecutor.BuildStore(AViewName, LLoadFilter);
+  try
+    // A key that matches no record (deleted by someone else meanwhile): the tool
+    // would run without its record, and a file tool would answer with nothing at
+    // all. Tell the user instead.
+    if (LKeyStr <> '') and (LStore.RecordCount = 0) then
+    begin
+      LApp.RenderErrorDialog(_('The record no longer exists.'), False, 404);
+      Exit;
+    end;
+
+    // RunMode: Background -> submit a job (the tool runs on a worker and its file is
+    // downloaded later from the notification center); Foreground (default) -> run the
+    // tool now and stream its result to the client, exactly as before.
+    LRunMode := LToolNode.GetString('Controller/RunMode');
+    if SameText(LRunMode, 'Background') then
+    begin
+      // Title = "<View> - <Tool>" so the notification center shows where it started.
+      // Use the TKDataView-typed variable: TKDataView.DisplayLabel already resolves
+      // the view title, falling back to MainTable.PluralDisplayLabel (e.g.
+      // "Activities") when the view has no explicit DisplayLabel.
+      LTitle := _(LDataView.DisplayLabel) + ' - ' + _(LToolNode.GetString('DisplayLabel', AToolName));
+      LUser := TKAuthenticator.Current.UserName;
+      // Ownership of the store is transferred to the job, which runs it on a worker.
+      TKXJobQueue.Instance.Submit(
+        TKXToolJob.Create(AViewName, AToolName, LStore), LTitle, LUser);
+      LStore := nil;
+      LApp.Toast(_('Operation started in the background; you will be notified when the result is ready.'));
+      // And nothing in the body: the job runs on a worker, the user is told
+      // through the HX-Trigger toast above, and there is no fragment to attach.
+      // 204 says that explicitly. Finishing with an empty body instead makes the
+      // engine substitute its own '<HTML><BODY><B>200 OK</B></BODY></HTML>',
+      // which the client's response gate (kxAcceptResponse in kxgrid.js) rightly
+      // refuses as not ours: the user saw 'The server did not return a valid
+      // response (tool)' while the job ran perfectly well. That gate returns
+      // false SILENTLY for an empty body, so 204 is all it takes.
+      //
+      // Set HERE and not in TKWebResponse.Send: turning EVERY empty 200 into a
+      // 204 in the engine looked like the general cure and is not one -- it broke
+      // authentication outright (the application came up without the login and
+      // would not go back to it), because handlers legitimately answer with an
+      // empty 200 and the client reads 204 as 'nothing happened'. Reverted.
       TKWebResponse.Current.StatusCode := 204;
+    end
+    else
+    begin
+      TKXToolExecutor.RunToolWithStore(AViewName, AToolName, LStore, '',
+        LResultPath, LResultFile, LContentType);
+      // A tool that only tells something (a toast in HX-Trigger: SendSMS,
+      // ReceiveEmail, a command tool) writes nothing in the body. Sent as it is,
+      // the response would carry the host's '200 OK' page and the client would
+      // show 'The server did not return a valid response (tool)' next to the
+      // toast. 204 is the same answer the background branch gives; only here,
+      // for the tool route, and only for a 200 with nothing in it.
+      if (TKWebResponse.Current.StatusCode = 200) and TKWebResponse.Current.IsEmpty then
+        TKWebResponse.Current.StatusCode := 204;
+    end;
+  finally
+    FreeAndNil(LStore);
   end;
 end;
 

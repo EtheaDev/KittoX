@@ -64,4 +64,4 @@ Il programma farà le seguenti sostituzioni:
 Abbiamo a vostra disposizione una [lista dei campi variabili](/emailtemplates_emailtemplate) che potrete utilizzare a seconda del tipo di mail.
 
 ### Q. Come correggo e rinvio una mail automatica?
-A. Nel [menu "amministratore"](/administrator_menu), alla voce **Gestione Email**, è possibile gestire la [Coda Email](/emailqueue) per la modifica dei messaggi. Una volta apportate le modifiche desiderate nella [maschera di modifica](/emailqueue_emailqueue), la **Data Ora di Trasmissione** deve essere rimossa per effettuare il rinvio della mail.
+A. Nel [menu "amministratore"](/administrator_menu), alla voce **Gestione Email**, si trovano i [Messaggi in uscita](/emailqueue). Un messaggio **Fallito** si rinvia con il pulsante **Riprova**; un messaggio sbagliato si annulla con **Annulla**.

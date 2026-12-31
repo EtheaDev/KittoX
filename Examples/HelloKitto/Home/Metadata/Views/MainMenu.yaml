@@ -17,6 +17,8 @@ Folder: _(Parties)
     DisplayLabel: _(Party calendar)
 Folder: _(Lookup tables)
   View: Hairs
+  View: OutboundMessages
+  View: Users
 Folder: _(User)
   IsInitiallyCollapsed: True
   View:

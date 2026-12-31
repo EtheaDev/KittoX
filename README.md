@@ -64,6 +64,30 @@ Visit [this site](https://ethea.it/Kitto-Demo/) for online demos.
 
 # Release Notes
 
+## 31 Dec 2026: ver. 4.7.0
+
+- **Two-factor authentication (TOTP)**: `Auth/TwoFactor: None|Optional|Required`, two-step login, `TwoFactorSetup` view with QR code, recovery codes, `ResetTwoFactor` tool, `otp` in REST `/token`
+- **Identifier rules**: `ItalianTaxCode`, `ItalianVATNumber`, `IBAN`, `SdICode`, `SEPACreditorId` (unit `EF.Validation`)
+- **Secrets**: `SecretKeysStorage`, secrets encrypted with AES-256-GCM under `KITTOX_SECRETS_KEY` (Windows and Linux), moved there from `Config.yaml` at the first start; `Tools\Secrets.ps1`; `Secrets/DataKey` for data encrypted in the database (units `EF.Secrets`, `EF.Crypto`); two-factor secrets encrypted with the data key
+- **Tool answers**: `ShowMessage`, `ShowError`, `ShowPrintableDocument` on `TKXToolController`; `KXMessageBoxHTML`, `KXPrintableDocumentHTML`
+- **Outbound messages**: queue of e-mail and SMS sent in the background (`OutboundMessages`, `KITTO_OUTBOUND_MESSAGES`), tools `RetryOutboundMessage` and `CancelOutboundMessage`; `From` on the SMTP servers (units `Kitto.OutboundMessages`, `Kitto.Email`)
+- **SportClubManager**: e-mail from the templates through the outbound queue, view with Retry/Cancel (`DB\SCM_SQLServer_OutboundMessages.sql` for existing databases)
+- **Provisional passwords**: `Auth/TemporaryPassword` (`Length`, `SpecialChars`), readable and checked against `ValidatePassword` (`GenerateReadablePassword`); `SetTemporaryPassword` assigns one to a user (`SetTemporaryPasswordCommandText`); `TemporaryPassword` tool (Show / Email), HelloKitto `Users` view
+- **Self-registration**: `RegisterNewUser` on the authenticator, endpoint `kx/registernewuser` and controller `RegisterNewUser` (`ExtraFields`, `Hint`), limits in `Auth` (`MaxRegistrationsPerAddress`, `RegistrationWindowMinutes`, `RegistrationUserCooldownSeconds`)
+- **Help Chat**: actions with strict arguments (`Strict` on `RegisterAction`, unit `Kitto.Chat.Schema`); requests started by the application with a required action (`AskAssistant` tool, unit `Kitto.Chat.AppRequest`)
+- **Help Chat usage**: `OnReply` with tokens, duration and outcome of every reply; `HelpChat/Usage/TableName`; `MaxTokensPerUserPerDay` (also per profile); requests sent again when the service is busy (unit `Kitto.Chat.Usage`)
+- **Help Chat attachments per assistant**: `Attachments/Enabled` also in `HelpChat/Profiles/<name>`
+- **Help Chat without the panel**: `KXChatAskForData` / `KXChatAskForDataFromApplication`, JSON answer validated against a strict schema
+- **Database migrations**: numbered SQL files per database (`Databases/<name>/Migrations`), register `KITTO_SCHEMA_VERSION`, `AutoApply` at start, `-migrate` / `-migrate-status` / `-migrate-baseline N` from the command line (FireDAC); databases added by the application (`KXOnCollectMigrationDatabases`), checked at start
+- **Database of a background thread**: `TKConfig.RunInDatabase`; outbound queue on several databases (`TKXOutbox.DatabasesHandler`)
+- **Filters**: `List` and `ButtonList` from the `AllowedValues` of a field (`FieldName`, `AllLabel`); `DateRangeSearch`; `NumericSearch` on several fields (`Fields`, `AbsoluteValue`)
+- **Help Chat**: links of the answers open in a new tab; `ReferenceId` of a request of the application (column `REFERENCE_ID`)
+- **Start failures**: exit code -1 in console, service and Linux
+- **Changed**: `AppTitle` defaults to `KittoX`, and titles a message box without one
+- **KIDEX**: attributes for SendSMS, ReceiveEmail, HelpChat; validation of the value of nodes with children
+- **Removed**: GoogleOTP, Base32U, `LoginType: PIN`, `QRGenerate`, `SendQR`
+- **Fixed**: a provisional password stayed provisional only until its first login (BCrypt hash upgrade); `LanguageId` ignored by a request that does not pass through the home page; tools on a record that no longer exists; AV in `RefreshData` without a record; Copy button of the recovery codes cut off; file picker of the chat visible with attachments enabled; `%ENV(NAME)%` in the keys of the chat providers never resolved, macros in their `BaseUrl`; tokens of the tool rounds of Gemini not counted
+
 ## 27 Dec 2026: ver. 4.6.0
 
 - **PDF reports from YAML templates**: new `PDFReportTool` (PDFium); PDF units in `KittoXCore` and `Kitto.Html.All`

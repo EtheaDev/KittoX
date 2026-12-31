@@ -5116,3 +5116,42 @@ msgstr "Recibir correo"
 
 msgid "Read the new messages of the mailbox now"
 msgstr "Lee ahora los mensajes nuevos del buzón"
+
+msgid "Outbound Message"
+msgstr "Mensaje saliente"
+
+msgid "Outbound Messages"
+msgstr "Mensajes salientes"
+
+msgid "Created"
+msgstr "Creado"
+
+msgid "Channel"
+msgstr "Canal"
+
+msgid "Recipient Name"
+msgstr "Nombre del destinatario"
+
+msgid "Queued"
+msgstr "En cola"
+
+msgid "Failed"
+msgstr "Fallido"
+
+msgid "Attempts"
+msgstr "Intentos"
+
+msgid "Next Attempt"
+msgstr "Próximo intento"
+
+msgid "Last Error"
+msgstr "Último error"
+
+msgid "Retry"
+msgstr "Reintentar"
+
+msgid "Cancel"
+msgstr "Anular"
+
+msgid "Cancel the message?"
+msgstr "¿Anular el mensaje?"

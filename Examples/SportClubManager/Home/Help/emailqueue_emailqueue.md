@@ -1,33 +1,35 @@
 ---
 areas: segreteria
 ---
-# Maschera di Modifica/Visualizzazione mail
-Maschera di visualizzazione delle [mail](/emailqueue) automatiche di [Sport Club Manager](/start).
+# Visualizzazione del messaggio
+Maschera di visualizzazione dei [messaggi in uscita](/emailqueue) di [Sport Club Manager](/start). I messaggi non si modificano: un messaggio sbagliato si annulla e si crea di nuovo.
 
-![Mappa modifica/inserimento](./images/codamailmappa.png)
+## Creato
+Data e ora in cui il messaggio è stato messo in coda.
 
-In questa maschera è possibile definire:
+## Canale
+Email o SMS.
 
-## Tipo Mail
-Tipo della mail.
-
-## Mittente
-Mittente della mail.
+## Tipo
+Il tipo di mail, cioè il testo da cui è stato composto.
 
 ## Destinatario
-Destinatario della mail.
+Indirizzo del destinatario.
 
 ## Oggetto
 Oggetto della mail.
 
-## Contenuto Email
-Contenuto della mail in formato HTML.
+## Stato
+In coda, Inviato, Fallito o Annullato.
 
-## Data Ora Inserimento
-Data e Ora inserimento della nella coda.
+## Tentativi
+Quanti tentativi di invio sono stati fatti.
 
-## Operatore Inserimento
-Operatore che ha inserito la mail nella coda.
+## Prossimo tentativo
+Quando il server proverà a inviarlo.
 
-## Data Ora Trasmissione
-Data e Ora trasmissione della mail, cancellarla causa il rinvio della mail.
+## Inviato
+Data e ora dell'invio.
+
+## Ultimo errore
+L'errore dell'ultimo tentativo non riuscito.

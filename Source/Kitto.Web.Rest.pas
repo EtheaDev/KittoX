@@ -471,7 +471,7 @@ var
   LRoot: TJSONValue;
   LObj: TJSONObject;
   LAuthData: TEFNode;
-  LUser, LPass, LDb, LToken, LCT: string;
+  LUser, LPass, LDb, LToken, LCT, LOtp: string;
   LVal: TJSONValue;
 
   function JStr(const AName: string): string;
@@ -494,6 +494,7 @@ begin
     LUser := TKWebRequest.Current.GetFormField('username');
     LPass := TKWebRequest.Current.GetFormField('password');
     LDb := TKWebRequest.Current.GetFormField('database');
+    LOtp := TKWebRequest.Current.GetFormField('otp');
   end
   else
   begin
@@ -509,6 +510,7 @@ begin
       LUser := JStr('username');
       LPass := JStr('password');
       LDb := JStr('database');
+      LOtp := JStr('otp');
     finally
       LRoot.Free;
     end;
@@ -534,8 +536,16 @@ begin
     LApp.Authenticator.DefineAuthData(LAuthData);
     LAuthData.SetString('UserName', LUser);
     LAuthData.SetString('Password', LPass);
+    // The second factor, for a user who has one (Auth/TwoFactor): in the same
+    // request, there is no second step here.
+    if LOtp <> '' then
+      LAuthData.SetString('OtpCode', LOtp);
     if not LApp.Authenticator.Authenticate(LAuthData) then
+    begin
+      if LAuthData.GetBoolean('SecondFactorRequired') then
+        raise EKXDataError.Create(401, 'otp_required', 'This user needs the second-factor code (otp)');
       raise EKXDataError.Create(401, 'invalid_login', 'Invalid username or password');
+    end;
   finally
     LAuthData.Free;
   end;

@@ -84,20 +84,40 @@ type
     [Test]
     procedure GenerateRandomPassword_WithNoValidatePasswordNode_DoesNotCrash;
     /// <summary>
-    ///  The provisional password is 10 characters, the last one special, and
-    ///  does not depend on the ValidatePassword rule. It used to be built
-    ///  again until the rule matched, always 9 characters long: with a rule
-    ///  asking for 10 or more the loop never ended and every "forgot
-    ///  password" request kept a server thread spinning.
+    ///  The provisional password follows TemporaryPassword (12 characters
+    ///  by default, a special one for DBCrypt), and passes the rule.
     /// </summary>
     [Test]
-    procedure GenerateRandomPassword_IsTenCharactersWhateverTheRule;
+    procedure GenerateRandomPassword_FollowsTemporaryPassword;
+    /// <summary>
+    ///  A rule the generated passwords never satisfy is a configuration error,
+    ///  said at once. The generator used to retry until the rule matched: with
+    ///  a rule it could not match, every "forgot password" request kept a
+    ///  server thread spinning.
+    /// </summary>
+    [Test]
+    procedure GenerateRandomPassword_WithARuleItCannotMatch_Raises;
+  end;
+
+  [TestFixture]
+  TEFGeneratePasswordTests = class
+  public
+    /// <summary>1000 passwords: capital, small letter and digit in each, no
+    /// character that reads like another, none repeated.</summary>
+    [Test]
+    procedure ThousandPasswords_HaveEveryClassAndNoAmbiguousCharacter;
+    [Test]
+    procedure SpecialChars_AddsOne;
+    [Test]
+    procedure Length_IsAtLeastTen;
   end;
 
 implementation
 
 uses
   System.SysUtils,
+  System.Classes,
+  EF.StrUtils,
   Kitto.Config,
   // Referenced so the test build compiles it from the working copy: none of the
   // buildable examples use Auth: DBServer, yet the connection-string-injection
@@ -193,26 +213,98 @@ begin
   end;
 end;
 
-procedure TKDBCryptAuthenticatorPolicyTests.GenerateRandomPassword_IsTenCharactersWhateverTheRule;
+procedure TKDBCryptAuthenticatorPolicyTests.GenerateRandomPassword_FollowsTemporaryPassword;
 var
   LAuth: TTestableDBCryptAuthenticator;
   LPassword: string;
 begin
   LAuth := TTestableDBCryptAuthenticator.Create;
   try
-    // A rule no 10-character password satisfies: the generator must not try.
-    LAuth.Config.SetString('ValidatePassword/RegEx', '^.{12,64}$');
+    LAuth.Config.SetString('ValidatePassword/RegEx', '^(?=.*[^A-Za-z0-9]).{12,64}$');
     LPassword := LAuth.PublicGenerateRandomPassword;
-    Assert.AreEqual(10, Length(LPassword), 'Password "' + LPassword + '"');
-    Assert.IsFalse(CharInSet(LPassword[10], ['0'..'9', 'A'..'Z', 'a'..'z']),
-      'The last character of "' + LPassword + '" must be a special one.');
+    Assert.AreEqual(12, Length(LPassword), 'Password "' + LPassword + '"');
+    LAuth.Config.SetInteger('TemporaryPassword/Length', 16);
+    LAuth.Config.SetString('ValidatePassword/RegEx', '^.{16,64}$');
+    Assert.AreEqual(16, Length(LAuth.PublicGenerateRandomPassword), 'Length 16');
   finally
     LAuth.Free;
   end;
 end;
 
+procedure TKDBCryptAuthenticatorPolicyTests.GenerateRandomPassword_WithARuleItCannotMatch_Raises;
+var
+  LAuth: TTestableDBCryptAuthenticator;
+begin
+  LAuth := TTestableDBCryptAuthenticator.Create;
+  try
+    LAuth.Config.SetString('ValidatePassword/RegEx', '^.{20,64}$');
+    Assert.WillRaiseDescendant(
+      procedure
+      begin
+        LAuth.PublicGenerateRandomPassword;
+      end, Exception, 'a rule asking for 20 characters, passwords of 12');
+  finally
+    LAuth.Free;
+  end;
+end;
+
+{ TEFGeneratePasswordTests }
+
+procedure TEFGeneratePasswordTests.ThousandPasswords_HaveEveryClassAndNoAmbiguousCharacter;
+var
+  LSeen: TStringList;
+  LPassword: string;
+  I: Integer;
+  C: Char;
+  LUpper, LLower, LDigit: Boolean;
+begin
+  LSeen := TStringList.Create;
+  try
+    LSeen.Sorted := True;
+    LSeen.Duplicates := dupError;
+    for I := 1 to 1000 do
+    begin
+      LPassword := GenerateReadablePassword(12);
+      Assert.AreEqual(12, Length(LPassword), LPassword);
+      LUpper := False; LLower := False; LDigit := False;
+      for C in LPassword do
+      begin
+        Assert.IsFalse(CharInSet(C, ['0', 'O', '1', 'l', 'I']), 'ambiguous in ' + LPassword);
+        Assert.IsTrue(CharInSet(C, ['A'..'Z', 'a'..'z', '2'..'9']), 'letters and digits only in ' + LPassword);
+        LUpper := LUpper or CharInSet(C, ['A'..'Z']);
+        LLower := LLower or CharInSet(C, ['a'..'z']);
+        LDigit := LDigit or CharInSet(C, ['2'..'9']);
+      end;
+      Assert.IsTrue(LUpper and LLower and LDigit, 'every class in ' + LPassword);
+      LSeen.Add(LPassword);
+    end;
+  finally
+    LSeen.Free;
+  end;
+end;
+
+procedure TEFGeneratePasswordTests.SpecialChars_AddsOne;
+var
+  LPassword: string;
+  C: Char;
+  LSpecial: Boolean;
+begin
+  LPassword := GenerateReadablePassword(12, True);
+  LSpecial := False;
+  for C in LPassword do
+    LSpecial := LSpecial or not CharInSet(C, ['A'..'Z', 'a'..'z', '0'..'9']);
+  Assert.IsTrue(LSpecial, LPassword);
+end;
+
+procedure TEFGeneratePasswordTests.Length_IsAtLeastTen;
+begin
+  Assert.AreEqual(10, Length(GenerateReadablePassword(4)), 'at least 10');
+  Assert.AreEqual(20, Length(GenerateReadablePassword(20)), '20');
+end;
+
 initialization
   TDUnitX.RegisterTestFixture(TKDBAuthenticatorSuppliedCredentialsTests);
   TDUnitX.RegisterTestFixture(TKDBCryptAuthenticatorPolicyTests);
+  TDUnitX.RegisterTestFixture(TEFGeneratePasswordTests);
 
 end.

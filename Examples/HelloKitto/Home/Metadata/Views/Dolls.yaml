@@ -16,6 +16,12 @@ Controller: GroupingList
         QueryTemplate: where GIRL_NAME like '{queryValue}%'
         AutoCompleteMinChars: 1
         Width: 30
+      # The options are the AllowedValues of the field, after one that filters nothing.
+      List: _(Dress Size)
+        FieldName: Dress_Size
+      # From and to: the last day is included whole.
+      DateRangeSearch: _(Birth Date)
+        FieldName: Date_Bought
 
 MainTable:
   Model: Doll
@@ -43,6 +49,11 @@ MainTable:
           RequireSelection: False
           ClientFileName:
         ImageName: download
+      DollCard:
+        DisplayLabel: _(Doll Card)
+        ImageName: print
+        Controller: DollCard
+          RequireSelection: True
 #      ReportBuilderSQL:
 #        DisplayLabel: _(Doll Card by RB)
 #        ImageName: print

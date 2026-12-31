@@ -1,0 +1,54 @@
+{{#
+  TwoFactorSetup.html - KittoX template for the body of the two-factor
+  authentication dialog (controller TwoFactorSetup). The dialog chrome, the
+  status line and the buttons are rendered by TKXTwoFactorSetupController; the
+  form posts to kx/twofactor.
+
+  Copyright 2012-2026 Ethea S.r.l. - Licensed under the Apache License, 2.0
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Default system template. Override by copying to (first match wins):
+    <App>/Home/Metadata/Views/Templates/<ViewName>.html   (per view)
+    <App>/Home/Templates/TwoFactorSetup.html              (per app)
+    <Kitto>/Home/Templates/TwoFactorSetup.html            (system default)
+  Notation: ":name" = escaped value, ":name$" = raw HTML (see README.md).
+
+  Variables (injected by TKXTwoFactorSetupController):
+    isEnabled / notEnabled  the user has / has not the factor on (booleans)
+    isImposed               shown right after the login (Auth/TwoFactor: Required)
+    canDisable              the user may turn it off (not with Required)
+    userName, issuer        the account as the authenticator app shows it
+    introText               instructions (IntroText in the view)
+    statusText              "active, N recovery codes left" (when enabled)
+    qrSvg$                  the QR code of otpauthUri, as SVG (when not enabled)
+    otpauthUri              the otpauth://totp/ URI
+    secretKey               the key in clear, to type it by hand
+    secretKeyLabel          its caption
+    codeLabel               caption of the code field (CodeLabel in the view)
+    labelStyleAttr$         style attribute of the label (LabelWidth)
+
+  Keep: the input named Code (id kx-2fa-code) and the hidden input named
+  Action; the buttons set Action before the post.
+#}}
+<div class="kx-2fa">
+  {{if notEnabled}}
+  <p class="kx-2fa-intro">{{:introText}}</p>
+  <div class="kx-2fa-enrol">
+    <div class="kx-2fa-qr">{{:qrSvg$}}</div>
+    <div class="kx-2fa-key">
+      <div class="kx-2fa-key-label">{{:secretKeyLabel}}</div>
+      <code class="kx-2fa-key-value">{{:secretKey}}</code>
+      <div class="kx-2fa-account">{{:issuer}} - {{:userName}}</div>
+    </div>
+  </div>
+  {{endif}}
+  {{if isEnabled}}
+  <p class="kx-2fa-intro">{{:statusText}}</p>
+  {{endif}}
+  <div class="kx-login-field-row">
+    <label class="kx-login-field-label" for="kx-2fa-code"{{:labelStyleAttr$}}>{{:codeLabel}}</label>
+    <input type="text" id="kx-2fa-code" name="Code" class="kx-login-field-input"
+      autocomplete="one-time-code" inputmode="numeric" maxlength="20" spellcheck="false" required>
+  </div>
+  <input type="hidden" name="Action" value="enable">
+</div>

@@ -26,6 +26,8 @@ unit Kitto.Tool.ReceiveEmail;
 interface
 
 uses
+  EF.YAML.Attributes,
+  Kitto.Config.Email,
   Kitto.Html.Tools;
 
 type
@@ -33,10 +35,15 @@ type
   /// tells how many messages arrived. It works on no record: give it
   /// RequireSelection: False, and AutoRefresh: All to see the new messages.</summary>
   TReceiveEmailToolController = class(TKXDataToolController)
+  private
+    function GetAccount: string;
   strict protected
     procedure ExecuteTool; override;
   public
     class function GetDefaultImageName: string; override;
+
+    [YamlNode('Account', KX_IMAP_DEF_ACCOUNT, 'Mailbox to read, by name (Email/IMAP)')]
+    property Account: string read GetAccount;
   end;
 
 implementation
@@ -44,12 +51,16 @@ implementation
 uses
   System.SysUtils,
   EF.Localization,
-  Kitto.Config.Email,
   Kitto.Email.Receive,
   Kitto.Web.Application,
   Kitto.Html.Controller;
 
 { TReceiveEmailToolController }
+
+function TReceiveEmailToolController.GetAccount: string;
+begin
+  Result := Config.GetString('Account', KX_IMAP_DEF_ACCOUNT);
+end;
 
 procedure TReceiveEmailToolController.ExecuteTool;
 var
@@ -57,7 +68,7 @@ var
   LText: string;
 begin
   inherited;
-  LResult := TKXEmailReceiver.Receive(Config.GetString('Account', KX_IMAP_DEF_ACCOUNT));
+  LResult := TKXEmailReceiver.Receive(Account);
   if LResult.Found = 0 then
     LText := _('No new e-mail.')
   else

@@ -263,3 +263,93 @@ msgstr "Calendario de fiestas"
 #: Party.yaml
 msgid "Party Date and Time"
 msgstr "Fecha y hora de la fiesta"
+
+msgid "Outbound Message"
+msgstr "Mensaje saliente"
+
+msgid "Outbound Messages"
+msgstr "Mensajes salientes"
+
+msgid "Created"
+msgstr "Creado"
+
+msgid "Channel"
+msgstr "Canal"
+
+msgid "Type"
+msgstr "Tipo"
+
+msgid "Reference"
+msgstr "Referencia"
+
+msgid "Account"
+msgstr "Cuenta"
+
+msgid "Recipient"
+msgstr "Destinatario"
+
+msgid "Recipient Name"
+msgstr "Nombre del destinatario"
+
+msgid "Subject"
+msgstr "Asunto"
+
+msgid "Text"
+msgstr "Texto"
+
+msgid "Attachment"
+msgstr "Adjunto"
+
+msgid "Status"
+msgstr "Estado"
+
+msgid "Queued"
+msgstr "En cola"
+
+msgid "Sending"
+msgstr "Enviando"
+
+msgid "Sent"
+msgstr "Enviado"
+
+msgid "Failed"
+msgstr "Fallido"
+
+msgid "Cancelled"
+msgstr "Anulado"
+
+msgid "Attempts"
+msgstr "Intentos"
+
+msgid "Next Attempt"
+msgstr "Próximo intento"
+
+msgid "Last Error"
+msgstr "Último error"
+
+msgid "Search"
+msgstr "Buscar"
+
+msgid "Retry"
+msgstr "Reintentar"
+
+msgid "Cancel"
+msgstr "Anular"
+
+msgid "Cancel the message?"
+msgstr "¿Anular el mensaje?"
+
+msgid "Users"
+msgstr "Usuarios"
+
+msgid "Provisional password"
+msgstr "Contraseña provisional"
+
+msgid "Send provisional password"
+msgstr "Enviar contraseña provisional"
+
+msgid "Give the user a new provisional password?"
+msgstr "¿Dar al usuario una nueva contraseña provisional?"
+
+msgid "Send the user a new provisional password by e-mail?"
+msgstr "¿Enviar al usuario una nueva contraseña provisional por correo?"

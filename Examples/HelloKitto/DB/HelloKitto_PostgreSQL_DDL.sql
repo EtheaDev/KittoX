@@ -90,8 +90,38 @@ CREATE TABLE hellokitto.kitto_users
   email_address         varchar(100),
   must_change_password  boolean NOT NULL DEFAULT FALSE,
   is_active             boolean NOT NULL DEFAULT TRUE,
+  -- second factor (auth/twofactor): empty otp_secret = not active
+  otp_secret            varchar(200),
+  otp_last_step         bigint,
+  otp_recovery_codes    varchar(1000),
   CONSTRAINT pk_kitto_users PRIMARY KEY (user_name)
 );
+
+-- Queue of the outbound e-mail and SMS (Kitto.OutboundMessages, node OutboundMessages)
+CREATE TABLE hellokitto.kitto_outbound_messages
+(
+  id              varchar(32) NOT NULL,
+  created_at      timestamp NOT NULL,
+  channel         varchar(10) NOT NULL,
+  message_type    varchar(50),
+  reference_id    varchar(100),
+  account_name    varchar(50),
+  recipient       varchar(320) NOT NULL,
+  recipient_name  varchar(200),
+  subject         varchar(200),
+  body            text,
+  attachment_path varchar(1000),
+  attachment_name varchar(200),
+  is_confidential smallint DEFAULT 0 NOT NULL,
+  status          varchar(10) NOT NULL,
+  attempts        integer DEFAULT 0 NOT NULL,
+  next_attempt_at timestamp NOT NULL,
+  locked_until    timestamp,
+  sent_at         timestamp,
+  last_error      varchar(1000),
+  CONSTRAINT pk_kitto_outbound_messages PRIMARY KEY (id)
+);
+CREATE INDEX ix_kitto_outbound_due ON hellokitto.kitto_outbound_messages (status, next_attempt_at);
 
 /********************* FOREIGN KEYS **********************/
 

@@ -34,7 +34,9 @@ unit Kitto.Web.Handler.Chat;
 interface
 
 uses
-  Kitto.Web.Routing.Attributes;
+  Kitto.Web.Routing.Attributes,
+  Kitto.Chat.AppRequest,
+  Kitto.Chat.Usage;
 
 type
   /// <summary>Serves the help-chat drawer history, message send, reply polling
@@ -214,6 +216,25 @@ function KXChatIsSafeUrl(const AUrl: string): Boolean;
 /// Markdown library escapes active elements but not dangerous link targets.</summary>
 function KXChatSanitizeUrls(const AHtml: string): string;
 
+/// <summary>
+///  Sends a request of the application (<see cref="TKXChatAppRequest" />) for
+///  the user of the current session, and returns the HTML that, added to the
+///  page, opens the chat on that assistant and follows the reply (the answer
+///  of a tool: see the AskAssistant tool). The assistant is the request's,
+///  or the one of its view when it names none; one the user may not talk to
+///  is refused. Raises EKXChatAppRequest when the request cannot be sent.
+/// </summary>
+function KXChatAskFromApplication(const ARequest: TKXChatAppRequest): string;
+
+/// <summary>
+///  <see cref="KXChatAskForData" /> for the user of the current session, in
+///  its language: the answer, JSON matching ASchema, without the panel. The
+///  assistant is chosen and checked as in KXChatAskFromApplication. Raises
+///  EKXChatAppRequest with a message the user may be shown.
+/// </summary>
+function KXChatAskForDataFromApplication(const ARequest: TKXChatAppRequest;
+  const ASchema: string; const ATimeoutSeconds: Integer = 180): string;
+
 implementation
 
 uses
@@ -359,6 +380,17 @@ begin
   Result := ' ' + AName + '="' + TNetEncoding.HTML.Encode(AValue) + '"';
 end;
 
+// The href of a link of a reply, and where it opens: in a new tab, so that
+// following it does not take the user out of the application; an address
+// handled by the system (mailto:, tel:) or one that goes nowhere stays put.
+function KXChatLinkAttrs(const AHref: string): string;
+begin
+  Result := KXChatHtmlAttr('href', AHref);
+  if (AHref <> '') and not StartsText('#', AHref) and not StartsText('mailto:', AHref)
+    and not StartsText('tel:', AHref) then
+    Result := Result + ' target="_blank" rel="noopener noreferrer"';
+end;
+
 // Reads the tag starting at AHtml[APos] ('<'). False when what follows is not
 // a complete tag, in which case the '<' is just text. Attribute names are
 // lowercased and stored as name=value (raw value, entities not decoded); of a
@@ -464,7 +496,7 @@ begin
       // A link the reply may not point to keeps its text and goes nowhere.
       if not KXChatIsSafeUrl(LValue) then
         LValue := '#';
-      Result := Result + KXChatHtmlAttr('href', LValue);
+      Result := Result + KXChatLinkAttrs(LValue);
     end;
   end;
   if ((AName = 'a') or (AName = 'abbr')) and Has('title') then
@@ -506,7 +538,7 @@ begin
   if Trim(LAlt) = '' then
     LAlt := LSrc;
   if (LSrc <> '') and KXChatIsSafeUrl(LSrc) then
-    Result := '<a' + KXChatHtmlAttr('href', LSrc) + '>' + TNetEncoding.HTML.Encode(LAlt) + '</a>'
+    Result := '<a' + KXChatLinkAttrs(LSrc) + '>' + TNetEncoding.HTML.Encode(LAlt) + '</a>'
   else
     Result := TNetEncoding.HTML.Encode(LAlt);
 end;
@@ -699,7 +731,12 @@ function ChatUser: string;
 begin
   Result := TKAuthenticator.Current.UserName;
   if (TKAuthenticator.Current is TKNullAuthenticator) or (Trim(Result) = '') then
-    Result := KXChatAnonymousUser(TKWebSession.Current.SessionId);
+    Result := KXChatAnonymousUser(TKWebSession.Current.SessionId)
+  else
+    // A session that chose a database of its own (one per customer): the same
+    // name in two databases is two people, with their own conversations,
+    // history and counts; the worker works on that database.
+    Result := KXChatQualifiedUser(Result, TKWebSession.Current.DatabaseName);
 end;
 
 // The home view of the current user, nil when it cannot be told (no
@@ -733,50 +770,6 @@ end;
 function HomeProfile: string;
 begin
   Result := DeclaredProfileOfView(HomeViewOfUser);
-end;
-
-var
-  // The questions of each user to each assistant in the last hour, for the
-  // quota (MaxQuestionsPerHour). Single instance, like the other throttles.
-  GQuestionTimes: TDictionary<string, TArray<TDateTime>>;
-  GQuestionTimesLock: TCriticalSection;
-
-// True when AKey may ask one more question within AMaxPerHour (0 = no limit),
-// and counts it; False when the hour's questions are all used.
-function TakeQuestionQuota(const AKey: string; const AMaxPerHour: Integer): Boolean;
-var
-  LNow, LFrom: TDateTime;
-  LTimes, LKept: TArray<TDateTime>;
-  LTime: TDateTime;
-  LPair: TPair<string, TArray<TDateTime>>;
-  LStale: TArray<string>;
-  LStaleKey: string;
-begin
-  if AMaxPerHour <= 0 then
-    Exit(True);
-  LNow := Now;
-  LFrom := IncHour(LNow, -1);
-  GQuestionTimesLock.Enter;
-  try
-    // Pruned at every use: users that asked nothing for an hour go.
-    LStale := [];
-    for LPair in GQuestionTimes do
-      if (Length(LPair.Value) = 0) or (LPair.Value[High(LPair.Value)] < LFrom) then
-        LStale := LStale + [LPair.Key];
-    for LStaleKey in LStale do
-      GQuestionTimes.Remove(LStaleKey);
-    LKept := [];
-    if GQuestionTimes.TryGetValue(AKey, LTimes) then
-      for LTime in LTimes do
-        if LTime >= LFrom then
-          LKept := LKept + [LTime];
-    Result := Length(LKept) < AMaxPerHour;
-    if Result then
-      LKept := LKept + [LNow];
-    GQuestionTimes.AddOrSetValue(AKey, LKept);
-  finally
-    GQuestionTimesLock.Leave;
-  end;
 end;
 
 var
@@ -970,6 +963,9 @@ begin
     LSkills := LSkills + IfThen(LSkills <> '', ',') + LDef.Name;
   if LSkills <> '' then
     Result := Result + ' data-skills="' + TNetEncoding.HTML.Encode(LSkills) + '"';
+  // The paper clip of this assistant: a profile may refuse files that another
+  // one, or the root, accepts.
+  Result := Result + ' data-attach="' + IfThen(KXChatAttachmentsEnabled(AProfile), '1', '0') + '"';
   Result := Result + '></span>';
 end;
 
@@ -1570,14 +1566,56 @@ begin
   end;
 end;
 
+function KXChatAskFromApplication(const ARequest: TKXChatAppRequest): string;
+var
+  LRequest: TKXChatAppRequest;
+begin
+  LRequest := ARequest;
+  LRequest.Profile := KXChatCanonicalProfile(Trim(LRequest.Profile));
+  if LRequest.Profile = '' then
+    LRequest.Profile := ProfileOfView(LRequest.ViewName)
+  else if not IsProfileAllowed(LRequest.Profile) then
+    raise EKXChatAppRequest.Create(_('You may not use this assistant.'));
+  KXChatSubmitAppRequest(ChatUser, TKXLanguageCatalog.NormalizeCode(TKWebSession.Current.Language),
+    LRequest);
+  // Read by kxchat.js, which removes it: the panel reloads on the assistant
+  // and follows the reply that is being written.
+  Result := '<div class="kx-chat-request" hidden' +
+    KXChatHtmlAttr('data-profile', LRequest.Profile) +
+    KXChatHtmlAttr('data-view', LRequest.ViewName) + '></div>';
+end;
+
+function KXChatAskForDataFromApplication(const ARequest: TKXChatAppRequest;
+  const ASchema: string; const ATimeoutSeconds: Integer): string;
+var
+  LRequest: TKXChatAppRequest;
+begin
+  LRequest := ARequest;
+  LRequest.Profile := KXChatCanonicalProfile(Trim(LRequest.Profile));
+  if LRequest.Profile = '' then
+    LRequest.Profile := ProfileOfView(LRequest.ViewName)
+  else if not IsProfileAllowed(LRequest.Profile) then
+    raise EKXChatAppRequest.Create(_('You may not use this assistant.'));
+  Result := KXChatAskForData(ChatUser, TKXLanguageCatalog.NormalizeCode(TKWebSession.Current.Language),
+    LRequest, ASchema, ATimeoutSeconds);
+end;
+
 procedure TKXChatHandler.HandlePanel;
 var
-  LProfile: string;
+  LProfile, LRequested: string;
 begin
   // Opening is the one moment the screen decides: from here on the panel says
   // which assistant it is talking to, and the identity travels with the
   // conversation.
   LProfile := ProfileOfView(Trim(TKWebRequest.Current.GetField('viewName')));
+  // A request of the application names its assistant: the panel opens on it,
+  // if the user may talk to it.
+  if TKWebRequest.Current.GetField('profile') <> '' then
+  begin
+    LRequested := KXChatCanonicalProfile(Trim(TKWebRequest.Current.GetField('profile')));
+    if IsProfileAllowed(LRequested) then
+      LProfile := LRequested;
+  end;
   // The page was opened again: the conversation goes on from where it was,
   // but a reply that waited for the old page is closed, and its actions do
   // not run again in a screen that has changed.
@@ -1590,10 +1628,6 @@ begin
     RenderHistory(KXChatConversationKey(ChatUser, LProfile),
       LProfile));
 end;
-
-// How many replies of one conversation may be queued or being written at once.
-const
-  MAX_ACTIVE_REPLIES = 3;
 
 var
   // When the idle conversations were last looked for. Two requests writing it
@@ -1637,7 +1671,7 @@ var
   LView: TKView;
   LMaxLen: Integer;
   LUserMessage, LAssistantMessage: TKXChatMessage;
-  LAssistantId: string;
+  LAssistantId, LCapIssue: string;
   LContext: TKXChatContext;
 begin
   LUser := ChatUser;
@@ -1681,7 +1715,7 @@ begin
   // Replies still being written are left to finish, but only so many: one
   // conversation must not fill the queue every user's questions go through.
   // Nothing is recorded; the panel puts the question back and says why.
-  if TKXChatRunner.Instance.ActiveCount(LKey) >= MAX_ACTIVE_REPLIES then
+  if TKXChatRunner.Instance.ActiveCount(LKey) >= KX_CHAT_MAX_ACTIVE_REPLIES then
   begin
     TKWebResponse.Current.StatusCode := 429;
     WritePartial('');
@@ -1693,12 +1727,16 @@ begin
   LUserMessage := TKXChatStore.Instance.AddUserMessage(LKey, LText);
   LAssistantId := TKXChatStore.Instance.AddPendingAssistant(LKey);
 
-  // The quota of the assistant (MaxQuestionsPerHour, per user): over it the
-  // question is answered here, and nothing goes to the service.
-  if not TakeQuestionQuota(LKey, KXChatSettingInteger(LProfile, 'MaxQuestionsPerHour', 0)) then
+  // The quota of the assistant (MaxQuestionsPerHour, per user) and the tokens
+  // of the day (MaxTokensPerUserPerDay): over them the question is answered
+  // here, and nothing goes to the service.
+  LCapIssue := KXChatTokenCapIssue(ChatUser, LProfile);
+  if (LCapIssue = '') and
+    not KXChatTakeQuestionQuota(LKey, KXChatSettingInteger(LProfile, 'MaxQuestionsPerHour', 0)) then
+    LCapIssue := _('You have asked the assistant many questions in the last hour: please try again later.');
+  if LCapIssue <> '' then
   begin
-    TKXChatStore.Instance.FailAssistant(LKey, LAssistantId,
-      _('You have asked the assistant many questions in the last hour: please try again later.'));
+    TKXChatStore.Instance.FailAssistant(LKey, LAssistantId, LCapIssue);
     if TKXChatStore.Instance.TryGetMessage(LKey, LAssistantId, LAssistantMessage) then
       WritePartial(RenderBubble(LUserMessage) + RenderBubble(LAssistantMessage))
     else
@@ -1747,7 +1785,7 @@ begin
     // A copy, taken here: the user may drop a file while the reply is being
     // written, and a request answers against what it was given. They belong to
     // the conversation, so they travel again with every later question.
-    if KXChatAttachmentsEnabled then
+    if KXChatAttachmentsEnabled(LProfile) then
       LContext.Attachments := TKXChatAttachments.Instance.ItemsOf(LKey);
 
     // The model the browser remembers for this assistant, checked here against
@@ -1925,7 +1963,7 @@ begin
   // Marked as used: files attached to a question never asked leave the memory
   // with the idle conversations, instead of staying until the restart.
   TKXChatStore.Instance.Touch(LUser);
-  if not KXChatAttachmentsEnabled then
+  if not KXChatAttachmentsEnabled(RequestedProfile) then
   begin
     // Not an error of the user's making: the endpoint exists whatever the
     // configuration says, and says no when the application has not opted in.
@@ -2148,8 +2186,6 @@ begin
 end;
 
 initialization
-  GQuestionTimesLock := TCriticalSection.Create;
-  GQuestionTimes := TDictionary<string, TArray<TDateTime>>.Create;
   GProfileViewsLock := TCriticalSection.Create;
   GProfileViews := TDictionary<string, TArray<string>>.Create;
   TKXResourceRegistry.Instance.RegisterResource(TKXChatHandler);
@@ -2163,8 +2199,6 @@ initialization
 finalization
   FreeAndNil(GProfileViews);
   FreeAndNil(GProfileViewsLock);
-  FreeAndNil(GQuestionTimes);
-  FreeAndNil(GQuestionTimesLock);
   TKXResourceRegistry.Instance.UnregisterResource(TKXChatHandler);
 
 end.

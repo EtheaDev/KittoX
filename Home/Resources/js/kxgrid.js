@@ -403,6 +403,28 @@ function kxAcceptResponse(html, what) {
 }
 
 /**
+ * Print button of a printable document box (KXPrintableDocumentHTML): copies
+ * the document of the box into a new window, alone, and opens the print
+ * dialog there (where the browser also offers to save it as PDF). The title
+ * of the page comes from the data-title of the button.
+ * @param {HTMLElement} btn the Print button
+ */
+function kxPrintDocument(btn) {
+  var box = btn.closest('.kx-msgbox-dialog');
+  var doc = box ? box.querySelector('.kx-printable-document') : null;
+  if (!doc) return;
+  var w = window.open('', '_blank');
+  if (!w) return; // a popup blocker said no
+  w.document.open();
+  w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title></title></head><body></body></html>');
+  w.document.close();
+  w.document.title = btn.getAttribute('data-title') || '';
+  w.document.body.innerHTML = doc.innerHTML;
+  w.focus();
+  w.print();
+}
+
+/**
  * Draggable dialog support — event delegation on document.
  * Drag starts on mousedown on .kx-dialog-header, moves the .kx-dialog via
  * absolute positioning within the .kx-dialog-overlay.

@@ -61,6 +61,7 @@ type
     FReloadingHome: Boolean;
     FViewportWidthInInches: Integer;
     FAutoOpenViewName: string;
+    FTwoFactorSetupSecret: string;
     FAuthData: TEFNode;
     FIsAuthenticated: Boolean;
     FOpenControllers: TList<IKXController>;
@@ -205,7 +206,8 @@ type
     ///  honours it only where there is no session database. An empty string
     ///  clears it; the caller must clear it in a finally block, a pooled
     ///  thread outlives the job, and must call TKConfig.ClearDatabase on both
-    ///  sides, because the thread caches its connections.
+    ///  sides, because the thread caches its connections. Application code
+    ///  uses TKConfig.RunInDatabase instead.
     /// </summary>
     class procedure SetThreadDatabaseName(const ADatabaseName: string); static;
 
@@ -261,6 +263,10 @@ type
     property ViewportWidthInInches: Integer read FViewportWidthInInches write FViewportWidthInInches;
     /// <summary>Name of a view to open automatically after login, if any.</summary>
     property AutoOpenViewName: string read FAutoOpenViewName write FAutoOpenViewName;
+    /// <summary>The TOTP secret shown by the TwoFactorSetup dialog and not
+    /// confirmed yet: kept here, never sent back by the client, until the user
+    /// types a code of it.</summary>
+    property TwoFactorSetupSecret: string read FTwoFactorSetupSecret write FTwoFactorSetupSecret;
     /// <summary>Node name of the home view for this session.</summary>
     property HomeViewNodeName: string read FHomeViewNodeName write FHomeViewNodeName;
     /// <summary>The HTML meta viewport content emitted in the page.</summary>

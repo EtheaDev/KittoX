@@ -25,7 +25,7 @@
 
 -- kitto_users
 INSERT INTO hellokitto.kitto_users (user_name, password_hash, email_address, must_change_password, is_active) VALUES ('administrator', 'baae429e0afb2aa9dac0a665abefdd8a', NULL, FALSE, TRUE);
-INSERT INTO hellokitto.kitto_users (user_name, password_hash, email_address, must_change_password, is_active) VALUES ('guest', 'password', 'email@domain.com', FALSE, TRUE);
+INSERT INTO hellokitto.kitto_users (user_name, password_hash, email_address, must_change_password, is_active) VALUES ('guest', '5f4dcc3b5aa765d61d8327deb882cf99', 'email@domain.com', FALSE, TRUE);
 
 -- hair
 INSERT INTO hellokitto.hair (hair_id, hair_color) VALUES ('1', 'Blond');
